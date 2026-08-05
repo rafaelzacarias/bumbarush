@@ -89,6 +89,9 @@ export function parseChart(json, src = 'inline') {
   if (!json || typeof json !== 'object') fail(`${src}: not an object`);
   const lanes = Math.max(2, Math.min(6, json.lanes | 0 || 4));
   const tempo = new TempoMap(json.tempo);
+  // Read early: the playable notes name their drum out of the same bank the
+  // backing bateria does, because they came out of the same recording.
+  const percKit = Array.isArray(json.percKit) ? json.percKit : [];
 
   /* ---- expand patterns through the timeline ---- */
   const raw = [];
@@ -103,7 +106,11 @@ export function parseChart(json, src = 'inline') {
     let dir = n.dir;
     if (type === 'swipe' && !VALID_DIRS.has(dir)) dir = lane < lanes / 2 ? 'L' : 'R';
     const durBeats = type === 'hold' ? Math.max(0.25, +n.dur || 1) : 0;
-    raw.push({ beat, lane, type, dir, durBeats, big: !!n.big, seed: raw.length });
+    raw.push({
+      beat, lane, type, dir, durBeats, big: !!n.big, seed: raw.length,
+      sample: percKit[n.s | 0] || '',
+      vel: n.v == null ? 0.85 : Math.max(0, Math.min(1, +n.v || 0)),
+    });
   };
 
   for (const entry of json.timeline || []) {
@@ -149,6 +156,11 @@ export function parseChart(json, src = 'inline') {
       durBeats: n.durBeats,
       dur: n.durBeats ? tempo.timeAtBeat(endBeat) - time : 0,
       endTime: n.durBeats ? tempo.timeAtBeat(endBeat) : time,
+      // The drum the recording actually struck here, and how hard. Empty when
+      // the chart predates the transcription, in which case the gameplay layer
+      // falls back to the side's kit.
+      sample: n.sample,
+      vel: n.vel,
       // runtime state (mutated during play, reset on retry)
       state: 0,          // 0 pending · 1 judged · 2 holding · 3 dropped
       judgedAt: 0,
@@ -240,41 +252,10 @@ export function parseChart(json, src = 'inline') {
     json.duration || 0,
   ) + 2.6;
 
-  /* ---- arrangement -------------------------------------------------------
-     The song itself, as a flat list of scheduled notes. Resolved through the
-     same tempo map as the playable chart, which is the whole reason the two
-     cannot drift: there is no second clock to disagree with. */
-  const song = (json.song || []).map((n, i) => {
-    const beat = +n.b || 0;
-    const durBeats = Math.max(0.03, +n.d || 0.25);
-    const time = tempo.timeAtBeat(beat);
-    return {
-      id: i,
-      beat,
-      time,
-      dur: tempo.timeAtBeat(beat + durBeats) - time,
-      midi: n.m | 0,
-      vel: n.v != null ? +n.v : 0.8,
-      role: n.r | 0,          // 0 bass · 1 comp · 2 lead
-    };
-  }).sort((a, b) => a.time - b.time);
-
-  /* ---- backing percussion ------------------------------------------------
-     The strokes of the bateria the player was NOT given: the colour parts that
-     nobody performs consciously, plus the hand strokes that lost the density
-     budget. Played underneath so the groove has no hole where the chart thinned
-     it out. */
-  const percKit = Array.isArray(json.percKit) ? json.percKit : [];
-  const perc = (json.perc || []).map((n, i) => {
-    const beat = +n.b || 0;
-    return {
-      id: i,
-      beat,
-      time: tempo.timeAtBeat(beat),
-      sample: percKit[n.s | 0] || '',
-      vel: n.v != null ? +n.v : 0.6,
-    };
-  }).filter((n) => n.sample).sort((a, b) => a.time - b.time);
+  /* The arrangement and the backing bateria used to be parsed here and played
+     by a synth. Both are now the master recording, streamed as two stems, so
+     the chart carries neither. percKit survives because a landed note names
+     the drum it was struck on. */
 
   const chart = {
     id: json.id || 'chart',
@@ -290,8 +271,7 @@ export function parseChart(json, src = 'inline') {
     notes,
     melody,
     lyricLines,
-    song,
-    perc,
+    percKit,
     curinga,
     sections,
     duration,

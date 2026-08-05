@@ -1,35 +1,44 @@
 #!/usr/bin/env node
 /**
  * ============================================================================
- *  MIDI FROM AUDIO — multi-track transcription of the Caprichoso master
+ *  MIDI FROM AUDIO — multi-track transcription of a master recording
  * ============================================================================
  *
  *  Usage
  *  -----
  *    node tools/midi-from-audio.mjs \
- *      --source  songs/caprichoso/malu-dudu-authorized/malu-dudu-source.mp3 \
- *      --drums   songs/caprichoso/malu-dudu-authorized/drumplaylist.mp3 \
- *      --harmony songs/caprichoso/malu-dudu-authorized/nodrumplaylist.mp3 \
+ *      --source  songs/caprichoso/malu-dudu-source.mp3 \
+ *      --drums   songs/caprichoso/malu-dudu-splits/drumplaylist.mp3 \
+ *      --harmony songs/caprichoso/malu-dudu-splits/nodrumplaylist.mp3 \
  *      --out     generated_midi/caprichoso/malu-dudu.mid
+ *
+ *  Optional: --bpm <n> forces the tempo, --bpmMin/--bpmMax bound the search,
+ *  --name <s> names the conductor track.
  *
  *  Why three files
  *  ---------------
- *  The folder already contains a real source separation and it took measuring
- *  to notice: `drumplaylist` puts 85% of its energy below 120 Hz and almost
- *  none above 800, while `nodrumplaylist` has 3% below 120. They are not two
- *  mixes — they are the bateria and everything else. Transcribing each in
- *  isolation is worth far more than any classifier run over the full mix.
+ *  Both songs ship with a real source separation, and it took measuring to
+ *  notice how lopsided it is: the drum stem puts 85% of its energy below 120 Hz
+ *  and almost none above 800, while the no-drums stem has 3% below 120. They
+ *  are not two mixes — they are the bateria and everything else. Transcribing
+ *  each in isolation is worth far more than any classifier run over the full
+ *  mix, which is why a source-only run is supported but not recommended.
  *
- *  The catch is that they were rendered separately from the master, so they sit
- *  on their own clock: `stem = source * 1.00255 + 0.0096s`, which is half a
- *  second of drift by the end of the song. That map is measured here rather
- *  than assumed, and every transcribed event is converted back onto the
- *  master's timeline, so all four tracks share one clock.
+ *  The catch is that stems are rendered separately from the master, so they sit
+ *  on their own clock: for Caprichoso, `stem = source * 1.00255 + 0.0096s`,
+ *  which is half a second of drift by the end of the song. That map is measured
+ *  here rather than assumed, and every transcribed event is converted back onto
+ *  the master's timeline, so all four tracks share one clock.
  *
- *  Tempo comes from the master and nothing else: 98.000 BPM, which is exactly
- *  what the Caprichoso lead sheet says. The stems each read ~97.75 because of
+ *  Tempo comes from the master and nothing else. For Caprichoso that is 98.000
+ *  BPM, exactly what the lead sheet says; the stems each read ~97.75 because of
  *  how their MP3s decode, which is the kind of thing that silently poisons a
  *  chart if you take it from whichever file you happened to open.
+ *
+ *  The search is bounded because a 16th-note grid scores a half-tempo reading
+ *  almost as well as the true one. The bounds default to the Caprichoso range;
+ *  a faster song must pass --bpmMin/--bpmMax or it will lock onto a subdivision
+ *  and every bar line in the chart will be wrong.
  *
  *  Output tracks
  *  -------------
@@ -57,7 +66,8 @@ for (let i = 2; i < process.argv.length; i++) {
   if (next && !next.startsWith('--')) { args[a.slice(2)] = next; i++; } else args[a.slice(2)] = true;
 }
 if (!args.source || !args.out) {
-  console.error('usage: midi-from-audio.mjs --source <mix.mp3> [--drums <f>] [--harmony <f>] --out <file.mid>');
+  console.error('usage: midi-from-audio.mjs --source <mix.mp3> [--drums <f>] [--harmony <f>]'
+    + ' [--bpm <n>] [--bpmMin <n>] [--bpmMax <n>] [--name <s>] --out <file.mid>');
   process.exit(1);
 }
 
@@ -156,7 +166,7 @@ function bandEnergy(S, f, loHz, hiHz) {
 /* tempo grid from the master                                                 */
 /* ========================================================================== */
 
-function fitTempo(env, frames) {
+function fitTempo(env, frames, lo = 80, hi = 130) {
   const score = (bpm, ph) => {
     const step = 60 / bpm / 4;
     let s = 0, n = 0;
@@ -169,18 +179,35 @@ function fitTempo(env, frames) {
     return n ? s / n : 0;
   };
   let best = { s: -1 };
-  const sweep = (lo, hi, bs, ps) => {
-    for (let bpm = lo; bpm <= hi; bpm += bs) {
+  // Keep every coarse peak, not just the winner. A 16th-note grid scores a
+  // half or two-thirds reading nearly as well as the true tempo, and the only
+  // cheap way to catch that is to look at what came second.
+  const coarse = [];
+  const sweep = (l, h, bs, ps, collect) => {
+    for (let bpm = l; bpm <= h; bpm += bs) {
       const step = 60 / bpm / 4;
+      let atBpm = { s: -1 };
       for (let ph = 0; ph < step; ph += ps) {
         const s = score(bpm, ph);
+        if (s > atBpm.s) atBpm = { s, bpm, ph };
         if (s > best.s) best = { s, bpm, ph };
       }
+      if (collect) coarse.push(atBpm);
     }
   };
-  sweep(80, 130, 0.02, 0.005);
+  sweep(lo, hi, 0.02, 0.005, true);
   const seed = best.bpm; best.s = -1;
-  sweep(seed - 0.3, seed + 0.3, 0.002, 0.002);
+  sweep(seed - 0.3, seed + 0.3, 0.002, 0.002, false);
+
+  // report the distinct local maxima so an octave error is visible, not silent
+  coarse.sort((a, b) => b.s - a.s);
+  const alts = [];
+  for (const c of coarse) {
+    if (alts.length >= 4) break;
+    if (alts.some((a) => Math.abs(a.bpm - c.bpm) < 3)) continue;
+    alts.push(c);
+  }
+  best.alts = alts;
   return best;
 }
 
@@ -189,6 +216,13 @@ function fitTempo(env, frames) {
 /* ========================================================================== */
 
 function fitTimeMap(envSrc, envStem, label) {
+  // Stems cut from the master by a separator (demucs) are sample-aligned with
+  // it by construction, so there is nothing to measure and measuring anyway is
+  // actively harmful — see the periodicity note below.
+  if (args.aligned) {
+    console.log(`  ${label}: --aligned, identical clocks assumed`);
+    return { k: 0, rate: 1 };
+  }
   const localOffset = (atSec, winSec = 12, searchSec = 1.5) => {
     const c = Math.round(atSec * FPS), w = Math.round(winSec * FPS);
     const maxLag = Math.round(searchSec * FPS);
@@ -230,7 +264,18 @@ function fitTimeMap(envSrc, envStem, label) {
   if (resid[worst] > 0.03 && pts.length > 4) { pts.splice(worst, 1); f = fit(pts); }
   const rms = Math.sqrt(pts.reduce((s, p) => s + (f.k + f.m * p.t - p.off) ** 2, 0) / pts.length);
   console.log(`  ${label}: stem = src*${(1 + f.m).toFixed(6)} + ${f.k.toFixed(4)}s  (${pts.length} anchors, rms ${(rms * 1000).toFixed(1)}ms)`);
-  return { k: f.k, rate: 1 + f.m };
+
+  /* A drum pattern correlates with itself at every beat, so each anchor can
+     lock onto a neighbouring bar instead of the true lag and the line through
+     them comes out as nonsense. The anchors disagreeing with each other is the
+     tell, and the resulting map is far worse than no map at all: it would slide
+     every stroke by its own arbitrary amount. Fall back to the identity the
+     stems most likely already have, and say so. */
+  if (rms > 0.03) {
+    console.log(`  ${label}: ** anchors disagree (rms ${(rms * 1000).toFixed(0)}ms) — fit rejected, assuming identical clocks`);
+    return { k: 0, rate: 1 };
+  }
+  return { k: f.k, rate: f.m + 1 };
 }
 
 /** stem seconds -> master seconds */
@@ -491,9 +536,24 @@ console.log(`source: ${path.basename(args.source)}`);
 const srcPcm = decode(args.source);
 const srcSpec = spectrogram(srcPcm);
 const srcEnv = onsetEnvelope(srcSpec);
-const grid = fitTempo(srcEnv, srcSpec.frames);
+const grid = args.bpm
+  ? { bpm: +args.bpm, ph: fitTempo(srcEnv, srcSpec.frames, +args.bpm - 0.01, +args.bpm + 0.01).ph, alts: [] }
+  : fitTempo(srcEnv, srcSpec.frames, +args.bpmMin || 80, +args.bpmMax || 130);
 const beatSec = 60 / grid.bpm;
 console.log(`tempo: ${grid.bpm.toFixed(3)} bpm · 16th phase ${grid.ph.toFixed(4)}s · ${(srcPcm.length / SR).toFixed(1)}s`);
+if (grid.alts?.length > 1) {
+  console.log(`  runners-up: ${grid.alts.slice(1).map((a) => `${a.bpm.toFixed(1)} (${(a.s / grid.alts[0].s * 100).toFixed(1)}%)`).join('  ')}`);
+  // A subdivision of the winner scoring within a few percent of it is the
+  // signature of an octave error, and it is worth a shout because the chart it
+  // produces looks plausible right up until you try to play it.
+  for (const a of grid.alts.slice(1)) {
+    for (const r of [0.5, 2, 1.5, 2 / 3, 4 / 3, 0.75]) {
+      if (Math.abs(a.bpm - grid.bpm * r) < 1.5 && a.s > grid.alts[0].s * 0.97) {
+        console.log(`  ** ${a.bpm.toFixed(1)} is ${r}x the winner and nearly ties it — check --bpm`);
+      }
+    }
+  }
+}
 
 const secToTick = (t) => Math.max(0, Math.round((t / beatSec) * TPQ));
 
@@ -588,7 +648,7 @@ const trackFor = (notes, ch, program, isDrum = false) => {
 };
 
 const tracks = [
-  buildTrack(conductor, 'MALU DUDU — conductor'),
+  buildTrack(conductor, `${args.name || path.basename(args.out, '.mid').toUpperCase()} — conductor`),
   buildTrack(trackFor(drumNotes, 9, null, true), 'BATERIA'),
   buildTrack(trackFor(bassNotes, 0, 33), 'BAIXO'),
   buildTrack(trackFor(leadNotes, 1, 61), 'METAIS'),

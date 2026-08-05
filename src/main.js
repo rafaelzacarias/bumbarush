@@ -7,13 +7,8 @@ import { bus } from './core/EventBus.js';
 import { clamp } from './core/MathUtils.js';
 import { installQA } from './dev/qa.js';
 
-const CHARTS = {
-  garantido: 'charts/garantido-sangue.json',
-  caprichoso: 'charts/caprichoso-malududu.json',
-};
-
 const $ = (id) => document.getElementById(id);
-const screens = ['loading', 'menu', 'options', 'howto', 'calibrate', 'pause', 'results'];
+const screens = ['loading', 'menu', 'songs', 'options', 'howto', 'calibrate', 'pause', 'results'];
 
 function show(id) {
   for (const s of screens) $(s).classList.toggle('hidden', s !== id);
@@ -25,8 +20,13 @@ function hideAll() { for (const s of screens) $(s).classList.add('hidden'); }
 /* ========================================================================== */
 
 let game = null;
+// `songs` is the generated index (tools/build-songs.mjs), `charts` the parsed
+// charts by song id. There is more than one toada per boi now, so nothing here
+// is keyed by side any more — the side is just how the menu groups them.
+let songs = [];
 let charts = {};
 let currentSide = 'garantido';
+let currentSong = null;
 
 async function boot() {
   const fill = $('load-fill');
@@ -49,8 +49,18 @@ async function boot() {
     });
 
     step(0.78, 'lendo as partituras…');
-    charts.garantido = await loadChart(new URL(CHARTS.garantido, document.baseURI).href);
-    charts.caprichoso = await loadChart(new URL(CHARTS.caprichoso, document.baseURI).href);
+    const res = await fetch(new URL('songs.json', document.baseURI).href);
+    if (!res.ok) throw new Error(`songs.json: ${res.status}`);
+    songs = await res.json();
+    for (let i = 0; i < songs.length; i++) {
+      const s = songs[i];
+      charts[s.id] = await loadChart(new URL(s.chart, document.baseURI).href);
+      step(0.78 + ((i + 1) / songs.length) * 0.1, `lendo ${s.title.toLowerCase()}…`);
+    }
+    for (const el of document.querySelectorAll('[data-song-count]')) {
+      const n = songs.filter((s) => s.side === el.dataset.songCount).length;
+      el.textContent = n === 1 ? '1 toada' : `${n} toadas`;
+    }
 
     step(0.9, 'aquecendo os shaders…');
     game.setSide('garantido');
@@ -68,12 +78,12 @@ async function boot() {
     $('menu-note').textContent = describeDevice();
     armAudioUnlock();
 
-    // Home-screen shortcut lands you straight on your boi's card.
+    // Home-screen shortcut lands you straight on your boi's toada list.
     const pre = shortcutSide();
     if (pre) {
       currentSide = pre;
       game.setSide(pre);
-      document.querySelector(`.side-${pre}`)?.focus();
+      showSongs(pre);
     }
   } catch (err) {
     console.error(err);
@@ -105,18 +115,22 @@ function armAudioUnlock() {
 
 /** Draw a couple of throwaway frames so shader compilation never lands on beat 1. */
 async function warmup() {
-  game.chart = charts.garantido;
-  game.notes.setChart(charts.garantido);
-  game.stage.render(0);
-  await frame();
-  game.setSide('caprichoso');
-  game.notes.setChart(charts.caprichoso);
-  game.stage.render(0);
-  await frame();
-  game.setSide('garantido');
-  game.notes.setChart(charts.garantido);
-  game.stage.render(0);
-  await frame();
+  // One chart per side is enough: the point is to compile both themes' shaders,
+  // not to touch every toada. Falls back to whatever exists if a boi has none.
+  const first = (side) => charts[songs.find((s) => s.side === side)?.id]
+    ?? charts[songs[0]?.id];
+  const red = first('garantido');
+  const blue = first('caprichoso');
+  if (!red && !blue) return;
+
+  for (const [side, chart] of [['garantido', red], ['caprichoso', blue], ['garantido', red]]) {
+    if (!chart) continue;
+    game.setSide(side);
+    game.chart = chart;
+    game.notes.setChart(chart);
+    game.stage.render(0);
+    await frame();
+  }
 }
 
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -142,18 +156,72 @@ for (const card of document.querySelectorAll('.side-card')) {
     currentSide = side;
     game.setSide(side);
   });
-  card.addEventListener('click', async () => {
-    const side = card.dataset.side;
-    currentSide = side;
-    const running = await audio.resume();
-    if (!running) {
-      $('menu-note').innerHTML = '<span style="color:#ff6b6b">o navegador bloqueou o áudio — toque na tela e tente de novo</span>';
-      return;
-    }
-    hideAll();
-    await game.play(charts[side]);
+  card.addEventListener('click', () => {
+    currentSide = card.dataset.side;
+    game.setSide(currentSide);
+    showSongs(currentSide);
   });
 }
+
+const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+
+/** Build the toada list for one boi. */
+function showSongs(side) {
+  const list = $('song-list');
+  const mine = songs.filter((s) => s.side === side);
+  $('songs-boi').textContent = side === 'caprichoso' ? 'CAPRICHOSO' : 'GARANTIDO';
+  $('songs-band').textContent = mine.length
+    ? 'Escolha a toada.'
+    : 'Nenhuma toada instalada para este boi.';
+  $('songs-note').textContent = '';
+  list.replaceChildren();
+
+  mine.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.className = 'song-card';
+    b.dataset.song = s.id;
+    const meta = [`${s.bpm} bpm`, fmtTime(s.duration), `${s.notes} notas`].join(' · ');
+    b.innerHTML = `<span class="song-idx">${i + 1}</span>`
+      + '<span class="song-main">'
+      + `<span class="song-name"></span>`
+      + `<span class="song-sub"></span>`
+      + `<span class="song-meta">${meta}</span>`
+      + '</span>';
+    // Titles and credits come from a manifest a human types into, so they go in
+    // as text rather than as markup.
+    b.querySelector('.song-name').textContent = s.title;
+    b.querySelector('.song-sub').textContent = s.credits || s.subtitle || '';
+    b.addEventListener('click', () => launch(s.id));
+    list.appendChild(b);
+  });
+  show('songs');
+}
+
+async function launch(id) {
+  const chart = charts[id];
+  if (!chart) return;
+  currentSong = id;
+  currentSide = chart.side;
+  game.setSide(chart.side);
+  const running = await audio.resume();
+  if (!running) {
+    $('songs-note').innerHTML = '<span style="color:#ff6b6b">o navegador bloqueou o áudio — toque na tela e tente de novo</span>';
+    return;
+  }
+  hideAll();
+  try {
+    await game.play(chart);
+  } catch (err) {
+    // Almost always the song stems failing to fetch. There is no synthesised
+    // fallback any more, so say so and stay on the list rather than starting
+    // a silent game.
+    console.error(err);
+    showSongs(currentSide);
+    $('songs-note').innerHTML = '<span style="color:#ff6b6b">não consegui carregar o áudio da toada — verifique a conexão e tente de novo</span>';
+  }
+}
+
+$('btn-songs-back').addEventListener('click', () => show('menu'));
 
 $('btn-options').addEventListener('click', () => show('options'));
 $('btn-howto').addEventListener('click', () => show('howto'));
@@ -217,7 +285,7 @@ $('btn-resume').addEventListener('click', async () => {
 $('btn-restart').addEventListener('click', async () => {
   hideAll();
   game.stop();
-  await game.play(charts[currentSide]);
+  await game.play(charts[currentSong]);
 });
 $('btn-quit').addEventListener('click', () => {
   game.stop();
@@ -361,7 +429,7 @@ function medianOf(arr) {
 $('btn-again').addEventListener('click', async () => {
   hideAll();
   game.stop();
-  await game.play(charts[currentSide]);
+  await game.play(charts[currentSong]);
 });
 $('btn-menu').addEventListener('click', () => {
   game.stop();
@@ -495,16 +563,25 @@ function shortcutSide() {
 window.__BM__ = {
   get game() { return game; },
   get charts() { return charts; },
+  get songs() { return songs; },
   settings,
   audio,
   haptics,
   bus,
   qa: null,
-  async start(side = 'garantido', opts = {}) {
-    currentSide = side;
+  /**
+   * @param {string} which a song id, or a side (picks that boi's first toada)
+   */
+  async start(which = 'garantido', opts = {}) {
+    const song = charts[which] ? which : songs.find((s) => s.side === which)?.id;
+    const chart = charts[song];
+    if (!chart) throw new Error(`no song "${which}"`);
+    currentSong = song;
+    currentSide = chart.side;
+    game.setSide(chart.side);
     hideAll();
     await audio.resume();
-    await game.play(charts[side]);
+    await game.play(chart);
     game.autoplay = !!opts.autoplay;
     if (opts.seek) game.seek(opts.seek);
     return true;

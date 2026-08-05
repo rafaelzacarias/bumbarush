@@ -30,13 +30,25 @@ import { bus } from '../core/EventBus.js';
 const PT_LABEL = ['PERFEITO', 'BOM', 'QUASE', 'ERROU'];
 
 /**
- * Which drum answers which lane.
+ * How loud the synthesised drum sits under the record.
  *
- * Both bois play the surdo line. The Marujada's own colours — caixa, repique,
- * agogô — have not gone anywhere, but they now come from the backing bateria
- * rather than from the player's hands. A caixa under a finger reads as thin and
- * papery next to a surdo, and it made hitting a note on the blue side feel like
- * less of an event than the same note on the red one.
+ * The stroke the player just earned is already in the drum stem, at the instant
+ * the bateria played it. This layer fires at the instant of the tap instead,
+ * which is the difference between feeling your hit and merely hearing it — but
+ * it is a reinforcement, not a voice, and above about a third it starts to flam
+ * audibly against the record whenever the player is a few milliseconds off.
+ */
+const HIT_LAYER = 0.34;
+
+/**
+ * The fallback drum for a lane, and the parts of a hit that are not a voice.
+ *
+ * A generated chart names the drum for every playable stroke, taken from the
+ * bateria it was transcribed out of, so `lanes` is only reached for a chart
+ * that predates the transcription. It used to be the whole story: every stroke
+ * came out as a surdo chosen by which lane the thumb landed in, which meant the
+ * one part of the bateria the player could hear themselves play was the one
+ * part that was not the record.
  *
  * The drum being heavy is also a charting constraint, not just a sound: a surdo
  * rings for over a second, so strokes need room to speak. Both charts are
@@ -45,7 +57,6 @@ const PT_LABEL = ['PERFEITO', 'BOM', 'QUASE', 'ERROU'];
 const SURDO_KIT = {
   lanes: ['surdo1', 'surdo2', 'surdo3', 'surdo1'],
   rate: [1.0, 1.0, 1.0, 1.06],
-  big: 'surdo1',
   roll: 'repique',
   shakeBase: 0.18,
   shakeBig: 0.62,
@@ -76,7 +87,7 @@ export class Game {
     this.perf = new PerfMonitor((preset) => this._applyQuality(preset));
 
     /* ---- scene graph ---- */
-    this.arena = new Arena(this.theme, 780);
+    this.arena = new Arena(this.theme);
     this.highway = new Highway(this.theme, 4);
     this.notes = new Notes(this.theme);
     this.sparks = new Sparks(this.theme, 2600);
@@ -257,7 +268,7 @@ export class Game {
 
     if (!note) {
       this._feedbackTouch(lane, 0.3);
-      this._strayTap(lane);
+      this._badTap(lane);
       this.stats.judgeMs = performance.now() - t0;
       return;
     }
@@ -266,7 +277,7 @@ export class Game {
     const grade = this.judge.gradeFor(delta, false);
     if (grade === GRADE.MISS) {
       this._feedbackTouch(lane, 0.3);
-      this._strayTap(lane);
+      this._badTap(lane, note);
       return;
     }
 
@@ -352,7 +363,10 @@ export class Game {
     this.notes.setNoteState(note.id, NS.HIT, st);
     this.notes.setHoldState(note.id, NS.HIT, st);
     const kit = this._kit;
-    audio.play(kit.lanes[note.lane % 4], { gain: 0.55, pan: note.lane, rate: 0.94 });
+    audio.openDrums(1, 0.008);
+    audio.play(note.sample || kit.lanes[note.lane % 4], {
+      gain: HIT_LAYER * 0.55, pan: note.lane, rate: note.sample ? 1 : 0.94,
+    });
     this.sparks.burst(laneX(note.lane, this.chart.lanes), 0.3, JUDGE_Z, 34, this.songTime, {
       color: this.theme.accent, speed: 8.5, life: 0.8, size: 13, grav: 8,
     });
@@ -370,21 +384,27 @@ export class Game {
   get _kit() { return KIT[this.side]; }
 
   /**
-   * A tap that scores nothing still hits a drum.
+   * A stroke that did not land.
    *
-   * You are holding a caixa. Striking it has to make a noise, whether or not
-   * the chart wanted that stroke — otherwise a mistimed hit and an input the
-   * game never received sound exactly alike, and the player learns nothing from
-   * either. It is the lane's own voice so a stray tap tells you *which* drum
-   * you played, pitched and panned like the real thing, just under the level of
-   * a stroke that scores.
+   * Striking a drum has to make a noise whether or not the chart wanted that
+   * stroke, otherwise a mistimed hit and an input the game never received sound
+   * exactly alike and the player learns nothing from either. But it must not
+   * sound like a good one: pitched well below where the drum really sits and
+   * choked off after a fraction of its ring, it reads the way a real drum reads
+   * when you catch it wrong — dead, flat, no body. Loud enough to be
+   * unmistakably your fault, quiet enough not to be a punishment.
+   *
+   * When we know which note was being aimed at, the fluffed stroke is that
+   * note's own drum, so a botched surdo and a botched caixa are different
+   * mistakes.
    */
-  _strayTap(lane) {
+  _badTap(lane, note = null) {
     const kit = this._kit;
-    audio.play(kit.lanes[lane % 4], {
-      gain: 0.42,
+    audio.play(note?.sample || kit.lanes[lane % 4], {
+      gain: 0.46,
       pan: lane,
-      rate: kit.rate[lane % 4],
+      rate: 0.72,
+      duration: 0.13,
     });
   }
 
@@ -409,29 +429,47 @@ export class Game {
     const kit = this._kit;
     const perfect = grade === GRADE.PERFECT;
 
-    /* ---------- audio: the player IS the lead drummer ---------- */
-    const vel = perfect ? 1.0 : grade === GRADE.GREAT ? 0.86 : 0.68;
+    /* ---------- audio: the player IS the lead drummer ----------
+       Not "a drum for this lane" — the stroke that is actually in the record,
+       on the drum it was played on, at the force it was played with. These
+       strokes were lifted out of the bateria and are not in the backing layer,
+       so this is the only place they can come from. Land them and the bateria
+       is complete; miss them and the hole is real.
+
+       The grade scales how well the drum speaks; the recording's own velocity
+       keeps a ghost note a ghost note and an accent an accent. */
+    const voice = note.sample || kit.lanes[note.lane % 4];
+    const voiceRate = note.sample ? 1 : kit.rate[note.lane % 4];
+    const grip = perfect ? 1.0 : grade === GRADE.GREAT ? 0.86 : 0.68;
+    const vel = grip * (0.42 + note.vel * 0.62);
+
+    /* The bateria is the player's track and it is shut until they play it.
+       Landing a stroke opens it and it stays open, so a run of good hits is a
+       continuous drum track and the song is simply the record; drop a note and
+       it shuts, which is the bateria walking off mid-bar. */
+    audio.openDrums(1, 0.008);
+
+    const layer = HIT_LAYER;
     if (isSwipe) {
       // a swipe is a roll, not a hit — three fast strokes
       for (let i = 0; i < 3; i++) {
         audio.play(kit.roll, {
-          when: audio.now + i * 0.031, gain: vel * (0.62 - i * 0.12),
+          when: audio.now + i * 0.031, gain: layer * grip * (0.62 - i * 0.12),
           rate: 1.0 + i * 0.06, pan: note.lane,
         });
       }
-      audio.play(kit.lanes[note.lane % 4], { gain: vel * 0.5, pan: note.lane, rate: 1.05 });
+      audio.play(voice, { gain: layer * vel * 0.62, pan: note.lane, rate: voiceRate * 1.05 });
     } else if (note.big) {
-      audio.play(kit.big, { gain: vel * 1.0, pan: note.lane, rate: kit.rate[note.lane % 4] });
+      audio.play(voice, { gain: layer * vel * 1.15, pan: note.lane, rate: voiceRate });
       if (this.side === 'garantido') {
-        audio.play('surdo1', { gain: vel * 0.45, pan: note.lane, rate: 0.72 }); // sub reinforcement
+        audio.play('surdo1', { gain: layer * grip * 0.45, pan: note.lane, rate: 0.72 }); // sub reinforcement
       }
     } else {
-      audio.play(kit.lanes[note.lane % 4], { gain: vel * 0.8, pan: note.lane, rate: kit.rate[note.lane % 4] });
+      audio.play(voice, { gain: layer * vel, pan: note.lane, rate: voiceRate });
     }
 
     /* ---------- score ---------- */
     const pts = this.scoring.judge(grade, delta * 1000, note.big);
-    this.music.setIntensity(clamp(this.scoring.galeraNorm * 0.7 + Math.min(1, this.scoring.combo / 40) * 0.3, 0, 1));
 
     /* ---------- visuals ---------- */
     const heavy = note.big && this.side === 'garantido';
@@ -487,11 +525,13 @@ export class Game {
     this.scoring.judge(GRADE.MISS, 0, note.big);
     this.notes.setNoteState(note.id, NS.MISS, this.songTime);
     if (note.type === 'hold') this.notes.setHoldState(note.id, NS.MISS, this.songTime);
+    // The drummer stopped playing, so the drums stop. Shut slower than it
+    // opens: a hard cut across a ringing surdo is a click, not a silence.
+    audio.openDrums(0, 0.09);
     audio.duck(0.42, 0.24);
     haptics.miss();
     this.hud.popup(PT_LABEL[3], 'miss', this._laneScreenX(note.lane), this._judgeScreenY() - 30);
     this.hud.setCombo(0, false);
-    this.music.setIntensity(clamp(this.scoring.galeraNorm, 0, 1));
     this.stage.addShake(0.06);
   }
 
@@ -523,10 +563,31 @@ export class Game {
     this.applySettings();
 
     await audio.resume();
+
+    /* ---------- the record ----------
+       Stems are named after the song id, which is also the chart's filename.
+       There is no synthesised fallback: the arrangement this game used to
+       generate was an impression of the master built from a pitch
+       transcription of it, and the transcription was noise. Better to refuse
+       to start than to play that. */
+    const ok = await audio.loadSong(chart.id, {
+      backing: `audio/${chart.id}-nodrums.mp3`,
+      drums: `audio/${chart.id}-drums.mp3`,
+    }, () => this.hud.banner('CARREGANDO'));
+    if (!ok) {
+      this.hud.hide();
+      throw new Error(`missing audio stems for ${chart.id}`);
+    }
+
     audio.startCrowd(0.14);
     audio.setPercussionBrightness(1);
 
     this.conductor.start(chart.leadIn);
+    // Beat 0 of the chart is sample 0 of the master: the transcription measured
+    // every beat from the head of the file, so the stem needs no offset of its
+    // own and rides the same clock as every scheduled note.
+    audio.openDrums(0);
+    audio.startSong(this.conductor.ctxTimeOf(0), 0);
     this.music.start();
     this.input.enable();
     this.state = 'playing';
@@ -579,6 +640,7 @@ export class Game {
     haptics.killAll();
     this.music.stop();
     this.conductor.stop();
+    audio.stopSong();
     audio.stopCrowd();
     cancelAnimationFrame(this._rafId);
     this._rafId = 0;
@@ -605,6 +667,10 @@ export class Game {
     // Restarting the director re-seeks the arrangement cursor to the new clock.
     this.music.stop();
     this.music.start();
+    // A buffer source cannot be scrubbed, only restarted, so the record has to
+    // be relaunched from the new position a beat into the future.
+    const from = this.songTime + 0.06;
+    audio.startSong(this.conductor.ctxTimeOf(from), from);
   }
 
   _finish(failed) {
@@ -615,6 +681,7 @@ export class Game {
     this.music.stop();
     this.conductor.stop();
     for (let i = 0; i < this.judge.activeHolds.length; i++) this.judge.activeHolds[i] = null;
+    audio.stopSong();
     audio.setCrowdLevel(failed ? 0.05 : 0.3);
     if (!failed) {
       audio.play('grito', { stem: 'fx', gain: 0.8 });
@@ -687,11 +754,11 @@ export class Game {
     this.desat = damp(this.desat, gal < 0.3 ? (0.3 - gal) * 2.2 : 0, 4, dt);
 
     // Dynamic stem mixing: the bateria gets muffled when the crowd cools off,
-    // and snaps wide open when a combo is running.
+    // and snaps wide open when a combo is running. This rides the same chain
+    // the streamed drum track runs through, so it shapes the record itself.
     const brightness = clamp(gal * 0.72 + Math.min(1, this.scoring.combo / 30) * 0.34 + (this.scoring.fever ? 0.12 : 0), 0, 1);
     audio.setPercussionBrightness(brightness);
     audio.setCrowdLevel(0.06 + this.hype * 0.24);
-    this.music.setIntensity(clamp(gal * 0.7 + Math.min(1, this.scoring.combo / 40) * 0.3, 0.15, 1));
 
     /* ---------------- camera / track motion ---------------- */
     this.curveTwist = st * 0.15;
@@ -709,7 +776,7 @@ export class Game {
     this.sparks.update(st, this.stage.pixelRatio, this.curveAmp, this.curveTwist);
     this.dust.update(st, this.stage.pixelRatio, this.hype);
     this.rings.update(st, this.curveAmp, this.curveTwist);
-    this.arena.update(st, this.hype, beatPulse);
+    this.arena.update(st, this.hype, beatPulse, beat);
 
     const comp = this.stage.post.compMat.uniforms;
     comp.uDesat.value = this.desat;

@@ -1,0 +1,190 @@
+#!/usr/bin/env node
+/**
+ * ============================================================================
+ *  BUILD SONGS — master recording in, playable song out
+ * ============================================================================
+ *
+ *  Usage
+ *  -----
+ *    node tools/build-songs.mjs                 # every song in the manifest
+ *    node tools/build-songs.mjs --only <id>     # just one
+ *    node tools/build-songs.mjs --force-stems   # re-separate even if cached
+ *
+ *  The manifest is songs/songs.json and it is the only file anyone edits by
+ *  hand. Everything else in the chain is derived, so adding a song is: drop the
+ *  master under songs/<boi>/, add four lines to the manifest, run this.
+ *
+ *  Chain, per song
+ *  ---------------
+ *    1  demucs     master            -> songs/<boi>/<id>-splits/{drums,nodrums}
+ *    2  transcribe stems             -> generated_midi/<boi>/<id>.mid
+ *    3  chart      midi              -> public/charts/<id>.json
+ *    4  encode     stems             -> public/audio/<id>-{drums,nodrums}.mp3
+ *    5  index      all of the above  -> public/songs.json
+ *
+ *  Step 1 is cached: separation is the slow part and its input never changes,
+ *  so it is skipped when the stems are newer than the master.
+ *
+ *  Step 4 is not the same file as step 1's output. Separation runs at 256k to
+ *  give the transcriber clean transients to measure; what ships is 128k, which
+ *  halves the download for something that plays under a bateria.
+ *
+ *  Tempo is the one thing worth watching. A 16th-note grid scores a half or
+ *  two-thirds reading of the tempo almost as well as the true one, so the
+ *  transcriber prints its runners-up and this script echoes them. If a song
+ *  comes out at an odd BPM, put "bpm" in its manifest entry and re-run.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const MANIFEST = path.join(ROOT, 'songs/songs.json');
+const DEMUCS = path.join(ROOT, '.venv-demucs/bin/demucs');
+
+const args = {};
+for (let i = 2; i < process.argv.length; i++) {
+  const a = process.argv[i];
+  if (!a.startsWith('--')) continue;
+  const next = process.argv[i + 1];
+  if (next && !next.startsWith('--')) { args[a.slice(2)] = next; i++; } else args[a.slice(2)] = true;
+}
+
+const run = (cmd, argv, quiet = false) => {
+  const out = execFileSync(cmd, argv, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  if (!quiet) process.stdout.write(out);
+  return out;
+};
+
+const newerThan = (a, b) => fs.existsSync(a) && fs.existsSync(b)
+  && fs.statSync(a).mtimeMs >= fs.statSync(b).mtimeMs;
+
+const songs = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
+const wanted = args.only ? songs.filter((s) => s.id === args.only) : songs;
+if (!wanted.length) {
+  console.error(args.only ? `no song with id "${args.only}"` : 'manifest is empty');
+  process.exit(1);
+}
+
+for (const s of wanted) {
+  const src = path.join(ROOT, s.source);
+  if (!fs.existsSync(src)) {
+    console.error(`\n!! ${s.id}: master not found at ${s.source} — skipping`);
+    continue;
+  }
+  console.log(`\n${'='.repeat(72)}\n${s.id}  ${s.title}\n${'='.repeat(72)}`);
+
+  /* ---- 1. stems ---- */
+  // Kept beside the master and named after it, not after the song id: these are
+  // an artefact of that exact file, and if the master is ever swapped the stale
+  // stems should be obviously stale.
+  const stemBase = path.basename(src, path.extname(src)).replace(/-source$/, '');
+  const splits = path.join(path.dirname(src), `${stemBase}-splits`);
+  const drums = path.join(splits, 'drums.mp3');
+  const nodrums = path.join(splits, 'nodrums.mp3');
+  if (!args['force-stems'] && newerThan(drums, src) && newerThan(nodrums, src)) {
+    console.log('stems: cached');
+  } else {
+    console.log('stems: separating (demucs)…');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-stems-'));
+    run(DEMUCS, ['-d', 'mps', '--two-stems=drums', '--mp3', '--mp3-bitrate', '256',
+      '-o', tmp, src], true);
+    const base = path.basename(src, path.extname(src));
+    const outDir = path.join(tmp, 'htdemucs', base);
+    fs.mkdirSync(splits, { recursive: true });
+    fs.copyFileSync(path.join(outDir, 'drums.mp3'), drums);
+    fs.copyFileSync(path.join(outDir, 'no_drums.mp3'), nodrums);
+    fs.rmSync(tmp, { recursive: true, force: true });
+    console.log('stems: done');
+  }
+
+  /* ---- 2. transcribe ---- */
+  const mid = path.join(ROOT, 'generated_midi', s.side, `${s.id}.mid`);
+  if (!args['force-midi'] && newerThan(mid, drums) && newerThan(mid, nodrums)) {
+    console.log('midi: cached');
+  } else {
+    const midiArgs = ['tools/midi-from-audio.mjs',
+      '--source', s.source,
+      '--drums', path.relative(ROOT, drums),
+      '--harmony', path.relative(ROOT, nodrums),
+      // Separator output is sample-aligned with its master by construction, and
+      // measuring the offset anyway locks onto the wrong bar on a drum stem.
+      '--aligned',
+      '--name', s.title,
+      '--out', path.relative(ROOT, mid)];
+    if (s.bpm) midiArgs.push('--bpm', String(s.bpm));
+    if (s.bpmMin) midiArgs.push('--bpmMin', String(s.bpmMin));
+    if (s.bpmMax) midiArgs.push('--bpmMax', String(s.bpmMax));
+    const midiLog = run('node', midiArgs, true);
+    for (const line of midiLog.split('\n')) {
+      if (/tempo:|runners-up|\*\*|bateria:|percussion strokes/.test(line)) console.log(`  ${line.trim()}`);
+    }
+  }
+
+  /* ---- 3. chart ---- */
+  const chartPath = path.join(ROOT, 'public/charts', `${s.id}.json`);
+  // The chart tool preserves the metadata it finds in its own output file, so
+  // seed it from the manifest rather than hand-editing the generated chart.
+  const prev = fs.existsSync(chartPath) ? JSON.parse(fs.readFileSync(chartPath, 'utf8')) : {};
+  fs.mkdirSync(path.dirname(chartPath), { recursive: true });
+  fs.writeFileSync(chartPath, JSON.stringify({
+    ...prev,
+    id: s.id,
+    title: s.title,
+    subtitle: s.subtitle || '',
+    credits: s.credits || '',
+    side: s.side,
+    scrollBase: s.scrollBase || 0.92,
+  }));
+  const chartLog = run('node', ['tools/chart-from-midi.mjs',
+    '--midi', path.relative(ROOT, mid),
+    '--out', path.relative(ROOT, chartPath)], true);
+  for (const line of chartLog.split('\n')) {
+    if (/play:|voices:|sections/.test(line)) console.log(`  ${line.trim()}`);
+  }
+
+  /* ---- 4. shipped audio ---- */
+  const audioDir = path.join(ROOT, 'public/audio');
+  fs.mkdirSync(audioDir, { recursive: true });
+  for (const [from, name] of [[drums, 'drums'], [nodrums, 'nodrums']]) {
+    run('ffmpeg', ['-v', 'error', '-y', '-i', from,
+      '-c:a', 'libmp3lame', '-b:a', '128k', '-ar', '44100',
+      path.join(audioDir, `${s.id}-${name}.mp3`)], true);
+  }
+  const kb = (p) => (fs.statSync(p).size / 1024 / 1024).toFixed(1);
+  console.log(`  audio: ${kb(path.join(audioDir, `${s.id}-drums.mp3`))}MB drums`
+    + ` + ${kb(path.join(audioDir, `${s.id}-nodrums.mp3`))}MB backing`);
+}
+
+/* ---- 5. index every song that actually built ---- */
+const index = [];
+for (const s of songs) {
+  const chartPath = path.join(ROOT, 'public/charts', `${s.id}.json`);
+  const drum = path.join(ROOT, 'public/audio', `${s.id}-drums.mp3`);
+  const back = path.join(ROOT, 'public/audio', `${s.id}-nodrums.mp3`);
+  if (!fs.existsSync(chartPath) || !fs.existsSync(drum) || !fs.existsSync(back)) {
+    console.log(`\n(index) skipping ${s.id} — not built yet`);
+    continue;
+  }
+  const c = JSON.parse(fs.readFileSync(chartPath, 'utf8'));
+  index.push({
+    id: s.id,
+    side: s.side,
+    title: c.title,
+    subtitle: c.subtitle,
+    credits: c.credits,
+    bpm: +c.tempo[0].bpm.toFixed(1),
+    duration: c.duration,
+    notes: c.notes.length,
+    chart: `charts/${s.id}.json`,
+    audio: { drums: `audio/${s.id}-drums.mp3`, backing: `audio/${s.id}-nodrums.mp3` },
+  });
+}
+fs.writeFileSync(path.join(ROOT, 'public/songs.json'), `${JSON.stringify(index, null, 2)}\n`);
+console.log(`\nwrote public/songs.json — ${index.length} songs`);
+for (const s of index) {
+  console.log(`  ${s.side.padEnd(11)} ${s.title.padEnd(22)} ${String(s.bpm).padStart(6)} bpm`
+    + ` · ${String(Math.round(s.duration)).padStart(4)}s · ${String(s.notes).padStart(4)} notes`);
+}

@@ -22,7 +22,7 @@ import { rng } from '../core/MathUtils.js';
 const SD_SEG = ''; // bmSeg now lives in the shared SDF chunk
 
 export class Arena {
-  constructor(theme, crowdCount = 780) {
+  constructor(theme, crowdCount = 99999) {
     this.group = new THREE.Group();
     this.theme = theme;
     this.maxCrowd = crowdCount;
@@ -177,34 +177,74 @@ export class Arena {
     geo.attributes.uv = base.attributes.uv;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
 
-    const aPos = new Float32Array(count * 3);
-    const aSeed = new Float32Array(count * 3);
-    const aSide = new Float32Array(count);
+    /* Seats, not scatter.
+       This used to drop everyone at a random point inside the volume of the
+       bank, which however many people you spent still read as a thin sprinkle:
+       random points clump and leave holes, and the holes are what the eye
+       picks up. A Bumbódromo terrace is rows, and the rows are full. So lay
+       out an actual seating plan — one seat per place, small jitter so nobody
+       is on a perfect line — and the same head count suddenly looks packed. */
     const rand = rng(0xb01);
+    const ROWS = 26;
+    const Z_NEAR = 15;
+    const Z_FAR = -99;
+    const seats = [];
+    for (const s of [-1, 1]) {
+      for (let r = 0; r < ROWS; r++) {
+        const t = r / (ROWS - 1);
+        const rowX = 6.6 + t * 23.5;
+        const rowY = 0.35 + t * 12.6;
+        // Rows higher up the rake are physically longer, so their seats sit a
+        // little further apart; without this the top rows read denser than the
+        // rail, which is backwards.
+        const step = 1.18 + t * 0.42;
+        // Offset every other row by half a seat and jitter hard along it.
+        // A plan this regular otherwise shows through as diagonal stripes
+        // running up the bank — obvious on the seated side, where nobody is
+        // bouncing to break the pattern up.
+        const stagger = (r % 2) * step * 0.5;
+        for (let z = Z_NEAR - stagger; z > Z_FAR; z -= step) {
+          seats.push([
+            s * (rowX + (rand() - 0.5) * 0.7),
+            rowY + (rand() - 0.5) * 0.24,
+            z + (rand() - 0.5) * step * 0.75,
+            s,
+          ]);
+        }
+      }
+    }
 
-    let i = 0;
-    while (i < count) {
-      const s = rand() < 0.5 ? -1 : 1;
-      // bias toward the lower rows: a real terrace is densest near the rail
-      const t = Math.pow(rand(), 1.45);
-      const x = s * (6.6 + t * 23.5);
-      const y = 0.35 + t * 12.6 + rand() * 0.22;
-      const z = 14 - rand() * 110;
+    /* Shuffle before writing the buffers. The quality tiers render a prefix of
+       these instances, and an unshuffled prefix is a contiguous block of the
+       plan — a low tier would show one side fully seated and the other bare.
+       Shuffled, any prefix is an even thinning of the whole Bumbódromo. */
+    for (let i = seats.length - 1; i > 0; i--) {
+      const j = (rand() * (i + 1)) | 0;
+      const tmp = seats[i]; seats[i] = seats[j]; seats[j] = tmp;
+    }
+
+    const total = seats.length;
+    this.maxCrowd = total;
+    const aPos = new Float32Array(total * 3);
+    const aSeed = new Float32Array(total * 3);
+    const aSide = new Float32Array(total);
+    for (let i = 0; i < total; i++) {
+      const [x, y, z, s] = seats[i];
       aPos[i * 3] = x; aPos[i * 3 + 1] = y; aPos[i * 3 + 2] = z;
       aSeed[i * 3] = rand(); aSeed[i * 3 + 1] = rand(); aSeed[i * 3 + 2] = rand();
       aSide[i] = s;
-      i++;
     }
 
     const ia = (arr, n) => new THREE.InstancedBufferAttribute(arr, n);
     geo.setAttribute('aPos', ia(aPos, 3));
     geo.setAttribute('aSeed', ia(aSeed, 3));
     geo.setAttribute('aSide', ia(aSide, 1));
-    geo.instanceCount = count;
+    geo.instanceCount = Math.max(40, Math.min(total, count));
 
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
+        uBeatPos: { value: 0 },
         uHype: { value: 0.5 },
         uBeat: { value: 0 },
         uMine: { value: theme.crowdA.clone() },
@@ -217,29 +257,60 @@ export class Arena {
         attribute vec3 aPos;
         attribute vec3 aSeed;
         attribute float aSide;
-        uniform float uTime, uHype, uBeat, uMySide;
+        uniform float uTime, uBeatPos, uHype, uBeat, uMySide;
         uniform vec3 uMine, uRival;
         varying vec2 vUv;
         varying vec3 vColor;
-        varying float vRaise, vLight, vAlpha;
+        varying float vRaise, vLight, vAlpha, vSeated;
         void main(){
           vUv = uv;
           float mine = step(0.0, aSide * uMySide);
-          float hype = uHype * mix(0.42, 1.0, mine);
 
-          float ph = aSeed.x * 6.2831;
-          float bounce = max(0.0, sin(uTime * 3.4 + ph)) * (0.12 + hype * 0.75);
+          /* Only the boi being played is on its feet. The rival torcida is
+             still there, still its own colour, still half the Bumbódromo — but
+             sitting the song out, which is what the other side actually does
+             while your toada is playing. */
+          float seated = 1.0 - mine;
+          float hype = uHype * mine;
+
+          /* The crowd jumps on the song's beat, not on a timer of its own.
+             uBeatPos is the position in beats straight off the same tempo map
+             the chart is built from, so the bank lands with the surdo instead
+             of drifting past it.
+
+             Half of them hop every beat and half every other, because a whole
+             terrace hopping in unison reads as a machine — and each person is
+             given a small lag so they are together, not sample-locked. That is
+             what a real crowd looks like: roughly on it, never exactly. */
+          float per = 1.0 + step(0.55, aSeed.z);
+          float lag = (aSeed.x - 0.5) * 0.16;
+          float f = fract(uBeatPos / per + lag);
+
+          // Ballistic hop: leave the ground on the beat, land before the next
+          // one. Scaled by the period so the every-other-beat half hangs in the
+          // air for the same wall time rather than for twice as long.
+          float air = 0.62 / per;
+          float j = clamp(f / air, 0.0, 1.0);
+          float hop = 4.0 * j * (1.0 - j);
+          float bounce = hop * (0.02 + hype * 0.95) * (0.55 + aSeed.y * 0.6);
+
           vec3 wp = aPos;
-          wp.y += bounce + uBeat * hype * 0.35 * (0.5 + aSeed.y);
+          wp.y += bounce * mine;
+          wp.y -= seated * 0.18;                       // down onto the bench
 
-          vRaise = clamp(hype * (0.35 + aSeed.y * 0.9) + uBeat * 0.4, 0.0, 1.0);
-          vLight = step(0.80, aSeed.z) * (0.25 + hype * 0.8);
+          vRaise = mine * clamp(hype * (0.35 + aSeed.y * 0.9) + uBeat * 0.4, 0.0, 1.0);
+          /* The rival is sitting, not absent. Its lamps do not follow your
+             meter — they are not celebrating your run — but they keep a fixed
+             level of their own, because half the Bumbódromo going dark reads as
+             an empty stand rather than a seated one. */
+          vLight = step(0.80, aSeed.z) * (mine * (0.25 + hype * 0.8) + seated * 0.62);
           vColor = mix(uRival, uMine, mine) * (0.42 + aSeed.y * 0.42);
+          vSeated = seated;
           vAlpha = 1.0;
 
           float sc = 0.62 + aSeed.y * 0.24;
           vec4 mv = modelViewMatrix * vec4(wp, 1.0);
-          mv.xy += position.xy * vec2(sc * 0.60, sc * 1.30);
+          mv.xy += position.xy * vec2(sc * 0.60, sc * 1.30 * (1.0 - seated * 0.16));
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -249,13 +320,14 @@ export class Arena {
         ${SD_SEG}
         varying vec2 vUv;
         varying vec3 vColor;
-        varying float vRaise, vLight, vAlpha;
+        varying float vRaise, vLight, vAlpha, vSeated;
         void main(){
           vec2 q = vUv - vec2(0.5, 0.0);
           float head = length((q - vec2(0.0, 0.80)) * vec2(1.15, 1.0)) - 0.115;
           float body = bmRoundRect(q - vec2(0.0, 0.36), vec2(0.15, 0.30), 0.12);
-          float ang = 0.45 + vRaise * 1.05;
-          vec2 dir = vec2(cos(ang), sin(ang)) * 0.30;
+          // Arms drop to the lap when seated and climb with the meter when not.
+          float ang = 0.45 + vRaise * 1.05 - vSeated * 0.34;
+          vec2 dir = vec2(cos(ang), sin(ang)) * (0.30 - vSeated * 0.10);
           float arms = min(bmSeg(q - vec2(0.0, 0.56), vec2(0.0), dir),
                            bmSeg(q - vec2(0.0, 0.56), vec2(0.0), vec2(-dir.x, dir.y))) - 0.045;
           float d = min(min(head, body), arms);
@@ -368,7 +440,8 @@ export class Arena {
     this.crowdGeo.instanceCount = Math.max(40, Math.min(this.maxCrowd, n | 0));
   }
 
-  update(time, hype, beatPulse) {
+  update(time, hype, beatPulse, beat = 0) {
+    this.crowdMat.uniforms.uBeatPos.value = beat;
     this.crowdMat.uniforms.uTime.value = time;
     this.crowdMat.uniforms.uHype.value = hype;
     this.crowdMat.uniforms.uBeat.value = beatPulse;

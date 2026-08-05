@@ -1,29 +1,33 @@
 /**
  * ============================================================================
- *  AUDIO ENGINE  —  Web Audio graph, patches, dynamic filtering, voice routing
+ *  AUDIO ENGINE  —  Web Audio graph, stem streaming, dynamic filtering
  * ============================================================================
  *
  *  Signal flow
  *  -----------
  *                       ┌── panA ─┐
- *   percussion voices ──┤ …       ├─► percTone(hi-shelf) ─► percLPF ─► percGain ┐
- *                       └── panD ─┘                                             │
- *   arrangement voices ──► patch filter ─┐                                      │
- *                                        ├──────────────────► melodicGain ──────┼─► bus ─► limiter ─► master ─► out
- *   toada / pad voices ──► (tone) ───────┴─► melodicLPF ─────►               │
- *   curinga / fx voices ──────────► fxDelay(slapback) ────────► fxGain ─────────┤
- *   crowd bed ────────────────────────────────────────────────► crowdGain ──────┘
+ *   percussion voices ──┤ …       ├─┐
+ *                       └── panD ─┘ ├─► percTone(hi-shelf) ─► percLPF ─► percGain ┐
+ *   drum stem ──────────► drumGate ─┘                                             │
+ *                                                                                 │
+ *   backing stem ──────────────────────────────────────────► songGain ────────────┼─► bus ─► limiter ─► master ─► out
+ *   curinga / fx voices ──────────► fxDelay(slapback) ─────► fxGain ──────────────┤
+ *   crowd bed ─────────────────────────────────────────────► crowdGain ───────────┘
  *
- *  Nothing is streamed and nothing is fetched: every drum, horn and shout is
- *  synthesised here. The song itself is a MIDI transcription played live by the
- *  patch voices below, which is why the chart and the music cannot drift apart
- *  — they are the same data resolved through the same tempo map.
+ *  The song is the master recording, streamed as two stems and started on the
+ *  conductor's clock. It used to be a MIDI transcription played live by a rack
+ *  of synth patches in this file; that transcription turned out to be a pitch
+ *  tracker's random walk rather than the song, so the patches and the notes
+ *  they played are both gone. See MusicDirector for the measurements.
  *
- *  The percussion stem is the expressive one: its low-pass cutoff and its
- *  high-shelf "crisp" are driven every frame by the Galera meter and the combo.
- *  Blow the run and the bateria sounds like it is playing behind a wall; ride a
- *  combo and the caixas snap right in your ear. The arrangement rides the same
- *  curve through melodicLPF, so the whole band closes up when you are failing.
+ *  The two stems matter differently. The backing goes straight to the bus — it
+ *  is the record, and nothing the player does should filter it. The bateria
+ *  goes through the percussion chain behind a gate that is shut by default,
+ *  because that track is the player's to earn: it opens on a landed stroke and
+ *  shuts on a miss, and while it is open it rides the same low-pass and
+ *  high-shelf the synthesised drums do. Blow the run and the bateria sounds
+ *  like it is playing behind a wall; ride a combo and the caixas snap right in
+ *  your ear.
  *
  *  There is deliberately no clipper on the master. The only node that could fix
  *  a hot mix sits in front of every sound the game makes, and one WebKit quirk
@@ -102,48 +106,6 @@ function silentWavURL(seconds = KEEPER_SECONDS, rate = KEEPER_RATE) {
 const PERC_BASE = 0.48;
 const PERC_SPAN = 0.34;
 
-/**
- * Instrument patches for the transcribed arrangement.
- *
- * The reference is a Parintins toada, so the band is a brass section over bass
- * and a plucked mid comp — not the electric piano the MIDI file nominally asks
- * for. `lead` is the one that matters: paired saws a few cents apart, a fast
- * filter sweep on the attack and a slight scoop into pitch, which is most of
- * what makes a horn line read as horns rather than as a synth lead.
- *
- * `cutoff` is [start, peak] for the filter envelope. That sweep is the whole
- * articulation of each patch, so it is per-instrument rather than a shared curve.
- *
- * Levels are measured, not chosen, and they are tied to how dense the
- * arrangement is: the transcription carries four separated tracks now, so far
- * more notes land together than when this was one blended part. Raise these and
- * the stacked attacks punch straight through the bus limiter's 4 ms attack, and
- * the output clips on the thickest chords rather than on anything you can hear
- * coming.
- */
-const PATCHES = {
-  // baixo — round, short, stays under everything else
-  bass: {
-    oscs: [['sawtooth', 0], ['sine', -1200]],
-    level: 0.44, cutoff: [160, 820], q: 4.5,
-    attack: 0.008, decay: 0.16, sustain: 0.6, release: 0.13,
-  },
-  // cavaquinho-ish comp — plucked and tight so it never fights the tune
-  comp: {
-    oscs: [['sawtooth', -6], ['sawtooth', 7]],
-    level: 0.115, cutoff: [1100, 4000], q: 2.4,
-    attack: 0.004, decay: 0.10, sustain: 0.14, release: 0.09,
-  },
-  // metais — the Caprichoso signature, and the voice carrying the melody
-  lead: {
-    oscs: [['sawtooth', -8], ['sawtooth', 9]],
-    level: 0.24, cutoff: [430, 3300], q: 1.8,
-    attack: 0.026, decay: 0.19, sustain: 0.76, release: 0.17, scoop: 0.985,
-  },
-};
-/** chart `song` role index -> patch name */
-const PATCH_BY_ROLE = ['bass', 'comp', 'lead'];
-
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -157,6 +119,9 @@ export class AudioEngine {
     this._latencyHint = 0;
     this._keeper = null;       // silent <audio> holding the media session open
     this._sessionClaimed = false;
+    this._songBufs = null;     // { backing, drums } decoded stems
+    this._songSrc = [];        // live stem sources, so they can be stopped
+    this._songKey = '';        // which song is decoded right now
   }
 
   /* ------------------------------------------------------------------ */
@@ -262,6 +227,24 @@ export class AudioEngine {
     this.crowdGain.gain.value = 0.0;
     this.crowdGain.connect(this.bus);
 
+    /* ---- the record itself -------------------------------------------
+       Two stems of the master: everything-but-drums, and the bateria.
+
+       The backing goes straight to the bus. It is the song, and nothing the
+       player does should filter or duck it.
+
+       The bateria goes through the percussion chain instead, so it ducks on a
+       miss and opens up with the combo exactly like the synthesised drums did
+       — and through a gate that is shut by default, because that track is the
+       player's to earn. */
+    this.songGain = ctx.createGain();
+    this.songGain.gain.value = 0.82;
+    this.songGain.connect(this.bus);
+
+    this.drumGate = ctx.createGain();
+    this.drumGate.gain.value = 0;
+    this.drumGate.connect(this.percTone);
+
     /* ---- render the sample bank ---- */
     const jobs = [
       ['surdo1',   () => renderSurdo(fs, { f0: 74, f1: 41, dur: 1.25, tone: 1.05 }), 0.35],
@@ -297,88 +280,6 @@ export class AudioEngine {
     this._measureLatency();
   }
 
-  /* ------------------------------------------------------------------ */
-  /* arrangement voices                                                  */
-  /* ------------------------------------------------------------------ */
-
-  /**
-   * One note of the transcribed arrangement.
-   *
-   * A patch is an oscillator stack into a resonant low-pass with its own
-   * envelope, which is the cheapest structure that still sounds like an
-   * instrument rather than a beep. The filter envelope does most of the work:
-   * horns open bright and settle, a plucked comp slams shut, bass barely moves.
-   *
-   * Everything is torn down by `onended`. At up to eleven simultaneous notes for
-   * four minutes, a leaked oscillator is not a slow leak — it is a stuck drone.
-   *
-   * @param {{when:number, freq:number, dur:number, role:number, vel:number, gain:number}} o
-   */
-  voice(o = {}) {
-    if (!this.ready) return;
-    const patch = PATCHES[PATCH_BY_ROLE[o.role | 0] || 'lead'];
-    const ctx = this.ctx;
-    const freq = o.freq ?? 220;
-    const dur = Math.max(0.05, o.dur ?? 0.25);
-    const vel = clamp(o.vel ?? 0.8, 0.05, 1);
-    const peak = patch.level * vel * (o.gain ?? 1);
-
-    /* Every OscillatorNode starts at phase zero. Start a chord's worth on the
-     * same timestamp and their attacks add coherently — measured here, the peak
-     * of N identical voices was exactly N times one voice (8 notes hit 2.48 on
-     * a 0.31 voice), so a thick chord clipped the master no matter how far the
-     * patch levels came down. A couple of milliseconds of spread decorrelates
-     * the phases and the same eight notes peak at 1.32 instead. It is well under
-     * the threshold where anyone hears an attack as late, and a horn section
-     * does not arrive sample-locked anyway. */
-    const spread = (Math.random() - 0.5) * 0.006;
-    const when = Math.max((o.when ?? ctx.currentTime) + spread, ctx.currentTime);
-
-    const amp = ctx.createGain();
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.Q.value = patch.q;
-    filter.connect(amp);
-    amp.connect(this.melodicLPF);
-
-    /* filter envelope — harder playing opens it further, as on a real horn */
-    const [lo, hi] = patch.cutoff;
-    const top = Math.min(LPF_MAX, hi * (0.6 + vel * 0.6));
-    filter.frequency.setValueAtTime(lo, when);
-    filter.frequency.exponentialRampToValueAtTime(top, when + patch.attack);
-    filter.frequency.setTargetAtTime(lo + (top - lo) * 0.45, when + patch.attack, patch.decay);
-
-    /* amp envelope */
-    amp.gain.setValueAtTime(0.0001, when);
-    amp.gain.linearRampToValueAtTime(peak, when + patch.attack);
-    amp.gain.setTargetAtTime(peak * patch.sustain, when + patch.attack, patch.decay);
-    amp.gain.setTargetAtTime(0.0001, when + dur, patch.release * 0.4);
-
-    const stop = when + dur + patch.release + 0.25;
-    const oscs = [];
-    for (const [type, cents] of patch.oscs) {
-      // A sub an octave under an already-low bass note is subsonic: it costs
-      // headroom and cone travel and nobody hears a note.
-      if (cents <= -1200 && freq * Math.pow(2, cents / 1200) < 40) continue;
-      const osc = ctx.createOscillator();
-      osc.type = type;
-      osc.frequency.value = freq;
-      osc.detune.value = cents;
-      // A horn section does not arrive perfectly in tune; the scoop is small
-      // enough to read as articulation rather than as a pitch bend.
-      if (patch.scoop) {
-        osc.frequency.setValueAtTime(freq * patch.scoop, when);
-        osc.frequency.exponentialRampToValueAtTime(freq, when + patch.attack * 1.4);
-      }
-      osc.connect(filter);
-      osc.start(when);
-      osc.stop(stop);
-      oscs.push(osc);
-    }
-    oscs[0].onended = () => {
-      try { for (const osc of oscs) osc.disconnect(); filter.disconnect(); amp.disconnect(); } catch { /* already gone */ }
-    };
-  }
   _measureLatency() {
     const ctx = this.ctx;
     // outputLatency is the honest number (Chrome/Firefox). Safari only exposes
@@ -512,6 +413,106 @@ export class AudioEngine {
   }
 
   /* ------------------------------------------------------------------ */
+  /* the record                                                          */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Decode a song's two stems.
+   *
+   * Everything else in here is synthesised, and the arrangement used to be too
+   * — re-played off a pitch transcription of the master. A monophonic pitch
+   * tracker pointed at a full band does not come back with the song, it comes
+   * back with a random walk, and no amount of tuning the synth voices fixes a
+   * bass line that moves by a fifth between notes. So the arrangement is now
+   * the actual recording, and the only part still generated is the part the
+   * player is supposed to be generating.
+   *
+   * Resolves false when the stems are not deployed, and the caller falls back
+   * to the synthesised arrangement rather than playing nothing.
+   */
+  async loadSong(key, urls, onProgress = () => {}) {
+    if (!this.ctx) return false;
+    if (this._songKey === key && this._songBufs) return true;
+    this.stopSong();
+    this._songBufs = null;
+    this._songKey = '';
+    try {
+      const grab = async (url, slot) => {
+        const res = await fetch(url, { cache: 'force-cache' });
+        if (!res.ok) throw new Error(`${url}: ${res.status}`);
+        const bytes = await res.arrayBuffer();
+        onProgress(slot);
+        // decodeAudioData is the only decoder that honours the encoder's
+        // gapless padding, which is what keeps the two stems phase-locked.
+        return await this.ctx.decodeAudioData(bytes);
+      };
+      const [backing, drums] = await Promise.all([
+        grab(urls.backing, 0.5),
+        grab(urls.drums, 1),
+      ]);
+      this._songBufs = { backing, drums };
+      this._songKey = key;
+      return true;
+    } catch {
+      this._songBufs = null;
+      return false;
+    }
+  }
+
+  get songLoaded() { return !!this._songBufs; }
+
+  /**
+   * Start both stems locked to one clock.
+   *
+   * They are started in the same call, at the same context time, from the same
+   * offset: two `start()` calls on the same tick are sample-accurate against
+   * each other, which is the whole reason the drums can be muted and unmuted
+   * without ever sliding out of the song.
+   *
+   * `when` is a context time, so this lands on the conductor's timeline the
+   * same way every scheduled note does.
+   */
+  startSong(when, offset = 0) {
+    if (!this._songBufs) return false;
+    this.stopSong();
+    const at = Math.max(when, this.now);
+    const off = Math.max(0, offset);
+    for (const [buf, dest] of [[this._songBufs.backing, this.songGain],
+      [this._songBufs.drums, this.drumGate]]) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(dest);
+      src.start(at, Math.min(off, buf.duration));
+      this._songSrc.push(src);
+    }
+    return true;
+  }
+
+  stopSong() {
+    for (const s of this._songSrc) {
+      try { s.stop(); s.disconnect(); } catch { /* already finished */ }
+    }
+    this._songSrc.length = 0;
+  }
+
+  /**
+   * Open or shut the bateria.
+   *
+   * @param {number} v    0 = the drummer stopped playing, 1 = full track
+   * @param {number} ramp seconds. Opening is near-instant so a hit feels like
+   *                      the drum speaking; shutting is slower, because a hard
+   *                      cut on the tail of a surdo is a click, not a silence.
+   */
+  openDrums(v, ramp = 0.01) {
+    if (!this.drumGate) return;
+    const t = this.now;
+    const g = this.drumGate.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(clamp(v, 0, 1), t + Math.max(0.004, ramp));
+  }
+
+  /* ------------------------------------------------------------------ */
   /* voices                                                              */
   /* ------------------------------------------------------------------ */
 
@@ -552,73 +553,6 @@ export class AudioEngine {
     return src;
   }
 
-  /**
-   * Sustained tonal voice for the melodic stem (toada pads / bass / "vocal").
-   * Nodes are torn down by onended so nothing leaks over a 3-minute chart.
-   */
-  tone(o = {}) {
-    if (!this.ready) return;
-    const ctx = this.ctx;
-    const when = Math.max(o.when ?? ctx.currentTime, ctx.currentTime);
-    const dur = o.dur ?? 0.4;
-    const freq = o.freq ?? 220;
-    const peak = o.gain ?? 0.2;
-
-    const osc = ctx.createOscillator();
-    osc.type = o.type || 'sawtooth';
-    osc.frequency.setValueAtTime(freq * (o.slideFrom || 1), when);
-    if (o.slideFrom) osc.frequency.exponentialRampToValueAtTime(freq, when + 0.07);
-
-    const g = ctx.createGain();
-    const a = o.attack ?? 0.012;
-    const r = o.release ?? 0.22;
-    g.gain.setValueAtTime(0.0001, when);
-    g.gain.linearRampToValueAtTime(peak, when + a);
-    g.gain.setTargetAtTime(peak * (o.sustain ?? 0.75), when + a, 0.09);
-    g.gain.setTargetAtTime(0.0001, when + dur, r * 0.35);
-
-    let node = osc;
-    if (o.formant) {
-      // three band-passes ≈ a sung vowel; this is our "vocal" layer
-      const mix = ctx.createGain();
-      mix.gain.value = 1;
-      for (const [f, q, gain] of [[700, 6, 1], [1180, 8, 0.55], [2650, 9, 0.3]]) {
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.value = f;
-        bp.Q.value = q;
-        const bg = ctx.createGain();
-        bg.gain.value = gain;
-        osc.connect(bp); bp.connect(bg); bg.connect(mix);
-      }
-      const dry = ctx.createGain();
-      dry.gain.value = 0.22;
-      osc.connect(dry); dry.connect(mix);
-      node = mix;
-      if (o.vibrato !== false) {
-        const lfo = ctx.createOscillator();
-        const lfoG = ctx.createGain();
-        lfo.frequency.value = 5.2;
-        lfoG.gain.value = freq * 0.012;
-        lfo.connect(lfoG); lfoG.connect(osc.frequency);
-        lfo.start(when); lfo.stop(when + dur + r + 0.3);
-      }
-    } else if (o.filter) {
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(o.filter, when);
-      lp.Q.value = o.filterQ ?? 1;
-      osc.connect(lp);
-      node = lp;
-    }
-
-    node.connect(g);
-    g.connect(o.stem === 'fx' ? this.fxGain : this.melodicLPF);
-
-    osc.start(when);
-    osc.stop(when + dur + r + 0.35);
-    osc.onended = () => { try { g.disconnect(); node !== osc && node.disconnect?.(); } catch { /* noop */ } };
-  }
 
   /* ------------------------------------------------------------------ */
   /* dynamic stem mixing                                                 */

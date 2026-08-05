@@ -81,6 +81,20 @@
     </div>
   </div>
 
+  <!-- ============ SONG SELECT ============ -->
+  <div id="songs" class="screen songs hidden">
+    <div class="menu-bg-glow"></div>
+    <header class="menu-head">
+      <h1 class="song-head-title" id="songs-boi">GARANTIDO</h1>
+      <p class="menu-tag" id="songs-band">Escolha a toada.</p>
+    </header>
+    <div class="song-list" id="song-list"></div>
+    <div class="menu-foot">
+      <button class="ghost-btn" id="btn-songs-back">‹ OUTRO BOI</button>
+    </div>
+    <p class="menu-note" id="songs-note"></p>
+  </div>
+
   <!-- ============ TITLE / SIDE SELECT ============ -->
   <div id="menu" class="screen menu hidden">
     <div class="menu-bg-glow"></div>
@@ -97,7 +111,7 @@
         <h2>GARANTIDO</h2>
         <div class="side-band">BATUCADA</div>
         <ul>
-          <li>Sangue do Boi (128–146 bpm)</li>
+          <li data-song-count="garantido">—</li>
           <li>Surdos pesados &amp; notas de sustentação</li>
           <li>Vibração contínua no motor</li>
         </ul>
@@ -107,8 +121,8 @@
         <h2>CAPRICHOSO</h2>
         <div class="side-band">MARUJADA DE GUERRA</div>
         <ul>
-          <li>Málúù Dúdú — Boi Preto (98 bpm)</li>
-          <li>Metais, baixo e cavaco sintetizados</li>
+          <li data-song-count="caprichoso">—</li>
+          <li>Metais, baixo e cavaco da gravação</li>
           <li>Micro-haptics cortantes</li>
         </ul>
       </button>

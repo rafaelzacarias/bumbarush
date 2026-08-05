@@ -1,0 +1,38 @@
+[
+  {
+    "id": "garantido-perrecheologia",
+    "side": "garantido",
+    "source": "songs/garantido/perrecheologia-source.mp3",
+    "title": "PERRECHEOLOGIA",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "",
+    "scrollBase": 0.95
+  },
+  {
+    "id": "garantido-treme-terra",
+    "side": "garantido",
+    "source": "songs/garantido/Treme Terra-source.mp3",
+    "title": "TREME TERRA",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "",
+    "scrollBase": 0.95
+  },
+  {
+    "id": "caprichoso-malu-dudu",
+    "side": "caprichoso",
+    "source": "songs/caprichoso/Málúù Dúdú-source.mp3",
+    "title": "MÁLÚÙ DÚDÚ",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Adriano Aguiar / Tomaz Miranda / Gean Souza — Caprichoso 2024",
+    "scrollBase": 0.92
+  },
+  {
+    "id": "caprichoso-ate-o-tucupi",
+    "side": "caprichoso",
+    "source": "songs/caprichoso/Até o Tucupi de Amor-source.mp3",
+    "title": "ATÉ O TUCUPI DE AMOR",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "",
+    "scrollBase": 0.92
+  }
+]

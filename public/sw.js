@@ -20,17 +20,34 @@
  *  list at all.
  */
 
-const VERSION = 'bm-v8';
+const VERSION = 'bm-v10';
 const SHELL = `${VERSION}-shell`;
+// Deliberately NOT versioned. The stems are 16 MB across both bois and their
+// contents are immutable, so tying them to the shell version would throw them
+// away and re-download them on every deploy.
+const AUDIO = 'bm-audio';
 
 const SHELL_URLS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icon-192.png',
-  './charts/garantido-sangue.json',
-  './charts/caprichoso-malududu.json',
+  './songs.json',
 ];
+
+/**
+ * The chart list is generated, so the worker reads it rather than hardcoding
+ * filenames that go stale the moment a toada is added.
+ */
+async function precacheCharts(cache) {
+  try {
+    const res = await fetch('./songs.json', { cache: 'reload' });
+    if (!res.ok) return;
+    await cache.put('./songs.json', res.clone());
+    const songs = await res.json();
+    await Promise.all(songs.map((s) => cache.add(`./${s.chart}`).catch(() => {})));
+  } catch { /* first run may be offline already */ }
+}
 
 /**
  * Cache lookups must ignore Vary.
@@ -90,6 +107,7 @@ self.addEventListener('install', (event) => {
       // worker permanently broken, so each URL is added independently.
       .then(async (cache) => {
         await Promise.all(SHELL_URLS.map((u) => cache.add(u).catch(() => {})));
+        await precacheCharts(cache);
         await precacheFromHTML(cache);
       })
       .then(() => self.skipWaiting()),
@@ -100,7 +118,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k)),
+        keys.filter((k) => !k.startsWith(VERSION) && k !== AUDIO).map((k) => caches.delete(k)),
       ))
       .then(() => self.clients.claim()),
   );
@@ -131,15 +149,44 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // charts: serve instantly, refresh in the background
-  if (url.pathname.includes('/charts/')) {
+  /* Charts and the song index: network first, cache only as a fallback.
+
+     These were stale-while-revalidate, which serves the previous copy on the
+     first load after a change and only then refreshes. For a fingerprinted
+     bundle that is ideal; for these it is a trap, because their filenames are
+     stable across regenerations. A toada whose chart is rebuilt but whose name
+     does not change is served from the old precache and silently plays the
+     wrong data — and it is invisible, because every OTHER toada that gained a
+     new filename fetches correctly.
+
+     They are tens of kilobytes and only read at boot, so the round trip costs
+     nothing worth protecting. Offline still works: the cache is right there. */
+  if (url.pathname.includes('/charts/') || url.pathname.endsWith('/songs.json')) {
     event.respondWith(
       caches.open(SHELL).then(async (cache) => {
+        try {
+          const res = await fetch(req);
+          if (res.ok) cache.put(req, res.clone());
+          return res;
+        } catch {
+          const cached = await cache.match(req, MATCH_OPTS);
+          return cached || new Response('{}', { headers: { 'Content-Type': 'application/json' } });
+        }
+      }),
+    );
+    return;
+  }
+
+  // song stems: far too big to precache, but immutable once shipped — the
+  // first play of a song fetches it and every play after that is offline
+  if (/\.mp3$/i.test(url.pathname)) {
+    event.respondWith(
+      caches.open(AUDIO).then(async (cache) => {
         const cached = await cache.match(req, MATCH_OPTS);
-        const network = fetch(req)
-          .then((res) => { if (res.ok) cache.put(req, res.clone()); return res; })
-          .catch(() => null);
-        return cached || network || new Response('{}', { headers: { 'Content-Type': 'application/json' } });
+        if (cached) return cached;
+        const res = await fetch(req);
+        if (res.ok) cache.put(req, res.clone());
+        return res;
       }),
     );
     return;

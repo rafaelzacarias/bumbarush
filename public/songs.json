@@ -1,0 +1,62 @@
+[
+  {
+    "id": "garantido-perrecheologia",
+    "side": "garantido",
+    "title": "PERRECHEOLOGIA",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "",
+    "bpm": 96,
+    "duration": 192.366,
+    "notes": 473,
+    "chart": "charts/garantido-perrecheologia.json",
+    "audio": {
+      "drums": "audio/garantido-perrecheologia-drums.mp3",
+      "backing": "audio/garantido-perrecheologia-nodrums.mp3"
+    }
+  },
+  {
+    "id": "garantido-treme-terra",
+    "side": "garantido",
+    "title": "TREME TERRA",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "",
+    "bpm": 98,
+    "duration": 183.549,
+    "notes": 428,
+    "chart": "charts/garantido-treme-terra.json",
+    "audio": {
+      "drums": "audio/garantido-treme-terra-drums.mp3",
+      "backing": "audio/garantido-treme-terra-nodrums.mp3"
+    }
+  },
+  {
+    "id": "caprichoso-malu-dudu",
+    "side": "caprichoso",
+    "title": "MÁLÚÙ DÚDÚ",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Adriano Aguiar / Tomaz Miranda / Gean Souza — Caprichoso 2024",
+    "bpm": 98,
+    "duration": 242.309,
+    "notes": 604,
+    "chart": "charts/caprichoso-malu-dudu.json",
+    "audio": {
+      "drums": "audio/caprichoso-malu-dudu-drums.mp3",
+      "backing": "audio/caprichoso-malu-dudu-nodrums.mp3"
+    }
+  },
+  {
+    "id": "caprichoso-ate-o-tucupi",
+    "side": "caprichoso",
+    "title": "ATÉ O TUCUPI DE AMOR",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "",
+    "bpm": 95,
+    "duration": 160.288,
+    "notes": 343,
+    "chart": "charts/caprichoso-ate-o-tucupi.json",
+    "audio": {
+      "drums": "audio/caprichoso-ate-o-tucupi-drums.mp3",
+      "backing": "audio/caprichoso-ate-o-tucupi-nodrums.mp3"
+    }
+  }
+]

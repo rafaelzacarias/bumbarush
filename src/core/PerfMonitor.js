@@ -8,11 +8,19 @@
 
 const TIERS = ['low', 'med', 'high'];
 
+/**
+ * Crowd counts are high because the Bumbódromo has to look full. They are also
+ * the cheapest thing here to spend on: the crowd is one instanced draw of two
+ * triangles each, and at this distance a person covers a few dozen pixels, so
+ * even the top tier is a rounding error next to the particles and the bloom.
+ * The instances are shuffled across the seating plan, so a lower tier thins the
+ * whole stand evenly instead of emptying one end of it.
+ */
 export const TIER_PRESETS = {
   low: {
     pixelRatioCap: 1.0,
     particleScale: 0.35,
-    crowdCount: 160,
+    crowdCount: 1300,
     bloom: false,
     embers: 0.3,
     hudFps: 20,
@@ -20,7 +28,7 @@ export const TIER_PRESETS = {
   med: {
     pixelRatioCap: 1.5,
     particleScale: 0.65,
-    crowdCount: 420,
+    crowdCount: 2800,
     bloom: false,
     embers: 0.7,
     hudFps: 30,
@@ -28,7 +36,7 @@ export const TIER_PRESETS = {
   high: {
     pixelRatioCap: 2.0,
     particleScale: 1.0,
-    crowdCount: 780,
+    crowdCount: 99999,   // clamped to the full seating plan
     bloom: true,
     embers: 1.0,
     hudFps: 30,

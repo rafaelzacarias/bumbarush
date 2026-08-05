@@ -1,18 +1,28 @@
 node_modules
 dist
 .DS_Store
+.venv-demucs
 
-# Source audio masters — large, and not ours to redistribute.
+# The playable stems under public/audio/ ARE committed — they are the game.
+# The song is the master recording now, not a synthesised impression of it, so
+# a checkout without them does not start.
 #
-# The game ships no audio whatsoever: every drum, whistle and shout is
-# synthesised at runtime, and the song itself is a MIDI transcription committed
-# under generated_midi/. Nothing in the build reads these files.
+# What stays out is everything under songs/: the full masters and the raw
+# separator output they were cut from. Those are only needed to regenerate a
+# transcription, they are several times the size of what ships, and nothing in
+# the build reads them.
 #
-# To regenerate the transcription, put them back in
-# songs/caprichoso/malu-dudu-authorized/ and run:
-#   npm run midi:caprichoso && npm run chart:caprichoso
-*.mp3
-*.wav
-*.flac
-*.m4a
-*.aiff
+# To add a toada: drop its master under songs/<boi>/ as "<name>-source.mp3",
+# add an entry to songs/songs.json, then run:
+#   npm run songs          # separate, transcribe, chart, encode, re-index
+#
+# Separation and transcription are cached on mtime, so re-running is cheap;
+# npm run songs:force redoes them from scratch.
+#
+# demucs lives in .venv-demucs (python3 -m venv .venv-demucs &&
+# .venv-demucs/bin/pip install demucs numpy).
+songs/**/*.mp3
+songs/**/*.wav
+songs/**/*.flac
+songs/**/*.m4a
+songs/**/*.aiff
