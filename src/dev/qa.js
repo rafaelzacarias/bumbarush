@@ -14,6 +14,7 @@
  *   • audio↔visual sync: PLL residual against the audio hardware clock
  *   • end-to-end input latency: synthetic pointerdown → judged song position
  *   • touch target geometry vs the 44 px accessibility floor
+ *   • which audio session (media vs ringer) the output is riding on
  */
 
 import { WINDOWS } from '../game/Judge.js';
@@ -297,15 +298,38 @@ export function installQA(game, audio, settings) {
       return { fx: p.dataset.fx, w: +r.width.toFixed(1), h: +r.height.toFixed(1), top: +r.top.toFixed(0) };
     });
     const overlap = pads.some((p) => p.top + p.h > strip.top);
+    // The HUD is display:none outside gameplay, so every rect reads zero. That
+    // is not a failing layout, it is no layout at all — say so rather than
+    // reporting a false alarm.
+    const hudVisible = strip.height > 0;
     return {
+      keyScale: settings.get('keyScale'),
+      hudVisible,
       laneWidthPx: +laneW.toFixed(1),
       laneStripHeightPx: +strip.height.toFixed(1),
       laneStripTopPx: +strip.top.toFixed(0),
-      meetsMinimum: laneW >= 44,
+      meetsMinimum: hudVisible
+        ? laneW >= 44 && strip.height >= 44 && pads.every((p) => p.w >= 44 && p.h >= 44)
+        : null,
       pads,
-      padsOverlapLaneStrip: overlap,
+      padsOverlapLaneStrip: hudVisible ? overlap : null,
     };
   };
+
+  /**
+   * Which volume control the output is under.
+   *
+   * On iOS the default session is the one the hardware silent switch mutes, so
+   * "the game is silent but the media volume is up" is a session bug, not a mix
+   * bug — and this is the only way to see it from the outside.
+   */
+  qa.audioRoute = () => ({
+    sessionType: navigator.audioSession ? navigator.audioSession.type : null,
+    sessionState: navigator.audioSession ? navigator.audioSession.state : null,
+    onMediaChannel: audio.onMediaChannel,
+    contextState: audio.ctx ? audio.ctx.state : null,
+    outputLatencyMs: +(audio.outputLatency * 1000).toFixed(2),
+  });
 
   /** Hit-window table, for comparison against the reference games. */
   qa.windows = () =>
@@ -325,6 +349,7 @@ export function installQA(game, audio, settings) {
       input,
       targets,
       windows,
+      audioRoute: qa.audioRoute(),
       quality: {
         tier: game.perf.tier,
         dpr: game.stage.pixelRatio,

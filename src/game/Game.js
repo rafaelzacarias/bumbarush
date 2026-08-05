@@ -139,7 +139,22 @@ export class Game {
     this.perf.enabled = settings.get('autoQuality');
     this.stage.setBloomEnabled(settings.get('bloom') && this.perf.preset.bloom);
     this.debugEl.classList.toggle('hidden', !settings.get('debug'));
+    this._applyKeyScale();
     this._refreshScroll();
+  }
+
+  /**
+   * One number drives every tap target the player has: the judgment-line pads,
+   * the gems, the Curinga buttons and the height of the lane strip. The two DOM
+   * halves are done with a custom property so the CSS keeps ownership of the
+   * clamping — in particular the rule that the lane strip may never grow up
+   * into the Curinga rail, which would let a pad eat a note.
+   */
+  _applyKeyScale() {
+    const s = settings.get('keyScale') ?? 1;
+    document.documentElement.style.setProperty('--key-scale', String(s));
+    this.highway.setKeyScale(s);
+    this.notes.setKeyScale(s);
   }
 
   _refreshScroll() {
@@ -851,7 +866,7 @@ export class Game {
       `tier ${p.tier}  dpr ${this.stage.pixelRatio.toFixed(2)}  jank ${jank}%\n` +
       `draws ${this.stage.renderer.info.render.calls}  tris ${(this.stage.renderer.info.render.triangles / 1000).toFixed(1)}k\n` +
       `sync ${this.conductor.syncErrorMs.toFixed(2)}ms  resync ${this.conductor.resyncCount}\n` +
-      `outLat ${(audio.outputLatency * 1000).toFixed(1)}ms  off ${settings.get('audioOffsetMs')}ms\n` +
+      `outLat ${(audio.outputLatency * 1000).toFixed(1)}ms  off ${settings.get('audioOffsetMs')}ms  ${audio.onMediaChannel ? 'mídia' : 'campainha'}\n` +
       `input ${this.stats.inputLatencyMs.toFixed(1)}ms  judge ${this.stats.judgeMs.toFixed(2)}ms\n` +
       `hit μ ${s.meanOffsetMs.toFixed(1)}ms  σ ${s.timingSpreadMs.toFixed(1)}ms\n` +
       `song ${st.toFixed(2)}s  notes ${s.totalJudged}/${this.chart.notes.length}`;

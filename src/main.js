@@ -193,6 +193,7 @@ function bindToggle(id, key, apply) {
 bindRange('opt-offset', 'audioOffsetMs', (v) => `${v > 0 ? '+' : ''}${v} ms`, () => game.applySettings());
 bindRange('opt-speed', 'scrollSpeed', (v) => `${v.toFixed(2)}×`, () => game.applySettings());
 bindRange('opt-vol', 'volume', (v) => `${Math.round(v * 100)}%`, (v) => audio.setVolume(v));
+bindRange('opt-keys', 'keyScale', (v) => `${Math.round(v * 100)}%`, () => game.applySettings());
 bindToggle('opt-haptics', 'haptics', (v) => haptics.setEnabled(v));
 bindToggle('opt-shake', 'shake', (v) => { game.stage.shakeEnabled = v; });
 bindToggle('opt-bloom', 'bloom', () => game.applySettings());
