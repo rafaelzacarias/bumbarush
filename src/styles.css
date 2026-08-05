@@ -479,13 +479,15 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 /* Lane touch surface — grows with the key size, but never up into the Curinga
    rail: a strip that reaches the pads is a strip whose top rows silently swallow
    taps meant for a note. The second term is that ceiling, expressed in the same
-   variables the rail is laid out from so the two cannot drift apart. */
+   variables the rail is laid out from so the two cannot drift apart. The 44px
+   floor only ever bites on a viewport shorter than any real phone, where a
+   slightly overlapped strip still beats a strip clamped to zero height. */
 .lane-touch {
   position: absolute; left: 0; right: 0; bottom: 0;
-  height: min(
+  height: max(44px, min(
     calc(38% + 16% * var(--key-scale)),
     calc(100% - var(--rail-top) - var(--rail-h) - 12px)
-  );
+  ));
   pointer-events: auto; touch-action: none; z-index: 12;
 }
 

@@ -298,14 +298,21 @@ export function installQA(game, audio, settings) {
       return { fx: p.dataset.fx, w: +r.width.toFixed(1), h: +r.height.toFixed(1), top: +r.top.toFixed(0) };
     });
     const overlap = pads.some((p) => p.top + p.h > strip.top);
+    // The HUD is display:none outside gameplay, so every rect reads zero. That
+    // is not a failing layout, it is no layout at all — say so rather than
+    // reporting a false alarm.
+    const hudVisible = strip.height > 0;
     return {
       keyScale: settings.get('keyScale'),
+      hudVisible,
       laneWidthPx: +laneW.toFixed(1),
       laneStripHeightPx: +strip.height.toFixed(1),
       laneStripTopPx: +strip.top.toFixed(0),
-      meetsMinimum: laneW >= 44 && strip.height >= 44 && pads.every((p) => p.w >= 44 && p.h >= 44),
+      meetsMinimum: hudVisible
+        ? laneW >= 44 && strip.height >= 44 && pads.every((p) => p.w >= 44 && p.h >= 44)
+        : null,
       pads,
-      padsOverlapLaneStrip: overlap,
+      padsOverlapLaneStrip: hudVisible ? overlap : null,
     };
   };
 
