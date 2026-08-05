@@ -30,6 +30,11 @@
  *  there means silence on a device you cannot debug — which is exactly what
  *  happened when this shipped with a WaveShaper on the output. Peak safety is
  *  bought with gain staging instead: boring, measurable, cannot fail closed.
+ *
+ *  One more thing this graph has to get right before it makes any sound at all:
+ *  WHICH VOLUME CONTROL it lands under. On iOS that is a property of the audio
+ *  *session*, not of the graph, and the default session is the one the silent
+ *  switch mutes. See `_claimMediaSession` / `_startKeeper`.
  */
 
 import {
@@ -41,6 +46,50 @@ import { clamp } from '../core/MathUtils.js';
 
 const LPF_MIN = 340;    // fully muffled
 const LPF_MAX = 20000;  // wide open
+
+const IS_IOS = typeof navigator !== 'undefined' && (
+  /iP(hone|ad|od)/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+);
+
+/**
+ * Length of the silent keeper clip. Long enough that the loop seam never lands
+ * often enough to matter, short enough that the data URL stays a few KB.
+ */
+const KEEPER_SECONDS = 0.5;
+const KEEPER_RATE = 8000;
+
+/**
+ * A silent 16-bit mono WAV as a data URL.
+ *
+ * Built rather than pasted so the header and the payload cannot disagree: a
+ * zero-length WAV "ends" the instant it starts, and an element that is not
+ * actually playing does not move the audio session anywhere.
+ */
+function silentWavURL(seconds = KEEPER_SECONDS, rate = KEEPER_RATE) {
+  const samples = Math.max(1, Math.round(seconds * rate));
+  const bytes = new Uint8Array(44 + samples * 2);   // PCM16 silence == all zeros
+  const view = new DataView(bytes.buffer);
+  const ascii = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  ascii(0, 'RIFF');
+  view.setUint32(4, 36 + samples * 2, true);
+  ascii(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true);        // fmt chunk size
+  view.setUint16(20, 1, true);         // PCM
+  view.setUint16(22, 1, true);         // mono
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);  // byte rate
+  view.setUint16(32, 2, true);         // block align
+  view.setUint16(34, 16, true);        // bits per sample
+  ascii(36, 'data');
+  view.setUint32(40, samples * 2, true);
+
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return `data:audio/wav;base64,${btoa(bin)}`;
+}
 
 /**
  * Percussion bus level, from fully muffled to wide open.
@@ -106,6 +155,8 @@ export class AudioEngine {
     this._brightnessNow = 1;
     this._unlocked = false;
     this._latencyHint = 0;
+    this._keeper = null;       // silent <audio> holding the media session open
+    this._sessionClaimed = false;
   }
 
   /* ------------------------------------------------------------------ */
@@ -114,6 +165,11 @@ export class AudioEngine {
 
   async init(onProgress = () => {}) {
     if (this.ready) return;
+
+    // Ask for the media channel BEFORE the context exists: on iOS the session
+    // category is what decides whether the ringer switch mutes us, and the
+    // context inherits whatever category is in force when it starts.
+    this._claimMediaSession();
 
     const AC = window.AudioContext || window.webkitAudioContext;
     // "interactive" == smallest buffer the platform will give us. Critical:
@@ -337,6 +393,83 @@ export class AudioEngine {
   /** Seconds between "scheduled in the graph" and "vibrating the speaker". */
   get outputLatency() { return this._latencyHint; }
 
+  /* ------------------------------------------------------------------ */
+  /* audio session — "media volume", not "ringer volume"                 */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * ==================================================================
+   *  WHY THIS EXISTS
+   * ==================================================================
+   *  On iOS a web page gets the *ambient* audio session by default, and an
+   *  ambient session is exactly the one the hardware silent switch kills. The
+   *  phone is not broken and the mix is not wrong: the game is simply playing
+   *  on the ringer channel of a phone whose ringer is off, which is why the
+   *  media volume the player is holding down does nothing.
+   *
+   *  `navigator.audioSession.type = 'playback'` is the supported fix — it maps
+   *  to AVAudioSessionCategoryPlayback, i.e. the same category a music app
+   *  uses: media volume, silent switch ignored. It needs no user gesture and no
+   *  permission, so we set it before the context is even constructed. It landed
+   *  in Safari 16.4 but only started overriding the silent switch in iOS 17.
+   *
+   *  Everything before iOS 17 needs `_startKeeper()` below.
+   */
+  _claimMediaSession() {
+    try {
+      const s = navigator.audioSession;
+      if (s && s.type !== 'playback') s.type = 'playback';
+      if (s) this._sessionClaimed = true;
+    } catch { /* not supported here — the keeper is the fallback */ }
+  }
+
+  /**
+   * iOS < 17 fallback: keep one silent <audio> element looping forever.
+   *
+   * A media element that is *playing* is what promotes the page's session to
+   * the playback category, and the AudioContext rides along on it. Three
+   * details are the whole trick and all three are easy to get wrong:
+   *
+   *   • `volume = 0`, never `muted = true`. A muted element is treated as "not
+   *     really playing" and the session is never promoted.
+   *   • It has to start inside the user gesture, like every other first sound.
+   *   • It has to *stay* playing. Pause it and the category falls back, so the
+   *     game goes silent again the next time the player flicks the switch.
+   *
+   * iOS only: elsewhere the silent switch does not exist and an element looping
+   * for the whole session would just be a stray media entry in the OS UI.
+   */
+  _startKeeper() {
+    if (!IS_IOS || typeof Audio === 'undefined') return;
+    if (!this._keeper) {
+      try {
+        const el = new Audio(silentWavURL());
+        el.loop = true;
+        el.volume = 0;              // NOT el.muted — see above
+        el.preload = 'auto';
+        el.setAttribute('playsinline', '');
+        el.setAttribute('webkit-playsinline', '');
+        el.setAttribute('x-webkit-airplay', 'deny');  // stay out of the AirPlay picker
+        this._keeper = el;
+      } catch { return; }
+    }
+    // Must be called synchronously from the gesture; a rejection here just
+    // means we try again on the next tap.
+    const p = this._keeper.play();
+    if (p && p.catch) p.catch(() => { /* retried on the next gesture */ });
+  }
+
+  _stopKeeper() {
+    // Only ever called alongside ctx.suspend(), i.e. when the game has stopped
+    // asking for sound at all. Letting a silent element loop through a paused
+    // game would keep the OS media route open for nothing; resume() puts it
+    // back, and it does so from the same gesture that resumes the context.
+    try { this._keeper?.pause(); } catch { /* noop */ }
+  }
+
+  /** True when the output is on the media channel rather than the ringer. */
+  get onMediaChannel() { return this._sessionClaimed || !!(this._keeper && !this._keeper.paused); }
+
   async resume() {
     if (!this.ctx) return false;
 
@@ -346,6 +479,9 @@ export class AudioEngine {
     // page an audio session. Do it after `await ctx.resume()` and you get a
     // context that reports "running", a game that plays perfectly, and complete
     // silence out of the speaker.
+    this._claimMediaSession();
+    this._startKeeper();
+
     if (!this._unlocked) {
       try {
         const s = this.ctx.createBufferSource();
@@ -363,7 +499,10 @@ export class AudioEngine {
     return this.ctx.state === 'running';
   }
 
-  suspend() { this.ctx?.suspend?.(); }
+  suspend() {
+    this.ctx?.suspend?.();
+    this._stopKeeper();
+  }
 
   get now() { return this.ctx ? this.ctx.currentTime : 0; }
 

@@ -41,6 +41,7 @@ export class Highway {
       uRail: { value: theme.rail.clone() },
       uFog: { value: theme.fog.clone() },
       uSide: { value: theme.key === 'caprichoso' ? 1 : 0 },
+      uPadScale: { value: 1 },                              // tap-target size
       uLaneHit: { value: new THREE.Vector4(0, 0, 0, 0) }, // per-lane flash decay
     };
 
@@ -69,6 +70,7 @@ export class Highway {
         uniform highp float uSongTime;
         uniform float uScroll, uBeatUnits, uPulse, uBassPulse;
         uniform float uEnergy, uGalera, uLanes, uLaneW, uHalfW, uSide, uJudgeZ;
+        uniform float uPadScale;
         uniform vec4 uLaneHit;
         varying vec2 vUv;
         varying vec3 vLocal;
@@ -153,10 +155,14 @@ export class Highway {
           /* ---- per-lane target pads ------------------------------------
              Without a concrete target the player is aiming at an abstract
              line and every hit feels like a guess. These sit exactly on the
-             judgment plane, breathe on the beat, and light up on contact. */
+             judgment plane, breathe on the beat, and light up on contact.
+
+             uPadScale is the player's key-size setting. The half-extent is
+             capped on the CPU side below 0.5 lanes, because at 0.5 the pads
+             touch the lane dividers and the four targets read as one bar. */
           vec2 lp = vec2(lf - 0.5, (z - uJudgeZ) / 2.55);
-          float padD = bmRoundRect(lp, vec2(0.325, 0.325), 0.135);
-          float padRing = smoothstep(0.035, 0.0, abs(padD)) * onField;
+          float padD = bmRoundRect(lp, vec2(0.325) * uPadScale, 0.135 * uPadScale);
+          float padRing = smoothstep(0.035 * uPadScale, 0.0, abs(padD)) * onField;
           float padFill = smoothstep(0.0, -0.28, padD) * onField;
           col += uPrimary * padRing * (0.55 + uPulse * 1.5 + hitAmt * 1.6);
           col += vec3(0.9) * padRing * (0.16 + hitAmt * 0.9);
@@ -187,6 +193,15 @@ export class Highway {
     u.uRail.value.copy(theme.rail);
     u.uFog.value.copy(theme.fog);
     u.uSide.value = theme.key === 'caprichoso' ? 1 : 0;
+  }
+
+  /**
+   * Grow the judgment-line targets with the player's key-size setting.
+   * Capped at 1.5 so the half-extent stays under half a lane (0.325 × 1.5 =
+   * 0.4875) and the pads never merge across the lane dividers.
+   */
+  setKeyScale(scale) {
+    this.uniforms.uPadScale.value = Math.min(1.5, Math.max(1, scale || 1));
   }
 
   flashLane(lane, amount = 1) {

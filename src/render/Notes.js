@@ -19,6 +19,8 @@ import { LANE_W, JUDGE_Z, FAR_Z, NEAR_Z, laneX } from './layout.js';
 
 const NOTE_W = LANE_W * 0.78;
 const NOTE_L = 1.34;
+/** A gem wider than this touches the lane divider and the lanes stop reading. */
+const NOTE_W_MAX = LANE_W * 0.9;
 
 /* state ids shared with the gameplay layer */
 export const NS = { PENDING: 0, HIT: 1, MISS: 2, HOLDING: 3, DROPPED: 4 };
@@ -258,6 +260,22 @@ export class Notes {
 
     this.group = new THREE.Group();
     this.group.add(this.holdMesh, this.tileMesh);
+  }
+
+  /**
+   * Grow the gems with the player's key-size setting.
+   *
+   * Deliberately gentler than the growth of the target pads underneath them
+   * (55% of it) and hard-capped at 0.9 lanes: a gem that reaches the lane
+   * divider makes four lanes look like one strip, which costs more accuracy
+   * than the extra size buys.
+   */
+  setKeyScale(scale) {
+    const s = 1 + (Math.min(1.6, Math.max(1, scale || 1)) - 1) * 0.55;
+    const w = Math.min(NOTE_W_MAX, NOTE_W * s);
+    this.tileMat.uniforms.uNoteW.value = w;
+    this.tileMat.uniforms.uNoteL.value = NOTE_L * s;
+    this.holdMat.uniforms.uNoteW.value = w * 0.62;
   }
 
   /** Build instance buffers for a chart. Called once per song load. */

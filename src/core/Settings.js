@@ -6,6 +6,7 @@ const DEFAULTS = {
   audioOffsetMs: 0,     // + = notes must be hit later (audio arrives late)
   scrollSpeed: 1.0,     // highway scroll multiplier
   volume: 0.85,
+  keyScale: 1.25,       // tap-target size; 1 = the original (thumb-hostile) targets
   haptics: true,
   shake: true,
   bloom: true,
@@ -14,6 +15,9 @@ const DEFAULTS = {
   debug: false,
   qualityTier: 'auto',  // 'low' | 'med' | 'high' | 'auto'
 };
+
+export const KEY_SCALE_MIN = 1.0;
+export const KEY_SCALE_MAX = 1.6;
 
 class SettingsStore {
   constructor() {
@@ -29,6 +33,7 @@ class SettingsStore {
     this.data.audioOffsetMs = clamp(+this.data.audioOffsetMs || 0, -300, 300);
     this.data.scrollSpeed = clamp(+this.data.scrollSpeed || 1, 0.5, 2.5);
     this.data.volume = clamp(+this.data.volume ?? 0.85, 0, 1);
+    this.data.keyScale = clamp(+this.data.keyScale || DEFAULTS.keyScale, KEY_SCALE_MIN, KEY_SCALE_MAX);
   }
 
   save() {

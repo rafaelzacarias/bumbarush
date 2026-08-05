@@ -26,6 +26,19 @@
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
 
+  /* ---- tap targets -------------------------------------------------
+     --key-scale is the player's key-size setting, written by the game on
+     every applySettings(). Everything the thumb has to land on derives from
+     it, so one slider moves the pads, the buttons and the touch strip
+     together. The vw cap keeps a maxed-out setting from swallowing a small
+     phone: the Curinga rail grows downwards, and every pixel it takes is a
+     pixel the lane strip below it cannot have. */
+  --key-scale: 1.25;
+  --pad-size: clamp(56px, min(calc(56px * var(--key-scale)), 19vw), 92px);
+  --pad-gap: calc(6px * var(--key-scale));
+  --rail-top: calc(var(--safe-t) + 64px);
+  --rail-h: calc(3 * var(--pad-size) + 2 * var(--pad-gap));
+
   --hud-font: "Bebas Neue", "Haettenschweiler", "Arial Narrow", "Oswald", system-ui, sans-serif;
   --ui-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -422,13 +435,14 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
    overlaps the tap zone is a pad that eats notes. */
 .curinga-rail {
   position: absolute; right: calc(var(--safe-r) + 10px);
-  top: calc(var(--safe-t) + 82px);
-  display: flex; flex-direction: column; gap: 9px;
+  top: var(--rail-top);
+  display: flex; flex-direction: column; gap: var(--pad-gap);
   pointer-events: none; z-index: 14;
 }
 .curinga-pad {
   pointer-events: auto; position: relative;
-  width: 56px; height: 56px; border-radius: 17px;
+  width: var(--pad-size); height: var(--pad-size);
+  border-radius: calc(var(--pad-size) * 0.3);
   border: 1px solid rgba(255,255,255,.18);
   background: rgba(10,8,16,.5);
   backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
@@ -436,10 +450,13 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   transition: transform .1s ease;
   overflow: hidden; touch-action: none;
 }
-.curinga-pad .pad-glyph { font-size: 21px; line-height: 1; opacity: .85; }
-.curinga-pad .pad-name { font-family: var(--hud-font); font-size: 9px; letter-spacing: .18em; opacity: .55; }
+.curinga-pad .pad-glyph { font-size: calc(var(--pad-size) * 0.375); line-height: 1; opacity: .85; }
+.curinga-pad .pad-name {
+  font-family: var(--hud-font); font-size: calc(var(--pad-size) * 0.16);
+  letter-spacing: .18em; opacity: .55;
+}
 .curinga-pad .pad-cue {
-  position: absolute; inset: -1px; border-radius: 18px;
+  position: absolute; inset: -1px; border-radius: calc(var(--pad-size) * 0.32);
   border: 2px solid var(--gold); opacity: 0; will-change: opacity, transform;
   box-shadow: 0 0 22px rgba(255,206,77,.75), inset 0 0 18px rgba(255,206,77,.35);
 }
@@ -455,12 +472,20 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .curinga-pad.locked { opacity: .38; }
 
 @media (orientation: landscape) {
-  .curinga-rail { flex-direction: row; top: calc(var(--safe-t) + 56px); }
+  :root { --rail-top: calc(var(--safe-t) + 56px); --rail-h: var(--pad-size); }
+  .curinga-rail { flex-direction: row; }
 }
 
-/* Lane touch surface — bottom half only, so it never fights the pads. */
+/* Lane touch surface — grows with the key size, but never up into the Curinga
+   rail: a strip that reaches the pads is a strip whose top rows silently swallow
+   taps meant for a note. The second term is that ceiling, expressed in the same
+   variables the rail is laid out from so the two cannot drift apart. */
 .lane-touch {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 50%;
+  position: absolute; left: 0; right: 0; bottom: 0;
+  height: min(
+    calc(38% + 16% * var(--key-scale)),
+    calc(100% - var(--rail-top) - var(--rail-h) - 12px)
+  );
   pointer-events: auto; touch-action: none; z-index: 12;
 }
 
