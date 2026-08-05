@@ -1,6 +1,9 @@
 import * as THREE from 'three';
-import { BEND_CHUNK, NOISE_CHUNK, SDF_CHUNK } from './shaders.js';
-import { FAR_Z, NEAR_Z, HIGHWAY_LEN, LANE_W, highwayWidth, JUDGE_Z } from './layout.js';
+import { BEND_CHUNK, NOISE_CHUNK } from './shaders.js';
+import {
+  FAR_Z, NEAR_Z, HIGHWAY_LEN, LANE_W, highwayWidth, JUDGE_Z,
+  DRUM_R, DRUM_R_MAX, DRUM_ASPECT,
+} from './layout.js';
 
 /**
  * ============================================================================
@@ -8,8 +11,8 @@ import { FAR_Z, NEAR_Z, HIGHWAY_LEN, LANE_W, highwayWidth, JUDGE_Z } from './lay
  * ============================================================================
  *
  *  Contains: the road surface, lane dividers, scrolling beat grid, side rails,
- *  the judgment zone glow, per-side aesthetic (fire wash vs laser cuts) and a
- *  distance fog that hides the geometry's far edge.
+ *  the row of drums at the judgment line, per-side aesthetic (fire wash vs
+ *  laser cuts) and a distance fog that hides the geometry's far edge.
  *
  *  The mesh never moves. Scroll is a uniform. That means zero CPU work per
  *  frame and zero chance of the road and the notes disagreeing about position.
@@ -41,8 +44,13 @@ export class Highway {
       uRail: { value: theme.rail.clone() },
       uFog: { value: theme.fog.clone() },
       uSide: { value: theme.key === 'caprichoso' ? 1 : 0 },
-      uPadScale: { value: 1 },                              // tap-target size
-      uLaneHit: { value: new THREE.Vector4(0, 0, 0, 0) }, // per-lane flash decay
+      uDrumR: { value: DRUM_R },                            // head radius, lane widths
+      uLaneHit: { value: new THREE.Vector4(0, 0, 0, 0) },   // per-lane afterglow
+      // Strike time and strike strength are kept apart from the afterglow: the
+      // glow decays, but the head's wobble has to be driven by how hard the
+      // drum was actually struck, not by whatever is left of the glow now.
+      uLaneHitT: { value: new THREE.Vector4(-999, -999, -999, -999) },
+      uLaneHitAmp: { value: new THREE.Vector4(0, 0, 0, 0) },
     };
 
     this.material = new THREE.ShaderMaterial({
@@ -65,13 +73,16 @@ export class Highway {
       fragmentShader: /* glsl */ `
         precision mediump float;
         ${NOISE_CHUNK}
-        ${SDF_CHUNK}
         uniform vec3 uPrimary, uSecondary, uDeep, uRail, uFog;
         uniform highp float uSongTime;
         uniform float uScroll, uBeatUnits, uPulse, uBassPulse;
         uniform float uEnergy, uGalera, uLanes, uLaneW, uHalfW, uSide, uJudgeZ;
-        uniform float uPadScale;
-        uniform vec4 uLaneHit;
+        uniform float uDrumR;
+        uniform vec4 uLaneHit, uLaneHitAmp;
+        // highp: song time reaches 240s, and mediump quantises that to steps of
+        // ~0.25s — the strike animation would advance in visible jumps by the
+        // last chorus. The subtraction below has to happen at full precision.
+        uniform highp vec4 uLaneHitT;
         varying vec2 vUv;
         varying vec3 vLocal;
         varying float vDist;
@@ -110,12 +121,14 @@ export class Highway {
           // the notes the player is reading.
           float nearFade = 1.0 - smoothstep(0.9, 4.6, z - uJudgeZ) * 0.93;
 
-          /* ---- per-lane hit flash ---- */
-          float hitAmt = 0.0;
-          hitAmt += uLaneHit.x * step(abs(laneIdx - 0.0), 0.5);
-          hitAmt += uLaneHit.y * step(abs(laneIdx - 1.0), 0.5);
-          hitAmt += uLaneHit.z * step(abs(laneIdx - 2.0), 0.5);
-          hitAmt += uLaneHit.w * step(abs(laneIdx - 3.0), 0.5);
+          /* ---- per-lane strike state ---- */
+          vec4 laneSel = vec4(step(abs(laneIdx - 0.0), 0.5), step(abs(laneIdx - 1.0), 0.5),
+                              step(abs(laneIdx - 2.0), 0.5), step(abs(laneIdx - 3.0), 0.5));
+          float hitAmt = dot(uLaneHit, laneSel);
+          float hitAmp = dot(uLaneHitAmp, laneSel);
+          // clamped so a lane that was never struck (t = -999) cannot feed a
+          // huge argument into cos() and alias into a flicker
+          float hitAge = clamp(uSongTime - dot(uLaneHitT, laneSel), 0.0, 8.0);
           float hitGlow = hitAmt * smoothstep(9.0, 0.0, jd);
 
           /* ---- base surface ---- */
@@ -149,24 +162,77 @@ export class Highway {
 
           /* ---- judgment zone paint ---- */
           col += uPrimary * judge * (0.08 + uPulse * 0.26);
-          col += (uSecondary + vec3(0.85)) * judgeCore * (0.34 + uPulse * 0.55);
+          // The bright bar across the road is deliberately faint now: the drums
+          // are the target, and a lit line behind them just competes with them.
+          col += (uSecondary + vec3(0.85)) * judgeCore * (0.09 + uPulse * 0.20);
           col += uSecondary * hitGlow * 0.30;
 
-          /* ---- per-lane target pads ------------------------------------
-             Without a concrete target the player is aiming at an abstract
-             line and every hit feels like a guess. These sit exactly on the
-             judgment plane, breathe on the beat, and light up on contact.
+          /* ---- the drums ------------------------------------------------
+             This is the whole point of the playfield: not a fret board with
+             coloured keys, but a bateria laid out in front of you, seen from
+             above. Every lane owns one head with a rim, tension rods and skin,
+             and striking it swells the head and throws a ripple across it, so
+             the target itself is the feedback rather than a flash behind it.
 
-             uPadScale is the player's key-size setting. The half-extent is
-             capped on the CPU side below 0.5 lanes, because at 0.5 the pads
-             touch the lane dividers and the four targets read as one bar. */
-          vec2 lp = vec2(lf - 0.5, (z - uJudgeZ) / 2.55);
-          float padD = bmRoundRect(lp, vec2(0.325) * uPadScale, 0.135 * uPadScale);
-          float padRing = smoothstep(0.035 * uPadScale, 0.0, abs(padD)) * onField;
-          float padFill = smoothstep(0.0, -0.28, padD) * onField;
-          col += uPrimary * padRing * (0.55 + uPulse * 1.5 + hitAmt * 1.6);
-          col += vec3(0.9) * padRing * (0.16 + hitAmt * 0.9);
-          col += uSecondary * padFill * (0.04 + hitAmt * 0.45);
+             The depth axis is divided by DRUM_ASPECT because the camera meets
+             the judgment plane at a shallow angle; without that a true circle
+             painted on the road arrives on screen as a flat slot. */
+          vec2 dp = vec2(lf - 0.5, (z - uJudgeZ) / (uLaneW * ${DRUM_ASPECT.toFixed(2)}));
+
+          // A struck membrane does not simply grow and shrink back - it
+          // overshoots and rings down. One damped cosine buys that, but a pure
+          // cosine spends most of its first period below zero, so the head is
+          // seen shrinking rather than swelling; biasing it keeps the swell
+          // dominant and leaves just enough undershoot to feel like a rebound.
+          float wob = exp(-hitAge * 7.0) * (cos(hitAge * 20.0) * 0.65 + 0.35) * hitAmp;
+          // Capped in absolute terms, not as a factor: two heads meet at 0.5
+          // lane widths, and a pair of drums struck together must not merge at
+          // the peak of the swell even at the largest key size.
+          float rEff = min(uDrumR * (1.0 + wob * 0.22), 0.49);
+          float dr = length(dp) / rEff;
+
+          if (onField > 0.5 && dr < 1.5) {
+            // the epsilon keeps atan defined at the exact centre of the head,
+            // where dp is (0,0) and some drivers hand back a NaN
+            float ang = atan(dp.y, dp.x + 1e-6);
+            float head = smoothstep(1.0, 0.93, dr);
+            float rim  = smoothstep(0.085, 0.0, abs(dr - 1.0));
+            float hoop = smoothstep(0.05, 0.0, abs(dr - 0.85));
+            float shell = smoothstep(1.0, 1.07, dr) * smoothstep(1.30, 1.12, dr);
+
+            // Tension rods. Alternating counts give the row four drums that
+            // look like four drums; the heads stay the same size, because a
+            // smaller target on one lane would be a smaller target to hit.
+            float lugs = 6.0 + 2.0 * mod(laneIdx, 2.0);
+            float lugF = abs(fract(ang * 0.15915494 * lugs) - 0.5);
+            float lug = smoothstep(0.15, 0.03, lugF) * smoothstep(0.13, 0.0, abs(dr - 1.06));
+
+            float skin = bmNoise(dp * 34.0);
+            float dome = 1.0 - dr * dr * 0.5;
+
+            // strike ripple: a wave leaving the centre and dying at the rim
+            float rw = hitAge / 0.34;
+            float wave = smoothstep(0.24, 0.0, abs(dr - rw * 1.15))
+                       * (1.0 - clamp(rw, 0.0, 1.0)) * hitAmp;
+
+            vec3 skinCol = mix(vec3(0.80, 0.78, 0.84), uPrimary, 0.55);
+            vec3 drum = skinCol * head * (0.13 + dome * 0.15 + skin * 0.05) * (0.88 + uPulse * 0.30);
+            drum += uDeep * shell * 1.20 + uRail * shell * 0.34;
+            drum += (uSecondary + vec3(0.55)) * rim * (0.40 + uPulse * 0.45);
+            drum += uPrimary * hoop * 0.26;
+            drum += vec3(0.95, 0.93, 0.88) * lug * 0.75;
+            drum += (uSecondary + vec3(0.35)) * wave * 1.60;
+            drum += mix(uPrimary, vec3(1.0), 0.35) * head * hitAmt * 0.85;
+            drum += uSecondary * rim * hitAmt * 1.20;
+
+            // The drum is a solid object standing on a road that is lit like a
+            // furnace. Without the head cutting the surface out and a shadow
+            // ringing it, the glow underneath bleeds straight through and the
+            // whole row flattens back into a painted stripe.
+            col *= 1.0 - head * 0.90;
+            col *= 1.0 - smoothstep(1.42, 1.0, dr) * 0.55 * (1.0 - head);
+            col += drum;
+          }
 
           /* ---- global pulse + fog ---- */
           col *= (1.0 + uPulse * 0.20) * nearFade;
@@ -183,6 +249,9 @@ export class Highway {
     this.mesh.renderOrder = 0;
 
     this._laneHit = new THREE.Vector4(0, 0, 0, 0);
+    this._laneHitT = new THREE.Vector4(-999, -999, -999, -999);
+    this._laneHitAmp = new THREE.Vector4(0, 0, 0, 0);
+    this._songTime = 0;
   }
 
   setTheme(theme) {
@@ -196,24 +265,32 @@ export class Highway {
   }
 
   /**
-   * Grow the judgment-line targets with the player's key-size setting.
-   * Capped at 1.5 so the half-extent stays under half a lane (0.325 × 1.5 =
-   * 0.4875) and the pads never merge across the lane dividers.
+   * Grow the drum heads with the player's key-size setting.
+   *
+   * Capped at DRUM_R_MAX rather than at a scale factor: two heads meet at 0.5
+   * lane widths, and a row of drums that touch reads as one long bar, which is
+   * exactly the fret board this replaced.
    */
   setKeyScale(scale) {
-    this.uniforms.uPadScale.value = Math.min(1.5, Math.max(1, scale || 1));
+    const s = Math.min(1.5, Math.max(1, scale || 1));
+    this.uniforms.uDrumR.value = Math.min(DRUM_R_MAX, DRUM_R * s);
   }
 
+  /**
+   * Strike a drum. Also stamps the time, which drives the head's wobble and
+   * the ripple: the last song time the renderer saw is close enough, since it
+   * is at most one frame stale and the animation runs for a third of a second.
+   */
   flashLane(lane, amount = 1) {
-    const v = this._laneHit;
-    if (lane === 0) v.x = Math.min(1.4, v.x + amount);
-    else if (lane === 1) v.y = Math.min(1.4, v.y + amount);
-    else if (lane === 2) v.z = Math.min(1.4, v.z + amount);
-    else v.w = Math.min(1.4, v.w + amount);
+    const k = lane === 0 ? 'x' : lane === 1 ? 'y' : lane === 2 ? 'z' : 'w';
+    this._laneHit[k] = Math.min(1.4, this._laneHit[k] + amount);
+    this._laneHitT[k] = this._songTime;
+    this._laneHitAmp[k] = Math.min(1, amount);
   }
 
   update(dt, songTime, scroll, beatUnits, pulse, bassPulse, energy, galera, curveAmp, curveTwist) {
     const u = this.uniforms;
+    this._songTime = songTime;
     u.uSongTime.value = songTime;
     u.uScroll.value = scroll;
     u.uBeatUnits.value = beatUnits;
@@ -228,6 +305,8 @@ export class Highway {
     const v = this._laneHit;
     v.x *= decay; v.y *= decay; v.z *= decay; v.w *= decay;
     u.uLaneHit.value.copy(v);
+    u.uLaneHitT.value.copy(this._laneHitT);
+    u.uLaneHitAmp.value.copy(this._laneHitAmp);
   }
 
   dispose() {

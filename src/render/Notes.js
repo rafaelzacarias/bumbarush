@@ -18,7 +18,15 @@ import { LANE_W, JUDGE_Z, FAR_Z, NEAR_Z, laneX } from './layout.js';
  */
 
 const NOTE_W = LANE_W * 0.78;
-const NOTE_L = 1.34;
+/**
+ * Notes are round, like the drums they land on. They are also stretched along
+ * the track for the same reason the drum heads are: the road is seen at a
+ * shallow angle, so a note that is round in world space arrives on screen as a
+ * sliver. Full aspect correction (1.9×) would make dense passages touch, and a
+ * note is read while it is still far away and foreshortened anyway, so this
+ * takes most of the correction and stops.
+ */
+const NOTE_L = NOTE_W * 1.36;
 /** A gem wider than this touches the lane divider and the lanes stop reading. */
 const NOTE_W_MAX = LANE_W * 0.9;
 
@@ -124,7 +132,7 @@ export class Notes {
 
         void main(){
           vec2 p = vUv - 0.5;
-          float d = bmRoundRect(p, vec2(0.455, 0.44), 0.19);
+          float d = length(p) - 0.455;
           float body = smoothstep(0.012, -0.014, d);
           float rim  = smoothstep(0.062, 0.0, abs(d + 0.028));
           if (body + rim < 0.004) discard;

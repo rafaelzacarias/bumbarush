@@ -11,6 +11,22 @@ export const BEND_RANGE = 80.0;
 /** Units travelled per second at scroll multiplier 1. */
 export const BASE_SCROLL = 27;
 
+/**
+ * Judgment-line drums, seen from above.
+ *
+ * DRUM_R is a head radius in lane widths, so it can be compared directly with
+ * 0.5 — the point at which two neighbouring heads touch and the row stops
+ * reading as four separate drums. DRUM_R_MAX is that ceiling with a margin.
+ *
+ * DRUM_ASPECT stretches the head along the track. The camera looks at the
+ * judgment plane from about 28° above it, so a true circle painted on the road
+ * arrives on screen squashed to a slot; stretching the depth axis cancels most
+ * of that and the player sees a round drum head.
+ */
+export const DRUM_R = 0.36;
+export const DRUM_R_MAX = 0.475;
+export const DRUM_ASPECT = 1.9;
+
 export function laneX(lane, lanes) {
   return (lane - (lanes - 1) / 2) * LANE_W;
 }
