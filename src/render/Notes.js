@@ -1,0 +1,389 @@
+import * as THREE from 'three';
+import { BEND_CHUNK, SDF_CHUNK } from './shaders.js';
+import { LANE_W, JUDGE_Z, FAR_Z, NEAR_Z, laneX } from './layout.js';
+
+/**
+ * ============================================================================
+ *  NOTES — two draw calls for the whole chart, positioned entirely on the GPU
+ * ============================================================================
+ *
+ *  Every note in the song lives in one InstancedBufferGeometry. Its position is
+ *  NOT written by JavaScript each frame — the vertex shader derives it from
+ *  (noteTime − songTime) × scrollSpeed. So a 1,300-note chart costs the CPU
+ *  exactly nothing per frame, and the note can never be one frame out of step
+ *  with the audio clock, because it reads the same uSongTime the judge uses.
+ *
+ *  JS touches the buffers only when a note changes state (hit / missed / held)
+ *  — a handful of times a second.
+ */
+
+const NOTE_W = LANE_W * 0.78;
+const NOTE_L = 1.34;
+
+/* state ids shared with the gameplay layer */
+export const NS = { PENDING: 0, HIT: 1, MISS: 2, HOLDING: 3, DROPPED: 4 };
+
+export class Notes {
+  constructor(theme) {
+    this.theme = theme;
+    this.count = 0;
+    this.holdCount = 0;
+    this._dirty = false;
+    this._holdDirty = false;
+
+    const common = {
+      uSongTime: { value: 0 },
+      uCurveAmp: { value: 3.2 },
+      uCurveTwist: { value: 0 },
+      uSpeed: { value: 27 },
+      uJudgeZ: { value: JUDGE_Z },
+      uFarZ: { value: FAR_Z - 6 },
+      uNearZ: { value: NEAR_Z },
+      uPrimary: { value: theme.primary.clone() },
+      uSecondary: { value: theme.secondary.clone() },
+      uAccent: { value: theme.accent.clone() },
+      uPulse: { value: 0 },
+    };
+    this.uniforms = common;
+
+    /* ---------------------------------------------------------------- */
+    /* TILES                                                             */
+    /* ---------------------------------------------------------------- */
+    const tileBase = new THREE.PlaneGeometry(1, 1, 1, 1);
+    tileBase.rotateX(-Math.PI / 2);
+    this.tileGeo = new THREE.InstancedBufferGeometry();
+    this.tileGeo.index = tileBase.index;
+    this.tileGeo.attributes.position = tileBase.attributes.position;
+    this.tileGeo.attributes.uv = tileBase.attributes.uv;
+    this.tileGeo.instanceCount = 0;
+    this.tileGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+
+    this.tileMat = new THREE.ShaderMaterial({
+      uniforms: { ...common, uNoteW: { value: NOTE_W }, uNoteL: { value: NOTE_L } },
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.NormalBlending,
+      vertexShader: /* glsl */ `
+        ${BEND_CHUNK}
+        attribute float aTime;
+        attribute float aX;
+        attribute float aType;
+        attribute float aBig;
+        attribute float aDir;
+        attribute vec2  aState;
+        uniform float uSpeed, uJudgeZ, uFarZ, uNearZ, uNoteW, uNoteL;
+        varying vec2 vUv;
+        varying float vType, vBig, vDir, vFade, vPop, vDist;
+        void main(){
+          vUv = uv; vType = aType; vBig = aBig; vDir = aDir;
+
+          float rel = aTime - uSongTime;
+          float z = uJudgeZ - rel * uSpeed;
+
+          float st = aState.x;
+          float age = uSongTime - aState.y;
+          float pop = 0.0;
+          float alive = 1.0;
+
+          // hit / miss => 0.17s pop-out animation pinned at the judgment line
+          if (st > 0.5 && st < 2.5) {
+            pop = clamp(age / 0.17, 0.0, 1.0);
+            alive = 1.0 - step(0.999, pop);
+            z = uJudgeZ;
+          } else if (st > 2.5) {
+            alive = 0.0;                       // hold head consumed
+          }
+          alive *= step(uFarZ, z) * step(z, uNearZ);
+
+          vPop = pop;
+          float scale = (1.0 + pop * (0.85 + aBig * 0.5)) * alive;
+
+          vec3 p = position;
+          p.x *= uNoteW * (1.0 + aBig * 0.12) * scale;
+          p.z *= uNoteL * (1.0 + aBig * 0.20) * scale;
+          p.x += aX;
+          p.z += z;
+          p.y += 0.075 + aBig * 0.025;
+
+          vDist = clamp(-z / 82.0, 0.0, 1.0);
+          vFade = (1.0 - pop) * smoothstep(0.0, 0.14, 1.0 - vDist);
+
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(bmBend(p), 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision mediump float;
+        ${SDF_CHUNK}
+        uniform vec3 uPrimary, uSecondary, uAccent;
+        uniform float uPulse;
+        varying vec2 vUv;
+        varying float vType, vBig, vDir, vFade, vPop, vDist;
+
+        void main(){
+          vec2 p = vUv - 0.5;
+          float d = bmRoundRect(p, vec2(0.455, 0.44), 0.19);
+          float body = smoothstep(0.012, -0.014, d);
+          float rim  = smoothstep(0.062, 0.0, abs(d + 0.028));
+          if (body + rim < 0.004) discard;
+
+          // base colour by type: tap = primary, hold = hot accent, swipe = cool
+          vec3 base = uPrimary;
+          base = mix(base, uAccent, step(0.5, vType) * step(vType, 1.5));
+          base = mix(base, uSecondary, step(1.5, vType));
+
+          // inner gradient — light comes from the near edge
+          float grad = smoothstep(0.0, 1.0, vUv.y);
+          vec3 col = base * (0.55 + grad * 0.60);
+          col += vec3(1.0) * rim * (1.05 + uPulse * 0.5);
+          col += base * rim * 1.6;
+
+          /* ---- icons ------------------------------------------------
+             Built from segment SDFs rather than clever inequalities: an
+             arrow the player misreads is a note the player misses. */
+          if (vType > 0.5 && vType < 1.5) {
+            // HOLD: double chevron pointing up-track
+            float c1 = min(bmSeg(p, vec2(-0.17, -0.02), vec2(0.0, 0.13)),
+                           bmSeg(p, vec2( 0.17, -0.02), vec2(0.0, 0.13)));
+            float c2 = min(bmSeg(p, vec2(-0.17, -0.19), vec2(0.0, -0.04)),
+                           bmSeg(p, vec2( 0.17, -0.19), vec2(0.0, -0.04)));
+            float chev = smoothstep(0.055, 0.022, min(c1, c2));
+            col += vec3(1.0, 0.96, 0.88) * chev * 1.35;
+          } else if (vType > 1.5) {
+            // SWIPE: shaft + head, rotated to the required direction
+            vec2 q = abs(vDir) > 0.5 ? vec2(p.x * sign(vDir), p.y) : vec2(p.y, p.x);
+            float head = min(bmSeg(q, vec2(-0.04,  0.17), vec2(0.19, 0.0)),
+                             bmSeg(q, vec2(-0.04, -0.17), vec2(0.19, 0.0)));
+            float shaft = bmSeg(q, vec2(-0.22, 0.0), vec2(0.15, 0.0));
+            float arrow = smoothstep(0.055, 0.022, min(head, shaft));
+            col += vec3(0.88, 0.98, 1.0) * arrow * 1.5;
+          }
+          // BIG accent ring
+          if (vBig > 0.5) {
+            float ring = smoothstep(0.045, 0.0, abs(d + 0.10));
+            col += uAccent * ring * 1.2;
+          }
+
+          float a = clamp(body * 0.94 + rim * 0.9, 0.0, 1.0) * vFade;
+          col *= 1.0 + vPop * 2.2;
+          gl_FragColor = vec4(col, a * (1.0 - vPop * 0.55));
+        }
+      `,
+    });
+
+    this.tileMesh = new THREE.Mesh(this.tileGeo, this.tileMat);
+    this.tileMesh.frustumCulled = false;
+    this.tileMesh.renderOrder = 4;
+
+    /* ---------------------------------------------------------------- */
+    /* HOLD BODIES                                                       */
+    /* ---------------------------------------------------------------- */
+    const bodyBase = new THREE.PlaneGeometry(1, 1, 1, 14);
+    bodyBase.rotateX(-Math.PI / 2);
+    bodyBase.translate(0, 0, 0.5); // uv.y 0..1 maps to z 0..1
+    this.holdGeo = new THREE.InstancedBufferGeometry();
+    this.holdGeo.index = bodyBase.index;
+    this.holdGeo.attributes.position = bodyBase.attributes.position;
+    this.holdGeo.attributes.uv = bodyBase.attributes.uv;
+    this.holdGeo.instanceCount = 0;
+    this.holdGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+
+    this.holdMat = new THREE.ShaderMaterial({
+      uniforms: { ...common, uNoteW: { value: NOTE_W * 0.62 } },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
+        ${BEND_CHUNK}
+        attribute float aTime;
+        attribute float aDur;
+        attribute float aX;
+        attribute float aBig;
+        attribute vec2  aState;
+        uniform float uSpeed, uJudgeZ, uFarZ, uNearZ, uNoteW;
+        varying vec2 vUv;
+        varying float vFade, vHeld, vBig, vDist;
+        void main(){
+          vUv = uv; vBig = aBig;
+          float st = aState.x;
+          float tt = aTime + uv.y * aDur;
+          float z = uJudgeZ - (tt - uSongTime) * uSpeed;
+          z = min(z, uJudgeZ + 0.02);
+
+          float alive = 1.0;
+          float age = uSongTime - aState.y;
+          if (st > 0.5 && st < 2.5) alive = 1.0 - step(0.22, age);   // completed / missed fade
+          if (st > 3.5) alive = 1.0 - step(0.22, age);               // dropped
+          vHeld = step(2.5, st) * step(st, 3.5);
+
+          // hide once the whole tail is behind the line
+          alive *= step(uFarZ, z);
+          alive *= 1.0 - step(aTime + aDur + 0.45, uSongTime);
+
+          float w = uNoteW * (1.0 + aBig * 0.25) * (1.0 + vHeld * 0.35) * alive;
+          vec3 p = position;
+          p.x = p.x * w + aX;
+          p.z = z;
+          p.y += 0.05;
+
+          vDist = clamp(-z / 82.0, 0.0, 1.0);
+          vFade = smoothstep(0.0, 0.14, 1.0 - vDist) * alive;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(bmBend(p), 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision mediump float;
+        uniform vec3 uPrimary, uAccent;
+        uniform highp float uSongTime;
+        uniform float uPulse;
+        varying vec2 vUv;
+        varying float vFade, vHeld, vBig, vDist;
+        void main(){
+          float edge = smoothstep(0.5, 0.12, abs(vUv.x - 0.5));
+          float core = smoothstep(0.26, 0.0, abs(vUv.x - 0.5));
+          // energy running down the tail while it is held
+          float flow = 0.5 + 0.5 * sin(vUv.y * 26.0 - uSongTime * (8.0 + vHeld * 22.0));
+          vec3 col = mix(uPrimary, uAccent, 0.35 + vHeld * 0.5);
+          float a = (edge * 0.16 + core * 0.26) * (0.65 + flow * 0.35) * vFade;
+          col *= 0.7 + flow * 0.35 + vHeld * 0.55 + uPulse * 0.2;
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(col, a);
+        }
+      `,
+    });
+
+    this.holdMesh = new THREE.Mesh(this.holdGeo, this.holdMat);
+    this.holdMesh.frustumCulled = false;
+    this.holdMesh.renderOrder = 3;
+
+    this.group = new THREE.Group();
+    this.group.add(this.holdMesh, this.tileMesh);
+  }
+
+  /** Build instance buffers for a chart. Called once per song load. */
+  setChart(chart) {
+    const notes = chart.notes;
+    const n = notes.length;
+    this.count = n;
+
+    const aTime = new Float32Array(n);
+    const aX = new Float32Array(n);
+    const aType = new Float32Array(n);
+    const aBig = new Float32Array(n);
+    const aDir = new Float32Array(n);
+    const aState = new Float32Array(n * 2);
+
+    const holds = notes.filter((x) => x.type === 'hold');
+    const hn = holds.length;
+    this.holdCount = hn;
+    const hTime = new Float32Array(hn);
+    const hDur = new Float32Array(hn);
+    const hX = new Float32Array(hn);
+    const hBig = new Float32Array(hn);
+    const hState = new Float32Array(hn * 2);
+    this._holdIndexById = new Map();
+
+    for (let i = 0; i < n; i++) {
+      const note = notes[i];
+      aTime[i] = note.time;
+      aX[i] = laneX(note.lane, chart.lanes);
+      aType[i] = note.type === 'hold' ? 1 : note.type === 'swipe' ? 2 : 0;
+      aBig[i] = note.big ? 1 : 0;
+      aDir[i] = note.dir === 'L' ? -1 : note.dir === 'R' ? 1 : 0;
+      aState[i * 2] = 0;
+      aState[i * 2 + 1] = -99;
+    }
+    for (let i = 0; i < hn; i++) {
+      const note = holds[i];
+      hTime[i] = note.time;
+      hDur[i] = note.dur;
+      hX[i] = laneX(note.lane, chart.lanes);
+      hBig[i] = note.big ? 1 : 0;
+      hState[i * 2] = 0;
+      hState[i * 2 + 1] = -99;
+      this._holdIndexById.set(note.id, i);
+    }
+
+    const ib = (arr, size) => new THREE.InstancedBufferAttribute(arr, size);
+    this.tileGeo.setAttribute('aTime', ib(aTime, 1));
+    this.tileGeo.setAttribute('aX', ib(aX, 1));
+    this.tileGeo.setAttribute('aType', ib(aType, 1));
+    this.tileGeo.setAttribute('aBig', ib(aBig, 1));
+    this.tileGeo.setAttribute('aDir', ib(aDir, 1));
+    this.tileGeo.setAttribute('aState', ib(aState, 2));
+    this.tileGeo.instanceCount = n;
+    this._tileState = aState;
+
+    this.holdGeo.setAttribute('aTime', ib(hTime, 1));
+    this.holdGeo.setAttribute('aDur', ib(hDur, 1));
+    this.holdGeo.setAttribute('aX', ib(hX, 1));
+    this.holdGeo.setAttribute('aBig', ib(hBig, 1));
+    this.holdGeo.setAttribute('aState', ib(hState, 2));
+    this.holdGeo.instanceCount = hn;
+    this._holdState = hState;
+  }
+
+  /** Reset all instance state (retry) without rebuilding buffers. */
+  resetStates() {
+    if (!this._tileState) return;
+    for (let i = 0; i < this.count; i++) {
+      this._tileState[i * 2] = 0;
+      this._tileState[i * 2 + 1] = -99;
+    }
+    for (let i = 0; i < this.holdCount; i++) {
+      this._holdState[i * 2] = 0;
+      this._holdState[i * 2 + 1] = -99;
+    }
+    this._dirty = this._holdDirty = true;
+  }
+
+  setNoteState(index, state, songTime) {
+    if (!this._tileState || index < 0 || index >= this.count) return;
+    this._tileState[index * 2] = state;
+    this._tileState[index * 2 + 1] = songTime;
+    this._dirty = true;
+  }
+
+  setHoldState(noteId, state, songTime) {
+    const i = this._holdIndexById?.get(noteId);
+    if (i == null) return;
+    this._holdState[i * 2] = state;
+    this._holdState[i * 2 + 1] = songTime;
+    this._holdDirty = true;
+  }
+
+  setTheme(theme) {
+    this.theme = theme;
+    for (const m of [this.tileMat, this.holdMat]) {
+      m.uniforms.uPrimary.value.copy(theme.primary);
+      m.uniforms.uSecondary.value.copy(theme.secondary);
+      m.uniforms.uAccent.value.copy(theme.accent);
+    }
+  }
+
+  update(songTime, speed, pulse, curveAmp, curveTwist) {
+    for (const m of [this.tileMat, this.holdMat]) {
+      const u = m.uniforms;
+      u.uSongTime.value = songTime;
+      u.uSpeed.value = speed;
+      u.uPulse.value = pulse;
+      u.uCurveAmp.value = curveAmp;
+      u.uCurveTwist.value = curveTwist;
+    }
+    if (this._dirty) {
+      this.tileGeo.attributes.aState.needsUpdate = true;
+      this._dirty = false;
+    }
+    if (this._holdDirty) {
+      this.holdGeo.attributes.aState.needsUpdate = true;
+      this._holdDirty = false;
+    }
+  }
+
+  dispose() {
+    this.tileGeo.dispose();
+    this.holdGeo.dispose();
+    this.tileMat.dispose();
+    this.holdMat.dispose();
+  }
+}

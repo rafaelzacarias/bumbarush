@@ -1,0 +1,51 @@
+{
+  "name": "BATUCADA × MARUJADA — Duelo de Parintins",
+  "short_name": "Batucada",
+  "description": "Jogo de ritmo de percussão 3D inspirado no Festival Folclórico de Parintins. Escolha seu boi: Batucada do Garantido ou Marujada de Guerra do Caprichoso.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "id": "batucada-marujada",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#05040a",
+  "theme_color": "#07060b",
+  "categories": ["games", "music", "entertainment"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Jogar com o Garantido",
+      "short_name": "Garantido",
+      "url": "./?boi=garantido",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Jogar com o Caprichoso",
+      "short_name": "Caprichoso",
+      "url": "./?boi=caprichoso",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

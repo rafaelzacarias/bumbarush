@@ -1,0 +1,21 @@
+{
+  "name": "batucada-marujada",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Batucada vs Marujada de Guerra — 3D mobile percussion rhythm game (Parintins Festival Folclorico)",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "icons": "node tools/make-icons.mjs",
+    "midi:caprichoso": "node tools/midi-from-audio.mjs --source songs/caprichoso/malu-dudu-authorized/malu-dudu-source.mp3 --drums songs/caprichoso/malu-dudu-authorized/drumplaylist.mp3 --harmony songs/caprichoso/malu-dudu-authorized/nodrumplaylist.mp3 --out generated_midi/caprichoso/malu-dudu.mid",
+    "chart:caprichoso": "node tools/chart-from-midi.mjs --midi generated_midi/caprichoso/malu-dudu.mid --out public/charts/caprichoso-malududu.json"
+  },
+  "dependencies": {
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.10"
+  }
+}
