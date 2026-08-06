@@ -33,6 +33,42 @@ const NOTE_W_MAX = LANE_W * 0.9;
 /* state ids shared with the gameplay layer */
 export const NS = { PENDING: 0, HIT: 1, MISS: 2, HOLDING: 3, DROPPED: 4 };
 
+/**
+ * A fresh instanced quad, base geometry and all.
+ *
+ * Deliberately built from scratch every time rather than swapping the instance
+ * buffers on a geometry we keep. three.js works out an InstancedBufferGeometry's
+ * instance ceiling the first time it draws it and caches it on the geometry
+ * (`_maxInstanceCount`, assigned only while undefined); every later draw is
+ * clamped to `min(instanceCount, that ceiling)`. Replacing the attributes with
+ * a longer chart's does not move it.
+ *
+ * That is a silent, and very confusing, bug: the warm-up loads whichever chart
+ * comes first, so every song afterwards was capped at THAT song's note count.
+ * Only the one chart longer than it lost anything, and it lost it three minutes
+ * in — the highway simply stopped producing notes while the game went on
+ * scoring the ones you could no longer see.
+ *
+ * A new geometry per chart has no cached ceiling, and owning its own base
+ * attributes means disposing the old one cannot pull buffers out from under it.
+ *
+ * @param {number} segW plane subdivisions across
+ * @param {number} segL plane subdivisions along the track
+ * @param {number} shift z-translation applied to the base plane
+ */
+function makeInstancedGeo(segW, segL, shift = 0) {
+  const base = new THREE.PlaneGeometry(1, 1, segW, segL);
+  base.rotateX(-Math.PI / 2);
+  if (shift) base.translate(0, 0, shift);
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.index = base.index;
+  geo.attributes.position = base.attributes.position;
+  geo.attributes.uv = base.attributes.uv;
+  geo.instanceCount = 0;
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+  return geo;
+}
+
 export class Notes {
   constructor(theme) {
     this.theme = theme;
@@ -59,14 +95,7 @@ export class Notes {
     /* ---------------------------------------------------------------- */
     /* TILES                                                             */
     /* ---------------------------------------------------------------- */
-    const tileBase = new THREE.PlaneGeometry(1, 1, 1, 1);
-    tileBase.rotateX(-Math.PI / 2);
-    this.tileGeo = new THREE.InstancedBufferGeometry();
-    this.tileGeo.index = tileBase.index;
-    this.tileGeo.attributes.position = tileBase.attributes.position;
-    this.tileGeo.attributes.uv = tileBase.attributes.uv;
-    this.tileGeo.instanceCount = 0;
-    this.tileGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    this.tileGeo = makeInstancedGeo(1, 1);
 
     this.tileMat = new THREE.ShaderMaterial({
       uniforms: { ...common, uNoteW: { value: NOTE_W }, uNoteL: { value: NOTE_L } },
@@ -188,15 +217,8 @@ export class Notes {
     /* ---------------------------------------------------------------- */
     /* HOLD BODIES                                                       */
     /* ---------------------------------------------------------------- */
-    const bodyBase = new THREE.PlaneGeometry(1, 1, 1, 14);
-    bodyBase.rotateX(-Math.PI / 2);
-    bodyBase.translate(0, 0, 0.5); // uv.y 0..1 maps to z 0..1
-    this.holdGeo = new THREE.InstancedBufferGeometry();
-    this.holdGeo.index = bodyBase.index;
-    this.holdGeo.attributes.position = bodyBase.attributes.position;
-    this.holdGeo.attributes.uv = bodyBase.attributes.uv;
-    this.holdGeo.instanceCount = 0;
-    this.holdGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    // uv.y 0..1 maps to z 0..1 along the tail
+    this.holdGeo = makeInstancedGeo(1, 14, 0.5);
 
     this.holdMat = new THREE.ShaderMaterial({
       uniforms: { ...common, uNoteW: { value: NOTE_W * 0.62 } },
@@ -331,21 +353,32 @@ export class Notes {
     }
 
     const ib = (arr, size) => new THREE.InstancedBufferAttribute(arr, size);
-    this.tileGeo.setAttribute('aTime', ib(aTime, 1));
-    this.tileGeo.setAttribute('aX', ib(aX, 1));
-    this.tileGeo.setAttribute('aType', ib(aType, 1));
-    this.tileGeo.setAttribute('aBig', ib(aBig, 1));
-    this.tileGeo.setAttribute('aDir', ib(aDir, 1));
-    this.tileGeo.setAttribute('aState', ib(aState, 2));
-    this.tileGeo.instanceCount = n;
+
+    /* New geometries, not new attributes on the old ones — see makeInstancedGeo
+       for why reusing them silently truncates a longer chart. */
+    const tileGeo = makeInstancedGeo(1, 1);
+    tileGeo.setAttribute('aTime', ib(aTime, 1));
+    tileGeo.setAttribute('aX', ib(aX, 1));
+    tileGeo.setAttribute('aType', ib(aType, 1));
+    tileGeo.setAttribute('aBig', ib(aBig, 1));
+    tileGeo.setAttribute('aDir', ib(aDir, 1));
+    tileGeo.setAttribute('aState', ib(aState, 2));
+    tileGeo.instanceCount = n;
+    this.tileGeo.dispose();
+    this.tileGeo = tileGeo;
+    this.tileMesh.geometry = tileGeo;
     this._tileState = aState;
 
-    this.holdGeo.setAttribute('aTime', ib(hTime, 1));
-    this.holdGeo.setAttribute('aDur', ib(hDur, 1));
-    this.holdGeo.setAttribute('aX', ib(hX, 1));
-    this.holdGeo.setAttribute('aBig', ib(hBig, 1));
-    this.holdGeo.setAttribute('aState', ib(hState, 2));
-    this.holdGeo.instanceCount = hn;
+    const holdGeo = makeInstancedGeo(1, 14, 0.5);
+    holdGeo.setAttribute('aTime', ib(hTime, 1));
+    holdGeo.setAttribute('aDur', ib(hDur, 1));
+    holdGeo.setAttribute('aX', ib(hX, 1));
+    holdGeo.setAttribute('aBig', ib(hBig, 1));
+    holdGeo.setAttribute('aState', ib(hState, 2));
+    holdGeo.instanceCount = hn;
+    this.holdGeo.dispose();
+    this.holdGeo = holdGeo;
+    this.holdMesh.geometry = holdGeo;
     this._holdState = hState;
   }
 
