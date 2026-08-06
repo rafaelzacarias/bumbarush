@@ -20,7 +20,7 @@ export const TIER_PRESETS = {
   low: {
     pixelRatioCap: 1.0,
     particleScale: 0.35,
-    crowdCount: 1300,
+    crowdCount: 2600,
     bloom: false,
     embers: 0.3,
     hudFps: 20,
@@ -28,7 +28,7 @@ export const TIER_PRESETS = {
   med: {
     pixelRatioCap: 1.5,
     particleScale: 0.65,
-    crowdCount: 2800,
+    crowdCount: 6000,
     bloom: false,
     embers: 0.7,
     hudFps: 30,

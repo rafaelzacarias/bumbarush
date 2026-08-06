@@ -20,7 +20,7 @@
  *  list at all.
  */
 
-const VERSION = 'bm-v10';
+const VERSION = 'bm-v11';
 const SHELL = `${VERSION}-shell`;
 // Deliberately NOT versioned. The stems are 16 MB across both bois and their
 // contents are immutable, so tying them to the shell version would throw them
@@ -33,6 +33,9 @@ const SHELL_URLS = [
   './manifest.webmanifest',
   './icon-192.png',
   './songs.json',
+  // The display face is part of the game's identity, not a nicety: precache it
+  // so a cold offline start never renders the whole UI in a fallback.
+  './fonts/permanent-marker.woff2',
 ];
 
 /**

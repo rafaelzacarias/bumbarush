@@ -185,19 +185,28 @@ export class Arena {
        out an actual seating plan — one seat per place, small jitter so nobody
        is on a perfect line — and the same head count suddenly looks packed. */
     const rand = rng(0xb01);
-    const ROWS = 26;
-    const Z_NEAR = 15;
-    const Z_FAR = -99;
+    /* The plan fills the bank the stands geometry actually describes, which runs
+       x 5.6..31, y 0.15..13.2, z 16..-100. It used to stop well short of that
+       on every axis, which is why 4,000 people still looked like a half-empty
+       terrace: the gaps were at the top and the back, exactly where the eye
+       reads a crowd's size.
+
+       Rows are close enough that each one occludes the shins of the row behind,
+       which is what a full stand looks like from the floor — you see heads over
+       shoulders, not whole people in tidy lines. */
+    const ROWS = 40;
+    const Z_NEAR = 15.4;
+    const Z_FAR = -99.5;
     const seats = [];
     for (const s of [-1, 1]) {
       for (let r = 0; r < ROWS; r++) {
         const t = r / (ROWS - 1);
-        const rowX = 6.6 + t * 23.5;
-        const rowY = 0.35 + t * 12.6;
+        const rowX = 6.1 + t * 24.4;
+        const rowY = 0.3 + t * 12.75;
         // Rows higher up the rake are physically longer, so their seats sit a
         // little further apart; without this the top rows read denser than the
         // rail, which is backwards.
-        const step = 1.18 + t * 0.42;
+        const step = 0.80 + t * 0.30;
         // Offset every other row by half a seat and jitter hard along it.
         // A plan this regular otherwise shows through as diagonal stripes
         // running up the bank — obvious on the seated side, where nobody is
@@ -205,9 +214,9 @@ export class Arena {
         const stagger = (r % 2) * step * 0.5;
         for (let z = Z_NEAR - stagger; z > Z_FAR; z -= step) {
           seats.push([
-            s * (rowX + (rand() - 0.5) * 0.7),
-            rowY + (rand() - 0.5) * 0.24,
-            z + (rand() - 0.5) * step * 0.75,
+            s * (rowX + (rand() - 0.5) * 0.42),
+            rowY + (rand() - 0.5) * 0.20,
+            z + (rand() - 0.5) * step * 0.7,
             s,
           ]);
         }
