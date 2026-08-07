@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Stage } from '../render/Stage.js';
 import { Highway } from '../render/Highway.js';
 import { Notes, NS } from '../render/Notes.js';
+import { CuringaGate } from '../render/CuringaGate.js';
 import { Sparks, AmbientDust } from '../render/Particles.js';
 import { ShockRings } from '../render/ShockRings.js';
 import { Arena } from '../render/Arena.js';
@@ -80,6 +81,11 @@ export class Game {
     this.judge = new Judge();
     this.scoring = new Scoring();
     this.curinga = new Curinga(audio, this.scoring, this.conductor);
+    // Both the pad and the autoplay path go through fire(), so the gate is
+    // consumed here rather than at either call site.
+    this.curinga.onFire = (fx, onCue, mult, cue) => {
+      if (cue) this.curingaGate.consume(this.chart.curinga.indexOf(cue), this.songTime);
+    };
     this.hud = new HUD(document);
     this.lyrics = new LyricBar(document);
     this.input = new TouchInput(document.getElementById('lane-touch'), 4);
@@ -90,6 +96,7 @@ export class Game {
     this.arena = new Arena(this.theme);
     this.highway = new Highway(this.theme, 4);
     this.notes = new Notes(this.theme);
+    this.curingaGate = new CuringaGate(this.theme, 4);
     this.sparks = new Sparks(this.theme, 2600);
     this.dust = new AmbientDust(this.theme, 900);
     this.rings = new ShockRings(this.theme, 28);
@@ -98,6 +105,7 @@ export class Game {
       this.arena.group,
       this.highway.mesh,
       this.dust.points,
+      this.curingaGate.mesh,
       this.notes.group,
       this.rings.mesh,
       this.sparks.points,
@@ -550,6 +558,7 @@ export class Game {
     this.judge.reset();
     this.scoring.reset();
     this.curinga.setChart(chart);
+    this.curingaGate.setChart(chart);
     this.notes.setChart(chart);
     this.notes.resetStates();
     this.sparks.clear();
@@ -774,6 +783,7 @@ export class Game {
 
     this.highway.update(dt, st, scroll, beatUnits, this.pulse, this.bassPulse, energy, gal, this.curveAmp, this.curveTwist);
     this.notes.update(st, this.scrollUnits, this.pulse, this.curveAmp, this.curveTwist);
+    this.curingaGate.update(st, this.scrollUnits, this.curveAmp, this.curveTwist);
     this.sparks.update(st, this.stage.pixelRatio, this.curveAmp, this.curveTwist);
     this.dust.update(st, this.stage.pixelRatio, this.hype);
     this.rings.update(st, this.curveAmp, this.curveTwist);

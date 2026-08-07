@@ -6,7 +6,7 @@
  *  Three contextual FX the player fires by hand:
  *
  *    APITO  — the pea whistle that calls the bateria. Cuts everything.
- *    GRITO  — "grito de guerra". On cue it does not shout once: it starts the
+ *    GALERA — the stand answers. On cue it does not shout once: it starts the
  *             torcida chanting HEI-HEI-HEI-HEI-HEI, one syllable per beat off
  *             the song's own tempo map, and the whole galera jumps in unison
  *             behind it. Nobody answers from the other side — the rival is
@@ -20,7 +20,7 @@
  *  Galera and locks the pad briefly, so spamming is strictly worse than timing.
  */
 
-export const FX_LIST = ['apito', 'grito', 'riff'];
+export const FX_LIST = ['apito', 'galera', 'riff'];
 
 const CUE_LEAD = 1.25;       // seconds of "get ready" glow before the cue
 const OFFCUE_LOCK = 1.15;    // pad cooldown after a wasted press
@@ -35,11 +35,11 @@ export class Curinga {
     this.chart = null;
     this.side = 'garantido';
     this.cursor = 0;
-    this.lockUntil = { apito: 0, grito: 0, riff: 0 };
+    this.lockUntil = { apito: 0, galera: 0, riff: 0 };
     this.boostUntil = 0;
     this.boostMult = 1;
-    this.cueState = { apito: 0, grito: 0, riff: 0 }; // 0..1 proximity glow
-    this.cueHot = { apito: false, grito: false, riff: false }; // inside the scoring window
+    this.cueState = { apito: 0, galera: 0, riff: 0 }; // 0..1 proximity glow
+    this.cueHot = { apito: false, galera: false, riff: false }; // inside the scoring window
     this.chantUntil = 0;  // song time the crowd is chanting until
     this.onFire = null;   // (fx, onCue, mult, cue)
   }
@@ -131,7 +131,7 @@ export class Curinga {
     if (fx === 'apito') {
       a.play('apito', { stem: 'fx', gain: gain * 0.9, rate: 0.98 + Math.random() * 0.05 });
       if (onCue) a.play('apito', { stem: 'fx', gain: gain * 0.35, rate: 1.5, when: a.now + 0.13 });
-    } else if (fx === 'grito') {
+    } else if (fx === 'galera') {
       if (onCue) {
         // The whoosh is the acknowledgement: the chant itself waits for the
         // next beat, and a press that makes no sound until then feels dead.

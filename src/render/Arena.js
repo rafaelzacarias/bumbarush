@@ -293,7 +293,7 @@ export class Arena {
              given a small lag so they are together, not sample-locked. That is
              what a real crowd looks like: roughly on it, never exactly.
 
-             Except during a grito. uUnison collapses both the lag and the
+             Except during a galera. uUnison collapses both the lag and the
              every-other-beat half, and for those few bars the stand really does
              move as one thing — which is the point of a chant, and why it has
              to look different from the crowd's ordinary bouncing. */

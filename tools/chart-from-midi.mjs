@@ -377,7 +377,7 @@ const sections = weight.map((w, s) => {
    the floor — so if the ideal gap cannot seat that many, relax it a step at a
    time rather than shipping under. */
 const curinga = [];
-const FX = ['apito', 'riff', 'grito'];
+const FX = ['apito', 'riff', 'galera'];
 const MIN_CURINGA = 5;
 const curingaBudget = Math.max(MIN_CURINGA, Math.round(secCount / 5));
 const rankedSecs = sections
