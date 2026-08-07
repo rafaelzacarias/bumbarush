@@ -54,7 +54,7 @@ export class HUD {
 
     this.pads = {};
     for (const btn of this.el.rail.querySelectorAll('.curinga-pad')) {
-      this.pads[btn.dataset.fx] = { el: btn, cd: btn.querySelector('.pad-cd'), cue: 0, locked: 0 };
+      this.pads[btn.dataset.fx] = { el: btn, cd: btn.querySelector('.pad-cd'), cue: 0, locked: 0, hot: false, lead: -1 };
     }
 
     this._lastScore = -1;
@@ -172,12 +172,22 @@ export class HUD {
     this._timingAge[i] = 0;
   }
 
-  setPad(fx, cueGlow, locked, cooldown) {
+  /**
+   * @param {number} cueGlow  0..1 approach ramp, 1 at the cue beat
+   * @param {boolean} hot       true only while a tap would actually score
+   */
+  setPad(fx, cueGlow, locked, cooldown, hot = false) {
     const pad = this.pads[fx];
     if (!pad) return;
-    const on = cueGlow > 0.25;
+    const on = cueGlow > 0.02;
     if (on !== pad.cue) { pad.el.classList.toggle('cue', on); pad.cue = on; }
+    if (hot !== pad.hot) { pad.el.classList.toggle('hot', hot); pad.hot = hot; }
     if (locked !== pad.locked) { pad.el.classList.toggle('locked', locked); pad.locked = locked; }
+    // The collar's position IS the countdown, so unlike the classes above it has
+    // to be written continuously. Quantised to 2% steps: below that nothing is
+    // visible on a phone and every write costs a style recalc.
+    const q = Math.round(cueGlow * 50) / 50;
+    if (q !== pad.lead) { pad.el.style.setProperty('--cue', q); pad.lead = q; }
     pad.cd.style.transform = `scaleX(${cooldown.toFixed(2)})`;
   }
 
@@ -392,6 +402,6 @@ export class HUD {
     this._galera = 0.62;
     this._timingAge.fill(99);
     this.el.comboStack.classList.remove('on', 'fever');
-    for (const fx of FX_LIST) this.setPad(fx, 0, false, 0);
+    for (const fx of FX_LIST) this.setPad(fx, 0, false, 0, false);
   }
 }

@@ -43,7 +43,8 @@
 
 import {
   renderSurdo, renderCaixa, renderRepique, renderAgogo, renderChocalho,
-  renderTamborim, renderApito, renderGrito, renderRiff, renderCrowd, renderImpact,
+  renderTamborim, renderApito, renderGrito, renderHei, renderRiff, renderCrowd,
+  renderImpact,
   toBuffer,
 } from './dsp.js';
 import { clamp } from '../core/MathUtils.js';
@@ -262,6 +263,9 @@ export class AudioEngine {
       ['apito',    () => renderApito(fs, {}), 0.3],
       ['grito',    () => renderGrito(fs, {}), 0.5],
       ['gritoHi',  () => renderGrito(fs, { base: 186, dur: 1.05 }), 0.5],
+      // two throats for the chant: the stand is never one voice
+      ['hei',      () => renderHei(fs, {}), 0.55],
+      ['heiHi',    () => renderHei(fs, { base: 196, dur: 0.30, voices: 9 }), 0.6],
       ['riffRed',  () => renderRiff(fs, { notes: [146.83, 220, 293.66, 349.23], tone: 0.35, drive: 2.6 }), 0.35],
       ['riffBlue', () => renderRiff(fs, { notes: [293.66, 440, 587.33, 880], tone: 0.72, drive: 1.4, spread: 0.028 }), 0.35],
       ['impact',   () => renderImpact(fs, {}), 0.2],

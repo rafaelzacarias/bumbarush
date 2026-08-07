@@ -284,6 +284,66 @@ export function renderGrito(fs, { dur = 1.25, base = 138 } = {}) {
 }
 
 /**
+ * HEI — one syllable of a torcida chant.
+ *
+ * The grito is a held roar; this is the opposite, and it has to be, because it
+ * lands on every beat. Straight in, flat for a tenth of a second, cut. Anything
+ * with a tail smears into the next one and the chant turns to mush.
+ *
+ * "ei" is a diphthong, and that is the whole trick: a single set of formants
+ * gives you "heh", not "hei". Two vowels are filtered separately — an open /e/
+ * and a close /i/ — and crossfaded across the syllable, so the mouth audibly
+ * closes the way it does when a stand shouts.
+ *
+ * Voices are detuned across a wide ±10%: a crowd is not a choir, and the spread
+ * is what stops eleven copies of one shout sounding like one loud person.
+ */
+export function renderHei(fs, { dur = 0.34, base = 148, voices = 11 } = {}) {
+  const n = (fs * dur) | 0;
+  const src = new Float32Array(n);
+  const roar = new Float32Array(n);
+  const rand = rng(0x51ea);
+  const det = [];
+  for (let v = 0; v < voices; v++) det.push(base * (0.9 + rand() * 0.2));
+
+  for (let i = 0; i < n; i++) {
+    const t = i / fs;
+    const env = Math.min(1, t * 90) * Math.exp(-Math.max(0, t - 0.10) * 15.0);
+    // a shout starts pushed and falls away as the breath goes
+    const pitchEnv = 1 + 0.10 * Math.exp(-t * 14) - 0.14 * t;
+    let s = 0;
+    for (let v = 0; v < voices; v++) {
+      const ph = (t * det[v] * pitchEnv) % 1;
+      s += (2 * ph - 1) * (1 - ph * 0.55);   // glottal-ish saw
+    }
+    src[i] = (s / voices) * env;
+    roar[i] = (rand() * 2 - 1) * env * 0.75;
+  }
+
+  const e1 = src.slice(); svf(e1, fs, 520, 0.90, 'bp');
+  const e2 = src.slice(); svf(e2, fs, 1800, 0.92, 'bp');
+  const i1 = src.slice(); svf(i1, fs, 320, 0.90, 'bp');
+  const i2 = src.slice(); svf(i2, fs, 2350, 0.94, 'bp');
+  const air = src.slice(); svf(air, fs, 2900, 0.90, 'bp');
+  svf(roar, fs, 1700, 0.35, 'bp');
+
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / fs;
+    const g = Math.min(1, Math.max(0, (t - 0.045) / 0.075));  // /e/ -> /i/
+    out[i] = (e1[i] * (1 - g) + i1[i] * g)
+           + (e2[i] * (1 - g) + i2[i] * g) * 0.72
+           + air[i] * 0.26
+           + roar[i] * 0.42
+           + src[i] * 0.14;
+  }
+  saturate(out, 1.9);
+  dcBlock(out);
+  fadeOut(out, 900);
+  return normalize(out, 0.8);
+}
+
+/**
  * RIFF — Karplus–Strong plucked string stack. Doubles as the charango-ish
  * high strum (Caprichoso) and the dirty guitar chop (Garantido).
  */

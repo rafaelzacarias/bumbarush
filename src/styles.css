@@ -524,25 +524,57 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   background: rgba(10,8,16,.5);
   backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
   color: #fff; display: grid; place-items: center; gap: 0;
-  transition: transform .1s ease;
-  overflow: hidden; touch-action: none;
+  transition: transform .1s ease, background .12s linear, border-color .12s linear;
+  touch-action: none;
 }
 .curinga-pad .pad-glyph { font-size: calc(var(--pad-size) * 0.375); line-height: 1; opacity: .85; }
 .curinga-pad .pad-name {
   font-family: var(--hud-font); font-size: calc(var(--pad-size) * 0.16);
   letter-spacing: .18em; opacity: .55;
 }
+
+/* The collar IS the countdown. It starts wide and faint the moment the cue
+   enters its lead, and closes onto the pad's own outline exactly as the cue
+   lands — so the tap can be aimed at instead of reacted to. A pad that only
+   lights up ON the beat lights up too late to be aimed at.
+
+   It has to escape the pad's bounds to do that, which is why the pad no longer
+   clips its children; the cooldown bar is inset off the rounded corners below
+   instead of being trimmed by them. */
 .curinga-pad .pad-cue {
-  position: absolute; inset: -1px; border-radius: calc(var(--pad-size) * 0.32);
-  border: 2px solid var(--gold); opacity: 0; will-change: opacity, transform;
-  box-shadow: 0 0 22px rgba(255,206,77,.75), inset 0 0 18px rgba(255,206,77,.35);
+  position: absolute; inset: -2px; border-radius: calc(var(--pad-size) * 0.32);
+  border: 2px solid var(--gold); pointer-events: none;
+  transform: scale(calc(1 + (1 - var(--cue, 0)) * 0.55));
+  opacity: calc(var(--cue, 0) * .9);
+  will-change: opacity, transform;
 }
 .curinga-pad .pad-cd {
-  position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
+  position: absolute; left: 12%; bottom: 3px; height: 3px; width: 76%;
+  border-radius: 2px;
   background: var(--side-1); transform: scaleX(0); transform-origin: left;
 }
-.curinga-pad.cue .pad-cue { animation: cueBeat .42s ease-in-out infinite alternate; }
-@keyframes cueBeat { from { opacity: .35; transform: scale(1) } to { opacity: 1; transform: scale(1.06) } }
+.curinga-pad.cue { border-color: rgba(255,206,77,.45); }
+
+/* THE window — the only 400 ms in which a tap actually banks a multiplier, out
+   of the 1.25 s the collar spends closing. It is deliberately a different KIND
+   of state rather than just a brighter one: the pad fills gold, the glyph and
+   name light, and the pulse goes fast where the approach had none. */
+.curinga-pad.hot {
+  border-color: var(--gold);
+  background: rgba(255,206,77,.2);
+  box-shadow: 0 0 26px rgba(255,206,77,.55), inset 0 0 20px rgba(255,206,77,.25);
+  animation: padHot .19s ease-in-out infinite alternate;
+  /* Snap, do not fade. The window is 400 ms long; spending 120 ms of it easing
+     in would blur the very edge the player is being asked to aim at. */
+  transition: none;
+}
+.curinga-pad.hot .pad-cue {
+  transform: scale(1); opacity: 1; border-width: 3px;
+  box-shadow: 0 0 20px rgba(255,206,77,.8), inset 0 0 14px rgba(255,206,77,.4);
+}
+.curinga-pad.hot .pad-glyph { opacity: 1; color: var(--gold); }
+.curinga-pad.hot .pad-name { opacity: .95; color: var(--gold); }
+@keyframes padHot { from { transform: scale(1) } to { transform: scale(1.09) } }
 .curinga-pad:active { transform: scale(.9); }
 .curinga-pad.fired { animation: padFire .34s cubic-bezier(.2,1.5,.4,1); }
 @keyframes padFire { 0% { transform: scale(1.22) } 100% { transform: scale(1) } }

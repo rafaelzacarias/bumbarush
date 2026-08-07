@@ -256,6 +256,7 @@ export class Arena {
         uBeatPos: { value: 0 },
         uHype: { value: 0.5 },
         uBeat: { value: 0 },
+        uUnison: { value: 0 },
         uMine: { value: theme.crowdA.clone() },
         uRival: { value: theme.crowdB.clone() },
         uMySide: { value: theme.key === 'garantido' ? -1 : 1 },
@@ -266,7 +267,7 @@ export class Arena {
         attribute vec3 aPos;
         attribute vec3 aSeed;
         attribute float aSide;
-        uniform float uTime, uBeatPos, uHype, uBeat, uMySide;
+        uniform float uTime, uBeatPos, uHype, uBeat, uUnison, uMySide;
         uniform vec3 uMine, uRival;
         varying vec2 vUv;
         varying vec3 vColor;
@@ -290,9 +291,14 @@ export class Arena {
              Half of them hop every beat and half every other, because a whole
              terrace hopping in unison reads as a machine — and each person is
              given a small lag so they are together, not sample-locked. That is
-             what a real crowd looks like: roughly on it, never exactly. */
-          float per = 1.0 + step(0.55, aSeed.z);
-          float lag = (aSeed.x - 0.5) * 0.16;
+             what a real crowd looks like: roughly on it, never exactly.
+
+             Except during a grito. uUnison collapses both the lag and the
+             every-other-beat half, and for those few bars the stand really does
+             move as one thing — which is the point of a chant, and why it has
+             to look different from the crowd's ordinary bouncing. */
+          float per = mix(1.0 + step(0.55, aSeed.z), 1.0, uUnison);
+          float lag = (aSeed.x - 0.5) * 0.16 * (1.0 - uUnison);
           float f = fract(uBeatPos / per + lag);
 
           // Ballistic hop: leave the ground on the beat, land before the next
@@ -301,18 +307,21 @@ export class Arena {
           float air = 0.62 / per;
           float j = clamp(f / air, 0.0, 1.0);
           float hop = 4.0 * j * (1.0 - j);
-          float bounce = hop * (0.02 + hype * 0.95) * (0.55 + aSeed.y * 0.6);
+          // A chant lifts a cold stand: it drives the jump on its own rather
+          // than scaling whatever the Galera meter happens to be sitting at.
+          float drive = max(hype, uUnison * mine);
+          float bounce = hop * (0.02 + drive * 0.95) * (0.55 + aSeed.y * 0.6);
 
           vec3 wp = aPos;
           wp.y += bounce * mine;
           wp.y -= seated * 0.18;                       // down onto the bench
 
-          vRaise = mine * clamp(hype * (0.35 + aSeed.y * 0.9) + uBeat * 0.4, 0.0, 1.0);
+          vRaise = mine * clamp(drive * (0.35 + aSeed.y * 0.9) + uBeat * 0.4, 0.0, 1.0);
           /* The rival is sitting, not absent. Its lamps do not follow your
              meter — they are not celebrating your run — but they keep a fixed
              level of their own, because half the Bumbódromo going dark reads as
              an empty stand rather than a seated one. */
-          vLight = step(0.80, aSeed.z) * (mine * (0.25 + hype * 0.8) + seated * 0.62);
+          vLight = step(0.80, aSeed.z) * (mine * (0.25 + drive * 0.8) + seated * 0.62);
           vColor = mix(uRival, uMine, mine) * (0.42 + aSeed.y * 0.42);
           vSeated = seated;
           vAlpha = 1.0;
@@ -449,8 +458,9 @@ export class Arena {
     this.crowdGeo.instanceCount = Math.max(40, Math.min(this.maxCrowd, n | 0));
   }
 
-  update(time, hype, beatPulse, beat = 0) {
+  update(time, hype, beatPulse, beat = 0, unison = 0) {
     this.crowdMat.uniforms.uBeatPos.value = beat;
+    this.crowdMat.uniforms.uUnison.value = unison;
     this.crowdMat.uniforms.uTime.value = time;
     this.crowdMat.uniforms.uHype.value = hype;
     this.crowdMat.uniforms.uBeat.value = beatPulse;

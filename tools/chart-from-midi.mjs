@@ -368,18 +368,35 @@ const sections = weight.map((w, s) => {
    enough, which can come back completely empty: "Até o Tucupi de Amor" put all
    of its loud sections on indices the stride never visited and shipped with a
    dead wildcard rail for the whole song. Rank the sections instead and space
-   the winners out, so a quiet song still gets its share, just fewer. */
+   the winners out, so a quiet song still gets its share, just fewer.
+
+   MIN_CURINGA is a floor, not a target: a song with four wildcards in four
+   minutes leaves the rail idle for most of the run, and the pads are the only
+   mechanic the player chooses the timing of. One in five sections is the
+   preferred spacing, but a short or sectionally-poor song still has to clear
+   the floor — so if the ideal gap cannot seat that many, relax it a step at a
+   time rather than shipping under. */
 const curinga = [];
 const FX = ['apito', 'riff', 'grito'];
-const curingaBudget = Math.max(1, Math.round(secCount / 5));
-const chosenSecs = [];
-for (const { i, sec } of sections
+const MIN_CURINGA = 5;
+const curingaBudget = Math.max(MIN_CURINGA, Math.round(secCount / 5));
+const rankedSecs = sections
   .map((sec, i) => ({ i, sec }))
   .filter((x) => x.i >= 2)
-  .sort((a, b) => b.sec.energy - a.sec.energy || weight[b.i] - weight[a.i])) {
+  .sort((a, b) => b.sec.energy - a.sec.energy || weight[b.i] - weight[a.i]);
+
+let chosenSecs = [];
+for (let gap = 3; gap >= 1; gap--) {
+  chosenSecs = [];
+  for (const { i, sec } of rankedSecs) {
+    if (chosenSecs.length >= curingaBudget) break;
+    if (chosenSecs.some((t) => Math.abs(t.i - i) < gap)) continue;
+    chosenSecs.push({ i, sec });
+  }
   if (chosenSecs.length >= curingaBudget) break;
-  if (chosenSecs.some((t) => Math.abs(t.i - i) < 3)) continue;
-  chosenSecs.push({ i, sec });
+}
+if (chosenSecs.length < MIN_CURINGA) {
+  console.warn(`  ! only ${chosenSecs.length} curinga slots for ${MIN_CURINGA} wanted — ${secCount} sections is too few`);
 }
 chosenSecs.sort((a, b) => a.i - b.i);
 chosenSecs.forEach(({ sec }, n) => {

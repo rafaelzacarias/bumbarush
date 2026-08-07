@@ -79,7 +79,7 @@ export class Game {
     this.music = new MusicDirector(audio, this.conductor);
     this.judge = new Judge();
     this.scoring = new Scoring();
-    this.curinga = new Curinga(audio, this.scoring);
+    this.curinga = new Curinga(audio, this.scoring, this.conductor);
     this.hud = new HUD(document);
     this.lyrics = new LyricBar(document);
     this.input = new TouchInput(document.getElementById('lane-touch'), 4);
@@ -121,6 +121,7 @@ export class Game {
     this.debugEl = document.getElementById('debug');
     this.autoplay = false;            // attract / stress mode
     this._countIn = 99;
+    this.unison = 0;                  // 0..1 crowd chanting together
 
     this._bindInput();
     this._bindPads();
@@ -776,7 +777,11 @@ export class Game {
     this.sparks.update(st, this.stage.pixelRatio, this.curveAmp, this.curveTwist);
     this.dust.update(st, this.stage.pixelRatio, this.hype);
     this.rings.update(st, this.curveAmp, this.curveTwist);
-    this.arena.update(st, this.hype, beatPulse, beat);
+    // The chant pulls the whole galera onto one beat. Ramped rather than
+    // switched: a stand does not snap into formation, and it does not snap out
+    // of one either.
+    this.unison = damp(this.unison, this.curinga.chantUntil > st ? 1 : 0, 7, dt);
+    this.arena.update(st, this.hype, beatPulse, beat, this.unison);
 
     const comp = this.stage.post.compMat.uniforms;
     comp.uDesat.value = this.desat;
@@ -790,7 +795,7 @@ export class Game {
     for (const fx of FX_LIST) {
       const lock = this.curinga.lockUntil[fx];
       const cd = lock > st ? clamp((lock - st) / 1.15, 0, 1) : 0;
-      this.hud.setPad(fx, this.curinga.cueState[fx], cd > 0, cd);
+      this.hud.setPad(fx, this.curinga.cueState[fx], cd > 0, cd, this.curinga.cueHot[fx]);
     }
     this.hud.update(dt, {
       galera: gal,
@@ -879,7 +884,7 @@ export class Game {
 
     // fire curinga pads on their cues too, so the stress test includes them
     for (const fx of FX_LIST) {
-      if (this.curinga.cueState[fx] <= 0.5) continue;
+      if (!this.curinga.cueHot[fx]) continue;
       const cue = this.curinga.cueFor(fx, st);
       if (!cue) continue;
       const res = this.curinga.fire(fx, st);
