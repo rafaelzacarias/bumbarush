@@ -307,7 +307,7 @@ for (const c of chosen) {
   c.dir = rollDir++ % 2 ? 'R' : 'L';
 }
 
-const notes = chosen.filter((c) => !c.drop).map((c) => {
+let notes = chosen.filter((c) => !c.drop).map((c) => {
   const o = { b: +c.beat.toFixed(4), lane: c.lane };
   if (c.type === 'hold') { o.type = 'hold'; o.dur = c.holdDur; }
   if (c.type === 'swipe') { o.type = 'swipe'; o.dir = c.dir; }
@@ -403,6 +403,23 @@ chosenSecs.forEach(({ sec }, n) => {
   curinga.push({ b: sec.beat - 1, fx: FX[n % 3], mult: sec.energy >= 3 ? 4 : 2 });
 });
 
+/* A wildcard has to be reachable. The pads sit off to the side of the lane
+   strip, so a cue landing on top of a note asks for the same thumb in two
+   places and the player pays for the wildcard with a dropped combo — which is
+   a reason to ignore the pads however loudly they are advertised.
+
+   So clear the lanes around every cue. The bateria does not go quiet where the
+   notes went: the drums are a streamed stem and keep playing regardless, and
+   the gate only shuts on a MISS, so a stretch with nothing to miss holds it
+   open. All that is removed is the demand on the player, which leaves the bar
+   reading as a break — exactly the place a wildcard belongs anyway. */
+const CUE_CLEAR = args.cueClear != null ? +args.cueClear : 0.75;   // beats each side
+const clearedFrom = notes.length;
+notes = notes.filter((n) => !curinga.some((c) => {
+  const end = n.b + (n.type === 'hold' ? n.dur : 0);   // a hold has to clear it too
+  return n.b <= c.b + CUE_CLEAR && end >= c.b - CUE_CLEAR;
+}));
+
 /* ---- emit ---- */
 const prev = fs.existsSync(args.out) ? JSON.parse(fs.readFileSync(args.out, 'utf8')) : {};
 const chart = {
@@ -455,3 +472,4 @@ console.log(`  voices:${JSON.stringify(notes.reduce((a, n) => { a[PERC_KIT[n.s]]
 console.log(`  perc:  ${perc.length} backing strokes ${JSON.stringify(percCount)}`);
 console.log(`  song:  ${song.length} notes ${JSON.stringify(roleCount)}`);
 console.log(`  ${sections.length} sections · ${curinga.length} curingas · ${songEnd.toFixed(1)}s`);
+console.log(`  cleared ${clearedFrom - notes.length} notes from ±${CUE_CLEAR} beat around the cues`);

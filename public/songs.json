@@ -7,7 +7,7 @@
     "credits": "",
     "bpm": 96,
     "duration": 192.366,
-    "notes": 473,
+    "notes": 463,
     "chart": "charts/garantido-perrecheologia.json",
     "audio": {
       "drums": "audio/garantido-perrecheologia-drums.mp3",
@@ -22,7 +22,7 @@
     "credits": "",
     "bpm": 98,
     "duration": 183.549,
-    "notes": 428,
+    "notes": 417,
     "chart": "charts/garantido-treme-terra.json",
     "audio": {
       "drums": "audio/garantido-treme-terra-drums.mp3",
@@ -37,7 +37,7 @@
     "credits": "Adriano Aguiar / Tomaz Miranda / Gean Souza — Caprichoso 2024",
     "bpm": 98,
     "duration": 242.309,
-    "notes": 604,
+    "notes": 592,
     "chart": "charts/caprichoso-malu-dudu.json",
     "audio": {
       "drums": "audio/caprichoso-malu-dudu-drums.mp3",
@@ -52,7 +52,7 @@
     "credits": "",
     "bpm": 95,
     "duration": 160.288,
-    "notes": 343,
+    "notes": 331,
     "chart": "charts/caprichoso-ate-o-tucupi.json",
     "audio": {
       "drums": "audio/caprichoso-ate-o-tucupi-drums.mp3",
