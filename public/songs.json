@@ -81,12 +81,12 @@
     "subtitle": "Boi Preto · Marujada de Guerra",
     "credits": "Adriano Aguiar / Tomaz Miranda / Gean Souza — Caprichoso 2024",
     "bpm": 98,
-    "duration": 242.309,
-    "notes": 592,
+    "duration": 242.319,
+    "notes": 619,
     "chart": "charts/caprichoso-malu-dudu.json",
     "audio": {
-      "drums": "audio/caprichoso-malu-dudu-drums.mp3?v=596efb75",
-      "backing": "audio/caprichoso-malu-dudu-nodrums.mp3?v=596efb75"
+      "drums": "audio/caprichoso-malu-dudu-drums.mp3?v=34edb20a",
+      "backing": "audio/caprichoso-malu-dudu-nodrums.mp3?v=34edb20a"
     }
   },
   {
@@ -95,13 +95,13 @@
     "title": "ATÉ O TUCUPI DE AMOR",
     "subtitle": "Boi Preto · Marujada de Guerra",
     "credits": "",
-    "bpm": 95,
-    "duration": 160.288,
-    "notes": 331,
+    "bpm": 97,
+    "duration": 158.214,
+    "notes": 370,
     "chart": "charts/caprichoso-ate-o-tucupi.json",
     "audio": {
-      "drums": "audio/caprichoso-ate-o-tucupi-drums.mp3?v=74f2748a",
-      "backing": "audio/caprichoso-ate-o-tucupi-nodrums.mp3?v=74f2748a"
+      "drums": "audio/caprichoso-ate-o-tucupi-drums.mp3?v=132e4079",
+      "backing": "audio/caprichoso-ate-o-tucupi-nodrums.mp3?v=132e4079"
     }
   },
   {
@@ -111,12 +111,12 @@
     "subtitle": "Boi Preto · Marujada de Guerra",
     "credits": "",
     "bpm": 75,
-    "duration": 211.023,
-    "notes": 463,
+    "duration": 207.947,
+    "notes": 447,
     "chart": "charts/caprichoso-yurupari.json",
     "audio": {
-      "drums": "audio/caprichoso-yurupari-drums.mp3?v=3401f11a",
-      "backing": "audio/caprichoso-yurupari-nodrums.mp3?v=3401f11a"
+      "drums": "audio/caprichoso-yurupari-drums.mp3?v=9d8003fa",
+      "backing": "audio/caprichoso-yurupari-nodrums.mp3?v=9d8003fa"
     }
   },
   {
@@ -127,11 +127,11 @@
     "credits": "",
     "bpm": 96,
     "duration": 196.116,
-    "notes": 456,
+    "notes": 460,
     "chart": "charts/caprichoso-rei-do-quilombo.json",
     "audio": {
-      "drums": "audio/caprichoso-rei-do-quilombo-drums.mp3?v=3ee46eb1",
-      "backing": "audio/caprichoso-rei-do-quilombo-nodrums.mp3?v=3ee46eb1"
+      "drums": "audio/caprichoso-rei-do-quilombo-drums.mp3?v=c8861823",
+      "backing": "audio/caprichoso-rei-do-quilombo-nodrums.mp3?v=c8861823"
     }
   },
   {
@@ -141,12 +141,12 @@
     "subtitle": "Boi Preto · Marujada de Guerra",
     "credits": "",
     "bpm": 97,
-    "duration": 199.043,
-    "notes": 433,
+    "duration": 202.763,
+    "notes": 448,
     "chart": "charts/caprichoso-brinquedo-que-canta.json",
     "audio": {
-      "drums": "audio/caprichoso-brinquedo-que-canta-drums.mp3?v=3a1dddd3",
-      "backing": "audio/caprichoso-brinquedo-que-canta-nodrums.mp3?v=3a1dddd3"
+      "drums": "audio/caprichoso-brinquedo-que-canta-drums.mp3?v=98945aab",
+      "backing": "audio/caprichoso-brinquedo-que-canta-nodrums.mp3?v=98945aab"
     }
   }
 ]
