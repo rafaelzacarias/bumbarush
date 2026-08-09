@@ -35,9 +35,9 @@
     "title": "VERMELHO",
     "subtitle": "Boi Garantido · Batucada",
     "credits": "",
-    "bpm": 90.3,
-    "duration": 181.853,
-    "notes": 412,
+    "bpm": 90.4,
+    "duration": 193.753,
+    "notes": 416,
     "chart": "charts/garantido-vermelho.json",
     "audio": {
       "drums": "audio/garantido-vermelho-drums.mp3",
