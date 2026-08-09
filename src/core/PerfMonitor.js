@@ -63,6 +63,9 @@ export class PerfMonitor {
     this.enabled = true;
     this.calibrated = false;
     this.measuredMs = 0;
+    this.pinned = false;      // the player chose a tier by hand
+    this._quality = 'auto';
+    this._autoIndex = null;   // what the director would pick, kept while pinned
 
     this._badStreak = 0;
     this._goodStreak = 0;
@@ -82,6 +85,41 @@ export class PerfMonitor {
     if (score >= 4) return 2;
     if (score >= 2) return 1;
     return 0;
+  }
+
+  /**
+   * Pin the renderer to a tier, or hand it back to the director.
+   *
+   * A pin is not a ceiling: it switches the adaptive shifting off entirely. A
+   * player who asks for ALTA and then watches it quietly settle back to média
+   * has been overruled, not helped — and on a phone that is exactly what would
+   * happen, because the device profile scores every iPhone into the bottom
+   * tier no matter how well it actually renders.
+   *
+   * @param {'auto'|'low'|'med'|'high'} name
+   */
+  setQuality(name) {
+    if (name === this._quality) return this.tier;   // applySettings runs often
+    this._quality = name;
+
+    if (name === 'auto') {
+      this.enabled = true;
+      this.pinned = false;
+      // whatever the boot measurement concluded; the profile if it never ran
+      this.tierIndex = this._autoIndex ?? this._detectInitialTier();
+    } else {
+      const i = TIERS.indexOf(name);
+      if (i < 0) return this.tier;
+      this.enabled = false;
+      this.pinned = true;
+      this.tierIndex = i;
+    }
+    this.maxTierIndex = this.tierIndex;
+    this.tier = TIERS[this.tierIndex];
+    this._badStreak = 0;
+    this._goodStreak = 0;
+    this.onTierChange?.(this.preset, this.tier);
+    return this.tier;
   }
 
   forceTier(name) {
@@ -115,8 +153,13 @@ export class PerfMonitor {
     const measured = msPerFrame < 3.2 ? 2 : msPerFrame < 7.0 ? 1 : 0;
     // Never let the measurement promote past what the device profile suggests
     // by more than one step: a cold GPU can flatter itself before it heats up.
-    const i = Math.min(measured, this.tierIndex + 1);
+    const i = Math.min(measured, this._detectInitialTier() + 1);
     this.calibrated = true;
+    this._autoIndex = i;
+    // A hand-picked tier outranks the measurement. Still recorded above, so
+    // switching back to AUTO later lands on the measured answer rather than
+    // re-deriving it from the profile alone.
+    if (this.pinned) return this.tier;
     this.tierIndex = i;
     this.maxTierIndex = i;
     this.tier = TIERS[i];

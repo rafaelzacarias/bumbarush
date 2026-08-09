@@ -140,6 +140,7 @@ function describeDevice() {
   const bits = [];
   const p = game.perf;
   bits.push(p.calibrated ? `tier ${p.tier} (${p.measuredMs.toFixed(1)}ms/f)` : `tier ${p.tier}`);
+  if (p.pinned) bits.push('fixa');
   if (navigator.hardwareConcurrency) bits.push(`${navigator.hardwareConcurrency} núcleos`);
   bits.push(haptics.supported ? 'haptics ok' : 'sem haptics');
   bits.push(`latência ${(audio.outputLatency * 1000).toFixed(0)}ms`);
@@ -258,6 +259,15 @@ function bindToggle(id, key, apply) {
   });
 }
 
+function bindSelect(id, key, apply) {
+  const el = $(id);
+  el.value = settings.get(key);
+  el.addEventListener('change', () => {
+    settings.set(key, el.value);
+    apply?.(el.value);
+  });
+}
+
 bindRange('opt-offset', 'audioOffsetMs', (v) => `${v > 0 ? '+' : ''}${v} ms`, () => game.applySettings());
 bindRange('opt-speed', 'scrollSpeed', (v) => `${v.toFixed(2)}×`, () => game.applySettings());
 bindRange('opt-vol', 'volume', (v) => `${Math.round(v * 100)}%`, (v) => audio.setVolume(v));
@@ -266,7 +276,11 @@ bindToggle('opt-haptics', 'haptics', (v) => haptics.setEnabled(v));
 bindToggle('opt-shake', 'shake', (v) => { game.stage.shakeEnabled = v; });
 bindToggle('opt-bloom', 'bloom', () => game.applySettings());
 bindToggle('opt-assist', 'assist', (v) => { game.judge.assistEnabled = v; });
-bindToggle('opt-auto', 'autoQuality', (v) => { game.perf.enabled = v; });
+bindSelect('opt-quality', 'qualityTier', (v) => {
+  game.perf.setQuality(v);
+  game.applySettings();          // bloom rides the tier too
+  $('menu-note').textContent = describeDevice();
+});
 bindToggle('opt-debug', 'debug', (v) => $('debug').classList.toggle('hidden', !v));
 
 /* ========================================================================== */

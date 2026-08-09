@@ -310,6 +310,24 @@ html, body {
 .row span { display: flex; justify-content: space-between; }
 .row b { color: var(--gold); font-variant-numeric: tabular-nums; }
 .row.toggle { grid-template-columns: 1fr auto; align-items: center; min-height: 42px; }
+.row.select { grid-template-columns: 1fr auto; align-items: center; min-height: 42px; }
+.row.select select {
+  -webkit-appearance: none; appearance: none;
+  font-family: var(--hud-font); font-size: 12px; letter-spacing: .08em;
+  color: var(--gold); background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.18); border-radius: 8px;
+  padding: 8px 30px 8px 12px; min-height: 38px;  /* thumb-sized, like every other control */
+  /* the chevron has to be drawn: appearance:none takes the native one away */
+  background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%),
+                    linear-gradient(135deg, var(--gold) 50%, transparent 50%);
+  background-position: right 14px center, right 9px center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+.row.select select:focus { outline: 2px solid rgba(255,206,77,.5); outline-offset: 2px; }
+/* The popup is drawn by the OS, so it does not inherit any of the above — give
+   it colours that are legible against a dark UI on both platforms. */
+.row.select select option { background: #14101c; color: #fff; }
 input[type=range] {
   -webkit-appearance: none; appearance: none; width: 100%; height: 26px; background: transparent;
 }

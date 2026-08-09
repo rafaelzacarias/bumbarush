@@ -248,6 +248,10 @@ export class Arena {
     geo.setAttribute('aPos', ia(aPos, 3));
     geo.setAttribute('aSeed', ia(aSeed, 3));
     geo.setAttribute('aSide', ia(aSide, 1));
+    // The seating plan is the real ceiling, not whatever budget was asked for:
+    // an instanceCount past the end of the attributes is a draw three.js can
+    // only save us from by clamping against a private field.
+    this.maxCrowd = total;
     geo.instanceCount = Math.max(40, Math.min(total, count));
 
     const mat = new THREE.ShaderMaterial({

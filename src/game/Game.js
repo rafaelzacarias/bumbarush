@@ -156,7 +156,7 @@ export class Game {
     this.stage.shakeEnabled = settings.get('shake');
     haptics.setEnabled(settings.get('haptics'));
     this.judge.assistEnabled = settings.get('assist') !== false;
-    this.perf.enabled = settings.get('autoQuality');
+    this.perf.setQuality(settings.get('qualityTier') || 'auto');
     this.stage.setBloomEnabled(settings.get('bloom') && this.perf.preset.bloom);
     this.debugEl.classList.toggle('hidden', !settings.get('debug'));
     this._applyKeyScale();
