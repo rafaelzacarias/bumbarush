@@ -38,6 +38,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -156,6 +157,25 @@ for (const s of wanted) {
   const kb = (p) => (fs.statSync(p).size / 1024 / 1024).toFixed(1);
   console.log(`  audio: ${kb(path.join(audioDir, `${s.id}-drums.mp3`))}MB drums`
     + ` + ${kb(path.join(audioDir, `${s.id}-nodrums.mp3`))}MB backing`);
+
+  /* Stamp the chart with a hash of the audio it was built against.
+
+     The stems keep the same filename when a master is re-cut, and the service
+     worker's audio cache is never invalidated — it exists for files assumed
+     immutable. Without a stamp a returning player keeps the OLD stems and
+     silently pairs them with the NEW chart, which is a song that plays out of
+     sync with its own notes. A content hash changes only when the audio does,
+     so nothing is re-downloaded for a rebuild that produced identical bytes. */
+  const stamp = crypto.createHash('sha1')
+    .update(fs.readFileSync(path.join(audioDir, `${s.id}-drums.mp3`)))
+    .update(fs.readFileSync(path.join(audioDir, `${s.id}-nodrums.mp3`)))
+    .digest('hex').slice(0, 8);
+  const chartJson = JSON.parse(fs.readFileSync(chartPath, 'utf8'));
+  if (chartJson.audioV !== stamp) {
+    chartJson.audioV = stamp;
+    fs.writeFileSync(chartPath, `${JSON.stringify(chartJson)}\n`);
+  }
+  console.log(`  stamp: ${stamp}`);
 }
 
 /* ---- 5. index every song that actually built ---- */
@@ -179,7 +199,10 @@ for (const s of songs) {
     duration: c.duration,
     notes: c.notes.length,
     chart: `charts/${s.id}.json`,
-    audio: { drums: `audio/${s.id}-drums.mp3`, backing: `audio/${s.id}-nodrums.mp3` },
+    audio: {
+      drums: `audio/${s.id}-drums.mp3?v=${c.audioV || ''}`,
+      backing: `audio/${s.id}-nodrums.mp3?v=${c.audioV || ''}`,
+    },
   });
 }
 fs.writeFileSync(path.join(ROOT, 'public/songs.json'), `${JSON.stringify(index, null, 2)}\n`);

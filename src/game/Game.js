@@ -580,9 +580,14 @@ export class Game {
        generate was an impression of the master built from a pitch
        transcription of it, and the transcription was noise. Better to refuse
        to start than to play that. */
-    const ok = await audio.loadSong(chart.id, {
-      backing: `audio/${chart.id}-nodrums.mp3`,
-      drums: `audio/${chart.id}-drums.mp3`,
+    /* The ?v= is the hash of the stems this chart was transcribed from. Stem
+       filenames do not change when a master is re-cut and the service worker's
+       audio cache is never invalidated, so without it a returning player keeps
+       the old audio and plays it against the new notes. */
+    const v = chart.audioV ? `?v=${chart.audioV}` : '';
+    const ok = await audio.loadSong(`${chart.id}:${chart.audioV}`, {
+      backing: `audio/${chart.id}-nodrums.mp3${v}`,
+      drums: `audio/${chart.id}-drums.mp3${v}`,
     }, () => this.hud.banner('CARREGANDO'));
     if (!ok) {
       this.hud.hide();

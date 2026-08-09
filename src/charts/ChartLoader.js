@@ -259,6 +259,8 @@ export function parseChart(json, src = 'inline') {
 
   const chart = {
     id: json.id || 'chart',
+    // hash of the stems this chart was built against — see Game.play()
+    audioV: json.audioV || '',
     title: json.title || 'SEM TÍTULO',
     subtitle: json.subtitle || '',
     credits: json.credits || '',

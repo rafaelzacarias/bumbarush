@@ -2,7 +2,7 @@
   {
     "id": "garantido-perrecheologia",
     "side": "garantido",
-    "source": "songs/garantido/perrecheologia-source.mp3",
+    "source": "songs/garantido/Perrecheologia-source.mp3",
     "title": "PERRECHEOLOGIA",
     "subtitle": "Boi Garantido · Batucada",
     "credits": "",
@@ -11,7 +11,7 @@
   {
     "id": "garantido-treme-terra",
     "side": "garantido",
-    "source": "songs/garantido/Treme Terra-source.mp3",
+    "source": "songs/garantido/Treme Terra.mp3",
     "title": "TREME TERRA",
     "subtitle": "Boi Garantido · Batucada",
     "credits": "",
@@ -29,7 +29,7 @@
   {
     "id": "garantido-perreche-da-puraca",
     "side": "garantido",
-    "source": "songs/garantido/Perreché da Puraca-source.mp3",
+    "source": "songs/garantido/Perreché da Puraca.mp3",
     "title": "PERRECHÉ DA PURACA",
     "subtitle": "Boi Garantido · Batucada",
     "credits": "",

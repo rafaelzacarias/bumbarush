@@ -3,10 +3,10 @@
  *  SERVICE WORKER — offline play
  * ============================================================================
  *
- *  This game ships zero media assets: every drum, horn and shout is synthesised
- *  at runtime, and the songs themselves are MIDI transcriptions embedded in the
- *  charts. So "works offline" really only requires the JS, the CSS and two JSON
- *  charts. Once you have played once, you can play on the bus with no signal.
+ *  This game synthesises most of its noise at runtime, but it does ship media:
+ *  two streamed stems per song and the chant one-shot. The stems are far too
+ *  big to precache and never change, so they get a cache of their own; the
+ *  chant is small, always needed, and must stay replaceable, so it does not.
  *
  *  Strategy per request type:
  *    • navigation  → network-first, fall back to the cached shell. Keeps the
@@ -20,7 +20,7 @@
  *  list at all.
  */
 
-const VERSION = 'bm-v12';
+const VERSION = 'bm-v14';
 const SHELL = `${VERSION}-shell`;
 // Deliberately NOT versioned. The stems are 16 MB across both bois and their
 // contents are immutable, so tying them to the shell version would throw them
@@ -36,6 +36,10 @@ const SHELL_URLS = [
   // The display face is part of the game's identity, not a nicety: precache it
   // so a cold offline start never renders the whole UI in a fallback.
   './fonts/permanent-marker.woff2',
+  // The GALERA chant. Small, always needed, and uncompressed so its attack sits
+  // exactly where it was cut — a codec's priming delay would drag every HEI off
+  // the beat.
+  './audio/hei.wav',
 ];
 
 /**
@@ -123,9 +127,29 @@ self.addEventListener('activate', (event) => {
       .then((keys) => Promise.all(
         keys.filter((k) => !k.startsWith(VERSION) && k !== AUDIO).map((k) => caches.delete(k)),
       ))
+      .then(() => purgeStrays())
       .then(() => self.clients.claim()),
   );
 });
+
+/**
+ * Evict anything from the never-invalidated audio cache that is not a stem.
+ *
+ * An earlier version routed the chant .wav in here. AUDIO is never cleared by
+ * design, and the generic handler matches across every cache, so that one entry
+ * would have outlived every future deploy: re-cutting the sample would ship a
+ * file no returning player could ever hear. Self-healing beats asking people to
+ * clear site data.
+ */
+async function purgeStrays() {
+  try {
+    const cache = await caches.open(AUDIO);
+    const keys = await cache.keys();
+    await Promise.all(keys
+      .filter((k) => !/\.mp3$/i.test(new URL(k.url).pathname))
+      .map((k) => cache.delete(k)));
+  } catch { /* nothing cached yet */ }
+}
 
 self.addEventListener('message', (event) => {
   if (event.data === 'skipWaiting') self.skipWaiting();
@@ -181,14 +205,28 @@ self.addEventListener('fetch', (event) => {
   }
 
   // song stems: far too big to precache, but immutable once shipped — the
-  // first play of a song fetches it and every play after that is offline
+  // first play of a song fetches it and every play after that is offline.
+  //
+  // Only .mp3 belongs here. The chant one-shot is a .wav and it is deliberately
+  // NOT in this cache: AUDIO is never invalidated, so anything that lands in it
+  // can never be replaced. Re-cutting the sample produced a new file that no
+  // returning player would ever have heard. It rides the versioned shell.
   if (/\.mp3$/i.test(url.pathname)) {
     event.respondWith(
       caches.open(AUDIO).then(async (cache) => {
         const cached = await cache.match(req, MATCH_OPTS);
         if (cached) return cached;
         const res = await fetch(req);
-        if (res.ok) cache.put(req, res.clone());
+        if (res.ok) {
+          // A re-cut master keeps its filename and only changes the ?v= stamp,
+          // so drop any older build of this same stem before storing the new
+          // one. Otherwise this cache — which is never cleared by design —
+          // keeps 3 MB of every version the player has ever loaded.
+          for (const k of await cache.keys()) {
+            if (new URL(k.url).pathname === url.pathname) await cache.delete(k);
+          }
+          cache.put(req, res.clone());
+        }
         return res;
       }),
     );

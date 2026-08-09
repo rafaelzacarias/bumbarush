@@ -6,12 +6,12 @@
     "subtitle": "Boi Garantido · Batucada",
     "credits": "",
     "bpm": 96,
-    "duration": 192.366,
-    "notes": 463,
+    "duration": 192.362,
+    "notes": 482,
     "chart": "charts/garantido-perrecheologia.json",
     "audio": {
-      "drums": "audio/garantido-perrecheologia-drums.mp3",
-      "backing": "audio/garantido-perrecheologia-nodrums.mp3"
+      "drums": "audio/garantido-perrecheologia-drums.mp3?v=7719413b",
+      "backing": "audio/garantido-perrecheologia-nodrums.mp3?v=7719413b"
     }
   },
   {
@@ -21,12 +21,12 @@
     "subtitle": "Boi Garantido · Batucada",
     "credits": "",
     "bpm": 98,
-    "duration": 183.549,
-    "notes": 417,
+    "duration": 182.321,
+    "notes": 434,
     "chart": "charts/garantido-treme-terra.json",
     "audio": {
-      "drums": "audio/garantido-treme-terra-drums.mp3",
-      "backing": "audio/garantido-treme-terra-nodrums.mp3"
+      "drums": "audio/garantido-treme-terra-drums.mp3?v=63dc23a5",
+      "backing": "audio/garantido-treme-terra-nodrums.mp3?v=63dc23a5"
     }
   },
   {
@@ -40,8 +40,8 @@
     "notes": 416,
     "chart": "charts/garantido-vermelho.json",
     "audio": {
-      "drums": "audio/garantido-vermelho-drums.mp3",
-      "backing": "audio/garantido-vermelho-nodrums.mp3"
+      "drums": "audio/garantido-vermelho-drums.mp3?v=71f1bbb1",
+      "backing": "audio/garantido-vermelho-nodrums.mp3?v=71f1bbb1"
     }
   },
   {
@@ -51,12 +51,12 @@
     "subtitle": "Boi Garantido · Batucada",
     "credits": "",
     "bpm": 96,
-    "duration": 201.112,
-    "notes": 491,
+    "duration": 201.108,
+    "notes": 478,
     "chart": "charts/garantido-perreche-da-puraca.json",
     "audio": {
-      "drums": "audio/garantido-perreche-da-puraca-drums.mp3",
-      "backing": "audio/garantido-perreche-da-puraca-nodrums.mp3"
+      "drums": "audio/garantido-perreche-da-puraca-drums.mp3?v=dae8d7dc",
+      "backing": "audio/garantido-perreche-da-puraca-nodrums.mp3?v=dae8d7dc"
     }
   },
   {
@@ -66,12 +66,12 @@
     "subtitle": "Boi Garantido · Batucada",
     "credits": "",
     "bpm": 96,
-    "duration": 203.62,
-    "notes": 361,
+    "duration": 203.629,
+    "notes": 353,
     "chart": "charts/garantido-deusa-das-aguas.json",
     "audio": {
-      "drums": "audio/garantido-deusa-das-aguas-drums.mp3",
-      "backing": "audio/garantido-deusa-das-aguas-nodrums.mp3"
+      "drums": "audio/garantido-deusa-das-aguas-drums.mp3?v=1e078ec2",
+      "backing": "audio/garantido-deusa-das-aguas-nodrums.mp3?v=1e078ec2"
     }
   },
   {
@@ -85,8 +85,8 @@
     "notes": 592,
     "chart": "charts/caprichoso-malu-dudu.json",
     "audio": {
-      "drums": "audio/caprichoso-malu-dudu-drums.mp3",
-      "backing": "audio/caprichoso-malu-dudu-nodrums.mp3"
+      "drums": "audio/caprichoso-malu-dudu-drums.mp3?v=596efb75",
+      "backing": "audio/caprichoso-malu-dudu-nodrums.mp3?v=596efb75"
     }
   },
   {
@@ -100,8 +100,8 @@
     "notes": 331,
     "chart": "charts/caprichoso-ate-o-tucupi.json",
     "audio": {
-      "drums": "audio/caprichoso-ate-o-tucupi-drums.mp3",
-      "backing": "audio/caprichoso-ate-o-tucupi-nodrums.mp3"
+      "drums": "audio/caprichoso-ate-o-tucupi-drums.mp3?v=74f2748a",
+      "backing": "audio/caprichoso-ate-o-tucupi-nodrums.mp3?v=74f2748a"
     }
   },
   {
@@ -115,8 +115,8 @@
     "notes": 463,
     "chart": "charts/caprichoso-yurupari.json",
     "audio": {
-      "drums": "audio/caprichoso-yurupari-drums.mp3",
-      "backing": "audio/caprichoso-yurupari-nodrums.mp3"
+      "drums": "audio/caprichoso-yurupari-drums.mp3?v=3401f11a",
+      "backing": "audio/caprichoso-yurupari-nodrums.mp3?v=3401f11a"
     }
   },
   {
@@ -130,8 +130,8 @@
     "notes": 456,
     "chart": "charts/caprichoso-rei-do-quilombo.json",
     "audio": {
-      "drums": "audio/caprichoso-rei-do-quilombo-drums.mp3",
-      "backing": "audio/caprichoso-rei-do-quilombo-nodrums.mp3"
+      "drums": "audio/caprichoso-rei-do-quilombo-drums.mp3?v=3ee46eb1",
+      "backing": "audio/caprichoso-rei-do-quilombo-nodrums.mp3?v=3ee46eb1"
     }
   },
   {
@@ -145,8 +145,8 @@
     "notes": 433,
     "chart": "charts/caprichoso-brinquedo-que-canta.json",
     "audio": {
-      "drums": "audio/caprichoso-brinquedo-que-canta-drums.mp3",
-      "backing": "audio/caprichoso-brinquedo-que-canta-nodrums.mp3"
+      "drums": "audio/caprichoso-brinquedo-que-canta-drums.mp3?v=3a1dddd3",
+      "backing": "audio/caprichoso-brinquedo-que-canta-nodrums.mp3?v=3a1dddd3"
     }
   }
 ]

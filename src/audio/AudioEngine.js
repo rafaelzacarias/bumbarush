@@ -263,9 +263,8 @@ export class AudioEngine {
       ['apito',    () => renderApito(fs, {}), 0.3],
       ['grito',    () => renderGrito(fs, {}), 0.5],
       ['gritoHi',  () => renderGrito(fs, { base: 186, dur: 1.05 }), 0.5],
-      // two throats for the chant: the stand is never one voice
+      // stand-in for the chant until the real crowd is loaded over it
       ['hei',      () => renderHei(fs, {}), 0.55],
-      ['heiHi',    () => renderHei(fs, { base: 196, dur: 0.30, voices: 9 }), 0.6],
       ['riffRed',  () => renderRiff(fs, { notes: [146.83, 220, 293.66, 349.23], tone: 0.35, drive: 2.6 }), 0.35],
       ['riffBlue', () => renderRiff(fs, { notes: [293.66, 440, 587.33, 880], tone: 0.72, drive: 1.4, spread: 0.028 }), 0.35],
       ['impact',   () => renderImpact(fs, {}), 0.2],
@@ -280,8 +279,34 @@ export class AudioEngine {
       if (i % 3 === 2) await new Promise((r) => setTimeout(r, 0));
     }
 
+    // The chant is a real stand, cut from a recording of one. Swapped in over
+    // the synthesised stand-in only on success: a missing file should cost the
+    // GALERA its timbre, not its voice.
+    await this._loadSample('hei', 'audio/hei.wav');
+
     this.ready = true;
     this._measureLatency();
+  }
+
+  /**
+   * Replace a rendered sample with a real recording.
+   *
+   * decodeAudioData rather than any hand-rolled decode: it is the only path
+   * that honours the file's own padding, which is what keeps a one-shot's
+   * attack where the editor put it.
+   */
+  async _loadSample(name, url) {
+    try {
+      // Revalidate rather than force-cache. The big stems use force-cache
+      // because they are immutable and not worth a round trip; this one is
+      // small and gets re-cut, and a forced cache hit means a new version is
+      // never heard. Offline is the service worker's job, not this flag's.
+      const res = await fetch(new URL(url, document.baseURI).href, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`${url}: ${res.status}`);
+      this.buffers[name] = await this.ctx.decodeAudioData(await res.arrayBuffer());
+    } catch (err) {
+      console.warn(`[audio] ${url} unavailable — keeping the synthesised "${name}"`, err);
+    }
   }
 
   _measureLatency() {

@@ -27,6 +27,26 @@ const OFFCUE_LOCK = 1.15;    // pad cooldown after a wasted press
 const BOOST_SECONDS = 7.5;   // how long a banked multiplier lasts
 const CHANT_BEATS = 5;       // HEI HEI HEI HEI HEI
 
+/**
+ * Where the recorded shout is actually heard, relative to the file's start.
+ *
+ * The chant sample opens at roughly half level — the crowd it was cut from
+ * never goes silent between shouts — so played into silence it is audible
+ * almost immediately, and only its 10 ms entry separates the first sample from
+ * the onset. Measured, not guessed: an earlier cut sat at 17 ms and fired five
+ * HEIs audibly behind the beat.
+ */
+const HEI_ATTACK = 0.006;
+
+/**
+ * Chant level, against the backing stem's 0.82.
+ *
+ * It is a crowd answering the song from the terraces, not a vocal booth in
+ * front of it, so it stays clearly under the record — and it is a peaky,
+ * close-mic'd shout, which reads far louder than its numbers suggest.
+ */
+const HEI_GAIN = 0.34;
+
 export class Curinga {
   constructor(audio, scoring, conductor) {
     this.audio = audio;
@@ -167,15 +187,17 @@ export class Curinga {
     let beat = Math.round(tempo.beatAtTime(songTime));
     if (tempo.timeAtBeat(beat) < songTime + 0.04) beat += 1;
 
-    const lead = this.side === 'garantido' ? 'hei' : 'heiHi';
-    const under = this.side === 'garantido' ? 'heiHi' : 'hei';
+    // One recording, two throats: the boi's own side sings it straight and the
+    // second voice is pitched off it, rather than keeping a separate sample per
+    // side. Caprichoso rides a little brighter than Garantido.
+    const lead = this.side === 'garantido' ? 1.0 : 1.055;
     for (let i = 0; i < CHANT_BEATS; i++) {
-      const when = this.cond.ctxTimeOf(tempo.timeAtBeat(beat + i));
-      this.audio.play(lead, { stem: 'fx', gain: 0.95, rate: 0.99 + (i % 3) * 0.012, when });
+      const when = this.cond.ctxTimeOf(tempo.timeAtBeat(beat + i)) - HEI_ATTACK;
+      this.audio.play('hei', { stem: 'fx', gain: HEI_GAIN, rate: lead * (0.995 + (i % 3) * 0.008), when });
       // A second throat, quieter, a few milliseconds behind and slightly flat.
       // A stand does not arrive together; sample-locking it sounds like one man
       // with a megaphone.
-      this.audio.play(under, { stem: 'fx', gain: 0.42, rate: 0.97, when: when + 0.024 });
+      this.audio.play('hei', { stem: 'fx', gain: HEI_GAIN * 0.45, rate: lead * 0.955, when: when + 0.026 });
     }
     this.chantUntil = tempo.timeAtBeat(beat + CHANT_BEATS - 1) + 0.3;
   }
