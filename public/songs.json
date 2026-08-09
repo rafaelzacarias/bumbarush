@@ -30,6 +30,51 @@
     }
   },
   {
+    "id": "garantido-vermelho",
+    "side": "garantido",
+    "title": "VERMELHO",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "",
+    "bpm": 90.3,
+    "duration": 181.853,
+    "notes": 412,
+    "chart": "charts/garantido-vermelho.json",
+    "audio": {
+      "drums": "audio/garantido-vermelho-drums.mp3",
+      "backing": "audio/garantido-vermelho-nodrums.mp3"
+    }
+  },
+  {
+    "id": "garantido-perreche-da-puraca",
+    "side": "garantido",
+    "title": "PERRECHÉ DA PURACA",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "",
+    "bpm": 96,
+    "duration": 201.112,
+    "notes": 491,
+    "chart": "charts/garantido-perreche-da-puraca.json",
+    "audio": {
+      "drums": "audio/garantido-perreche-da-puraca-drums.mp3",
+      "backing": "audio/garantido-perreche-da-puraca-nodrums.mp3"
+    }
+  },
+  {
+    "id": "garantido-deusa-das-aguas",
+    "side": "garantido",
+    "title": "A DEUSA DAS ÁGUAS",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "",
+    "bpm": 96,
+    "duration": 203.62,
+    "notes": 361,
+    "chart": "charts/garantido-deusa-das-aguas.json",
+    "audio": {
+      "drums": "audio/garantido-deusa-das-aguas-drums.mp3",
+      "backing": "audio/garantido-deusa-das-aguas-nodrums.mp3"
+    }
+  },
+  {
     "id": "caprichoso-malu-dudu",
     "side": "caprichoso",
     "title": "MÁLÚÙ DÚDÚ",
@@ -57,6 +102,51 @@
     "audio": {
       "drums": "audio/caprichoso-ate-o-tucupi-drums.mp3",
       "backing": "audio/caprichoso-ate-o-tucupi-nodrums.mp3"
+    }
+  },
+  {
+    "id": "caprichoso-yurupari",
+    "side": "caprichoso",
+    "title": "YURUPARI",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "",
+    "bpm": 75,
+    "duration": 211.023,
+    "notes": 463,
+    "chart": "charts/caprichoso-yurupari.json",
+    "audio": {
+      "drums": "audio/caprichoso-yurupari-drums.mp3",
+      "backing": "audio/caprichoso-yurupari-nodrums.mp3"
+    }
+  },
+  {
+    "id": "caprichoso-rei-do-quilombo",
+    "side": "caprichoso",
+    "title": "REI DO QUILOMBO",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "",
+    "bpm": 96,
+    "duration": 196.116,
+    "notes": 456,
+    "chart": "charts/caprichoso-rei-do-quilombo.json",
+    "audio": {
+      "drums": "audio/caprichoso-rei-do-quilombo-drums.mp3",
+      "backing": "audio/caprichoso-rei-do-quilombo-nodrums.mp3"
+    }
+  },
+  {
+    "id": "caprichoso-brinquedo-que-canta",
+    "side": "caprichoso",
+    "title": "BRINQUEDO QUE CANTA SEU CHÃO",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "",
+    "bpm": 97,
+    "duration": 199.043,
+    "notes": 433,
+    "chart": "charts/caprichoso-brinquedo-que-canta.json",
+    "audio": {
+      "drums": "audio/caprichoso-brinquedo-que-canta-drums.mp3",
+      "backing": "audio/caprichoso-brinquedo-que-canta-nodrums.mp3"
     }
   }
 ]

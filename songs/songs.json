@@ -18,6 +18,33 @@
     "scrollBase": 0.95
   },
   {
+    "id": "garantido-vermelho",
+    "side": "garantido",
+    "source": "songs/garantido/Vermelho-source.mp3",
+    "title": "VERMELHO",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "",
+    "scrollBase": 0.95
+  },
+  {
+    "id": "garantido-perreche-da-puraca",
+    "side": "garantido",
+    "source": "songs/garantido/Perreché da Puraca-source.mp3",
+    "title": "PERRECHÉ DA PURACA",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "",
+    "scrollBase": 0.95
+  },
+  {
+    "id": "garantido-deusa-das-aguas",
+    "side": "garantido",
+    "source": "songs/garantido/A Deusa das Águas.mp3",
+    "title": "A DEUSA DAS ÁGUAS",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "",
+    "scrollBase": 0.95
+  },
+  {
     "id": "caprichoso-malu-dudu",
     "side": "caprichoso",
     "source": "songs/caprichoso/Málúù Dúdú-source.mp3",
@@ -31,6 +58,34 @@
     "side": "caprichoso",
     "source": "songs/caprichoso/Até o Tucupi de Amor-source.mp3",
     "title": "ATÉ O TUCUPI DE AMOR",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "",
+    "scrollBase": 0.92
+  },
+  {
+    "id": "caprichoso-yurupari",
+    "side": "caprichoso",
+    "source": "songs/caprichoso/Yurupari.mp3",
+    "title": "YURUPARI",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "",
+    "scrollBase": 0.92,
+    "bpm": 75
+  },
+  {
+    "id": "caprichoso-rei-do-quilombo",
+    "side": "caprichoso",
+    "source": "songs/caprichoso/Rei do Quilombo.mp3",
+    "title": "REI DO QUILOMBO",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "",
+    "scrollBase": 0.92
+  },
+  {
+    "id": "caprichoso-brinquedo-que-canta",
+    "side": "caprichoso",
+    "source": "songs/caprichoso/Brinquedo Que Canta Seu Chão.mp3",
+    "title": "BRINQUEDO QUE CANTA SEU CHÃO",
     "subtitle": "Boi Preto · Marujada de Guerra",
     "credits": "",
     "scrollBase": 0.92
