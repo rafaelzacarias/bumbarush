@@ -22,8 +22,16 @@ import { JUDGE_Z, FAR_Z, NEAR_Z, highwayWidth } from './layout.js';
  *  drift out of step with either the notes or the judge.
  */
 
-/** Depth of the band along the track. Wide enough to carry a readable glyph. */
-const GATE_L = 5.0;
+/**
+ * Depth of the quad along the track. Wider than the bar it paints: the strip
+ * past GATE_BAR carries nothing but the gate's own contact shadow, and without
+ * somewhere for that shadow to fall the cue floats over the road and reads as
+ * a HUD overlay pasted on the track rather than a thing standing on it.
+ */
+const GATE_L = 6.2;
+
+/** Where the gold bar ends, as a fraction of the quad. 2.5 units either side. */
+const GATE_BAR = 2.5 / GATE_L;
 
 /**
  * The road is seen from about 28° above, so anything painted flat on it arrives
@@ -31,6 +39,13 @@ const GATE_L = 5.0;
  * reason and by roughly the same amount as the drum heads at the judgment line.
  */
 const GLYPH_STRETCH = 1.5;
+
+/**
+ * Glyph space is pinned to this many world units rather than to GATE_L, so the
+ * quad can be lengthened to make room for the shadow without the glyph growing
+ * with it. It is the old gate length: the shapes were tuned against it.
+ */
+const GLYPH_UNIT = 5.0;
 
 export class CuringaGate {
   constructor(theme, lanes = 4) {
@@ -102,6 +117,28 @@ export class CuringaGate {
           // where it has to be legible, not where it is allowed to be faint.
           vFade = (1.0 - pop) * smoothstep(0.0, 0.05, 1.0 - dist);
 
+          /* ...and then it has to LEAVE, which it never did. There was no near
+             falloff of any kind: the gate held full strength from the judgment
+             line all the way to uNearZ, by which point the quad is most of the
+             screen, and an art review named the result the single worst element
+             in the game - "the bottom fifth is a blown yellow-olive mass ...
+             sitting between the camera and the game like a thumb over the lens".
+
+             Both ends of the ramp are pinned by something that is not allowed
+             to move. It may not begin any earlier than 2.2 units past the line:
+             the cue scores for +/-0.20 s and the road runs at 27 units a
+             second, so the gate is still marking a live window out to 5.4, and
+             starting the ramp at 2.2 leaves the far half of the plate - the
+             half the player is actually reading, since the glyph sits at the
+             quad's centre - at full strength for all of it. It has to reach
+             ZERO by uNearZ = 6, because that is where the instance is culled,
+             so the ramp also retires a hard pop that was there before.
+
+             Driven by the FRAGMENT's own z rather than the instance's, so the
+             near edge dissolves progressively into the dead zone instead of the
+             whole bar sliding out as a rectangle. */
+          vFade *= 1.0 - smoothstep(2.2, 6.0, p.z - uJudgeZ);
+
           gl_Position = projectionMatrix * modelViewMatrix * vec4(bmBend(p), 1.0);
         }
       `,
@@ -113,16 +150,11 @@ export class CuringaGate {
         varying vec2 vUv;
         varying float vFx, vRel, vWin, vFade, vPop;
 
-        void main(){
-          float ax = vUv.x - 0.5;            // across the road
-          float az = vUv.y - 0.5;            // along it; +uv.y is away from the player
-
-          /* Glyph space: isotropic in world units, then stretched along the
-             track to undo the camera's foreshortening. The shapes are the ones
-             printed on the pads, so the gate names the pad it wants without a
-             word of text. */
-          vec2 g = vec2(ax * (uWidth / uLen), az / ${GLYPH_STRETCH.toFixed(2)});
-
+        /* Signed distance to whichever pad glyph this cue wants. Pulled out of
+           main so it can be sampled twice: once where it is, and once pushed
+           down-key, which is the shadow it drops on the plate. Two samples of
+           one field is the whole emboss - no extra pass, no normal map. */
+        float bmGateGlyph(vec2 g, float fx){
           float r = 0.30;
           float dApito = max(length(g) - r, -g.x - 0.02);          // half disc  = ◗
           float dGalera = abs(g.x) + abs(g.y) - r * 1.12;          // diamond    = ◆
@@ -130,13 +162,67 @@ export class CuringaGate {
             bmSeg(g, vec2(-0.30, 0.15), vec2(-0.02, -0.11)),
             bmSeg(g, vec2(-0.02, -0.11), vec2(0.02, 0.11))),
             bmSeg(g, vec2(0.02, 0.11), vec2(0.30, -0.15))) - 0.052;
-          float d = mix(mix(dApito, dGalera, step(0.5, vFx)), dRiff, step(1.5, vFx));
-          float glyph = smoothstep(0.024, -0.008, d);
+          return mix(mix(dApito, dGalera, step(0.5, fx)), dRiff, step(1.5, fx));
+        }
 
-          // the band itself, its leading/trailing rules, and the gate posts
-          float wash = 1.0 - smoothstep(0.24, 0.5, abs(az));
-          float rule = smoothstep(0.39, 0.5, abs(az));
-          float post = smoothstep(0.38, 0.5, abs(ax)) * (1.0 - smoothstep(0.46, 0.5, abs(az)));
+        void main(){
+          float ax = vUv.x - 0.5;            // across the road
+          float az = vUv.y - 0.5;            // along it; +uv.y is away from the player, i.e. up-screen
+          float ad = abs(az);
+
+          /* The plate stops well inside the quad; everything past it is the
+             room its shadow needs. */
+          float bar = ${GATE_BAR.toFixed(3)};
+          float plate = smoothstep(bar, bar - 0.030, ad);
+          float inset = bar - ad;            // distance in from the plate's long edge
+
+          /* Glyph space: isotropic in world units, then stretched along the
+             track to undo the camera's foreshortening, and pinned to a fixed
+             world scale so lengthening the quad cannot resize the mark. The
+             shapes are the ones printed on the pads, so the gate names the pad
+             it wants without a word of text. */
+          vec2 g = vec2(ax * uWidth, az * uLen / ${GLYPH_STRETCH.toFixed(2)}) / ${GLYPH_UNIT.toFixed(1)};
+          float d = bmGateGlyph(g, vFx);
+          // The key light is the same one the drum heads use: upper left of the
+          // screen. Four heads and a gate lit from different lamps is the kind
+          // of disagreement that reads as flatness without being nameable.
+          float dKey = bmGateGlyph(g - vec2(0.030, -0.030), vFx);
+
+          float glyph = smoothstep(0.024, -0.008, d);
+          // Where the pushed field is FARTHER out than the original, we are on
+          // the up-key face of the stroke: that is the lit bevel, and its
+          // opposite is the shadow the mark drops on the gold. Named glyphDrop
+          // rather than the obvious word because cast is a reserved keyword in
+          // GLSL ES and the compiler refuses it as an identifier.
+          float bevel = clamp((dKey - d) * 26.0, 0.0, 1.0) * glyph;
+          float glyphDrop = smoothstep(0.026, -0.006, dKey) * (1.0 - glyph);
+
+          /* ---- the plate --------------------------------------------
+             Polished metal under a stage lamp shows one long smear down its
+             length, never an even fill; the even fill is exactly what made
+             this band read as a decal laid over the road. */
+          float sweep = smoothstep(0.30, 0.0, abs(az + 0.10));
+          sweep = sweep * sweep * (0.72 + 0.34 * sin(ax * 4.0 + vRel * 0.55));
+
+          /* Both long edges are chamfers rather than lines. The one facing the
+             key takes a hot lip, the one away from it takes a dark one, and
+             that pair is the only thing telling the eye the bar has thickness.
+             Neither is masked by the fill: multiplying an edge band by a mask
+             that is already falling off at that edge cancels most of it, which
+             is how the old rules ended up as faint smudges. */
+          float rule = smoothstep(0.045, 0.008, inset) * smoothstep(-0.014, 0.002, inset);
+          float lip = smoothstep(0.030, 0.055, inset) * smoothstep(0.125, 0.085, inset);
+          float lipKey = mix(0.40, 1.45, step(0.0, az));
+
+          // the gate posts, standing at the rails
+          float post = smoothstep(0.38, 0.5, abs(ax)) * plate;
+          float postCore = smoothstep(0.455, 0.5, abs(ax)) * plate;
+
+          /* Contact shadow. Thrown down-key, so the near edge carries most of
+             it, and tight at the foot before it opens out - a shadow of even
+             density all the way round is a drop shadow, not a contact. */
+          float skirt = smoothstep(0.5, bar - 0.01, ad) * (1.0 - plate);
+          skirt *= mix(1.20, 0.55, smoothstep(-0.10, 0.10, az));
 
           /* Two separate signals. The first is the anticipation, and it is only
              a modest boost: the gate is already bold at the horizon, because a
@@ -145,18 +231,74 @@ export class CuringaGate {
              400 ms the player has to hit. */
           float near = 1.0 - clamp(max(vRel, 0.0) / 3.2, 0.0, 1.0);
           float hot = 1.0 - smoothstep(vWin * 0.55, vWin, abs(vRel));
+          // spending the cue throws a ring off the bar. It starts at the glyph
+          // and is gone by the time it reaches the quad's edge, because the
+          // quad is also being stretched underneath it and a ring that outruns
+          // its own geometry is a ring that vanishes mid-flight.
+          float shock = smoothstep(0.075, 0.0, abs(ad - vPop * 0.48)) * (1.0 - vPop);
 
-          vec3 col = mix(uGold, vec3(1.0, 0.97, 0.86), max(hot, vPop) * 0.85);
+          vec3 gold = mix(uGold, vec3(1.0, 0.97, 0.86), max(hot, vPop) * 0.72);
 
-          float a = wash * 0.22
-                  + rule * (0.70 + near * 0.30)
-                  + post * (0.62 + near * 0.38)
-                  + glyph * (0.88 + near * 0.12);
-          a *= (0.85 + hot * 0.45) * vFade;
-          a += glyph * hot * 0.30;
+          /* ---- what this is allowed to emit ---------------------------
+             uGold is 0xffce4d, which colour management hands the shader as
+             (1.00, 0.62, 0.07) LINEAR: the red channel on its own is already
+             double the bright pass's cut-in, which is 0.507 in the linear
+             values written here since it thresholds after the sRGB encode. The
+             old line multiplied that by up to 1.75 and then added 0.55 of white
+             bevel, so the plate and the glyph both left here between 1.75 and
+             2.30 linear. Measured through exposure / ACES / sRGB that is
+             (238, 236, 231) - the review's "two enormous pale-yellow lozenges,
+             hard-edged, completely detail-free" - and it sits 0.19 above the
+             cut-in over a fifth of the screen, which is the yellow glow box it
+             was throwing onto the RIFF button.
+
+             Gold is a REFLECTOR, not a lamp. The plate is legible because it is
+             opaque and covers the road, not because it out-emits it, so the
+             radiance drops by about 4x and the opacity below rises to pay for
+             it. The fill now lands at 0.19-0.25 linear at the horizon
+             (123-144 of 255, saturated gold, nothing near the cut-in), 0.23-0.31
+             close in, and 0.34-0.45 for the 400 ms the window is open. */
+          vec3 lit = gold * (0.22 + near * 0.05 + hot * 0.12) * (0.86 + 0.28 * sweep);
+          /* The mark has to read by VALUE now. It used to be separated from the
+             plate by opacity alone - 0.88 alpha against the plate's 0.16 - and
+             raising the plate to something that actually covers the road would
+             have swallowed it. So the plate is brushed and the glyph is
+             polished: 0.39-0.45 linear against 0.19-0.25, which is 40-50 levels
+             of display separation at every distance, and still under the cut-in
+             except while the window is open. */
+          lit += gold * glyph * (0.20 + hot * 0.10);
+          // The hairlines keep their gain. They are one or two device pixels
+          // wide, so crossing the cut-in there is a glint on an edge rather
+          // than a glow box, and it is the only thing on the gate that blooms
+          // while the cue is still approaching.
+          lit += vec3(1.0, 0.95, 0.80) * (bevel * 0.22 + lip * lipKey * 0.12 + postCore * 0.14);
+
+          /* The plate used to sit at 0.16-0.36 alpha, so the lit road showed
+             straight through it and the only way to make the bar read was to
+             over-emit - which is exactly the trade that blew it out. Opaque and
+             dim reads as metal lying on the road; transparent and bright reads
+             as a stain on the lens. Over the near field's own red this lands at
+             (166, 96, 30) rather than (231, 214, 78). */
+          float aLit = plate * (0.58 + sweep * 0.22)
+                     + rule * (0.55 + near * 0.30)
+                     + lip * lipKey * (0.34 + near * 0.22)
+                     + post * (0.45 + near * 0.30)
+                     + glyph * (0.88 + near * 0.12)
+                     + bevel * 0.30
+                     + shock * 0.55;
+          aLit *= (0.85 + hot * 0.45);
+          aLit += glyph * hot * 0.30;
+          // the glyph's own shadow and the plate's, both pure black
+          float aDark = (glyphDrop * 0.55 + skirt * 0.50) * (0.75 + near * 0.25);
+
+          float a = clamp(aLit + aDark, 0.0, 1.0) * vFade;
           if (a < 0.004) discard;
 
-          gl_FragColor = vec4(col * (1.05 + near * 0.25 + hot * 0.45), min(a, 1.0));
+          /* Hand-premultiplied: the dark terms contribute black to a normally
+             blended pixel, so the gold has to be weighted by the share of the
+             alpha that is actually light. Adding the shadow as a colour instead
+             would make it glow gold at low opacity. */
+          gl_FragColor = vec4(lit * (aLit / max(aLit + aDark, 1e-4)), a);
         }
       `,
     });

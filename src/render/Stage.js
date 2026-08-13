@@ -10,6 +10,8 @@ import { clamp, damp } from '../core/MathUtils.js';
  *    judgment line off the bottom of a tall screen.
  *  • The judgment line sits at ~72% screen height — high enough that the
  *    player's own thumbs never cover the notes they are about to hit.
+ *  • The camera is never perfectly still. A locked-off rig reads as a
+ *    diagram; a rig that drifts a few centimetres reads as a photograph.
  */
 export class Stage {
   constructor(canvas) {
@@ -26,6 +28,13 @@ export class Stage {
       failIfMajorPerformanceCaveat: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // Tone mapping stays off HERE and is done by hand in the composite. Two
+    // reasons: three only injects its tonemapping chunk into materials that
+    // include it, and almost everything on this stage is a raw ShaderMaterial
+    // that does not — so this switch would silently grade about a tenth of the
+    // frame. More importantly it would run per-object, i.e. BEFORE the bloom is
+    // summed, and the whole point of a filmic curve here is that the bloom is
+    // what gets rolled off rather than what clips.
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.setClearColor(0x030206, 1);
     this.renderer.autoClear = true;
@@ -59,6 +68,10 @@ export class Stage {
     this._roll = 0;
     this._dolly = 0;
 
+    /* lens state: base focal length and the last one we pushed to the GPU */
+    this.baseFov = 64;
+    this._fov = 64;
+
     this._v = new THREE.Vector3();
     this.resize();
   }
@@ -83,7 +96,9 @@ export class Stage {
     this.width = w; this.height = h; this.pixelRatio = dpr;
     const portrait = h >= w;
     this.camera.aspect = w / h;
-    this.camera.fov = portrait ? clamp(58 + (h / w - 1.6) * 16, 58, 82) : 52;
+    this.baseFov = portrait ? clamp(58 + (h / w - 1.6) * 16, 58, 82) : 52;
+    this.camera.fov = this.baseFov;
+    this._fov = this.baseFov;
     this.camera.updateProjectionMatrix();
 
     this.renderer.setPixelRatio(dpr);
@@ -110,22 +125,50 @@ export class Stage {
     const sy = (Math.sin(t * 2.9 + 1.3) + Math.sin(t * 6.1) * 0.45) * k * 0.34;
     const sz = Math.sin(t * 3.7 + 0.7) * k * 0.30;
 
+    // Handheld drift. Four sines on frequencies with no common multiple, so the
+    // path never visibly repeats over a five-minute toada; a single sine per
+    // axis reads as a pendulum within about ten seconds. Amplitude is a couple
+    // of centimetres at stage scale, well under the width of a note, so nothing
+    // about the read of the highway changes — it only stops the frame from
+    // being pinned to the pixel grid. Tied to the same setting as shake: a
+    // player who turned motion off wants the rig locked, full stop.
+    const hs = this.shakeEnabled ? 1 : 0;
+    const hb = songTime + this._shakeSeed;
+    const hx = (Math.sin(hb * 0.37) * 0.55 + Math.sin(hb * 0.83 + 2.1) * 0.26) * hs;
+    const hy = (Math.sin(hb * 0.29 + 1.7) * 0.45 + Math.sin(hb * 0.71 + 0.4) * 0.21) * hs;
+
     this._roll = damp(this._roll, this._rollTarget, 9, dt);
     this._rollTarget = damp(this._rollTarget, 0, 4.5, dt);
     this._dolly = damp(this._dolly, 0, 5, dt);
 
     const eye = this._eye.copy(this.baseEye);
-    eye.x += sx + sway * 0.55;
-    eye.y += sy;
+    eye.x += sx + sway * 0.55 + hx * 0.10;
+    eye.y += sy + hy * 0.07;
     eye.z += sz - this._dolly;
 
     const tgt = this._target.copy(this.baseTarget);
-    tgt.x += sx * 0.35 + sway * 1.1;
-    tgt.y += sy * 0.5;
+    tgt.x += sx * 0.35 + sway * 1.1 + hx * 0.22;
+    tgt.y += sy * 0.5 + hy * 0.16;
 
     this.camera.position.copy(eye);
     this.camera.lookAt(tgt);
-    this.camera.rotation.z += this._roll + sx * 0.012;
+    this.camera.rotation.z += this._roll + sx * 0.012 + hy * 0.0032;
+
+    // Focal-length breathing. A dolly on its own just translates the camera,
+    // which on a highway heading into the distance is nearly invisible; opening
+    // the lens by a degree at the same moment stretches the perspective and is
+    // what actually sells the hit. Real glass breathes when it racks, so this
+    // is lens character rather than an invented effect. It peaks a little over
+    // two degrees on the hardest possible hit, about 3% of the base focal
+    // length: enough to feel, far too little to change how fast the notes
+    // appear to approach, which would be a fairness problem rather than a
+    // stylistic one.
+    const fov = this.baseFov + this._dolly * 0.95 + this.shake * this.shake * 0.55;
+    if (Math.abs(fov - this._fov) > 0.004) {
+      this._fov = fov;
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   /** World → CSS pixels, for HUD popups anchored to 3D positions. */
