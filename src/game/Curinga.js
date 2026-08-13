@@ -5,12 +5,16 @@
  *
  *  Three contextual FX the player fires by hand:
  *
- *    APITO  — the pea whistle that calls the bateria. Cuts everything.
+ *    APITO  — the pea whistle that calls the bateria. On cue it does not blow
+ *             once: it keeps a marching figure going — one long call answered
+ *             by two short ones, every two beats — for as long as the
+ *             multiplier it just banked lasts.
  *    GALERA — the stand answers. On cue it does not shout once: it starts the
- *             torcida chanting HEI-HEI-HEI-HEI-HEI, one syllable per beat off
- *             the song's own tempo map, and the whole galera jumps in unison
- *             behind it. Nobody answers from the other side — the rival is
- *             sitting this toada out and it stays sitting.
+ *             torcida chanting HEI-HEI-HEI, one syllable per beat off the
+ *             song's own tempo map and running the length of the boost, and
+ *             the whole galera jumps in unison behind it. Nobody answers from
+ *             the other side — the rival is sitting this toada out and it
+ *             stays sitting.
  *    RIFF   — the guitar / charango chop that marks a turnaround.
  *
  *  The chart marks *cue beats*. Hit a pad inside its cue window and you bank a
@@ -25,7 +29,29 @@ export const FX_LIST = ['apito', 'galera', 'riff'];
 const CUE_LEAD = 1.25;       // seconds of "get ready" glow before the cue
 const OFFCUE_LOCK = 1.15;    // pad cooldown after a wasted press
 const BOOST_SECONDS = 7.5;   // how long a banked multiplier lasts
-const CHANT_BEATS = 5;       // HEI HEI HEI HEI HEI
+
+/**
+ * A flourish runs for as long as the multiplier it bought. Both the chant and
+ * the whistle are laid on the song's beat grid from the next whole beat until
+ * the boost expires, so what the player hears is the length of what they won.
+ *
+ * The cap is a rail against a corrupt tempo map, not a musical choice: a bad
+ * bpm could otherwise schedule thousands of voices from one press.
+ */
+const MAX_FLOURISH_BEATS = 24;
+
+/**
+ * The apito's figure, in beats from the start of each cycle: one long call
+ * answered by two short ones. A blast on every beat for twelve beats is not a
+ * call, it is a smoke alarm — the gap is what makes it read as rhythm.
+ */
+const APITO_FIGURE = [
+  { beat: 0.0, gain: 1.00, rate: 0.99 },
+  { beat: 1.0, gain: 0.52, rate: 1.28 },
+  { beat: 1.5, gain: 0.52, rate: 1.28 },
+];
+const APITO_CYCLE = 2;       // beats per repeat of the figure
+const APITO_GAIN = 0.38;     // per blast; a whistle is peaky and this repeats a dozen times
 
 /**
  * Where the recorded shout is actually heard, relative to the file's start.
@@ -45,7 +71,7 @@ const HEI_ATTACK = 0.006;
  * front of it, so it stays clearly under the record — and it is a peaky,
  * close-mic'd shout, which reads far louder than its numbers suggest.
  */
-const HEI_GAIN = 0.34;
+const HEI_GAIN = 0.72;
 
 export class Curinga {
   constructor(audio, scoring, conductor) {
@@ -149,8 +175,14 @@ export class Curinga {
     const a = this.audio;
     const gain = onCue ? 0.95 : 0.62;
     if (fx === 'apito') {
-      a.play('apito', { stem: 'fx', gain: gain * 0.9, rate: 0.98 + Math.random() * 0.05 });
-      if (onCue) a.play('apito', { stem: 'fx', gain: gain * 0.35, rate: 1.5, when: a.now + 0.13 });
+      if (onCue) {
+        // A short chirp acknowledges the press; the figure itself starts on the
+        // next beat, and a pad that stays silent until then feels dead.
+        a.play('apito', { stem: 'fx', gain: gain * 0.45, rate: 1.5 });
+        this._whistle(songTime);
+      } else {
+        a.play('apito', { stem: 'fx', gain: gain * 0.9, rate: 0.98 + Math.random() * 0.05 });
+      }
     } else if (fx === 'galera') {
       if (onCue) {
         // The whoosh is the acknowledgement: the chant itself waits for the
@@ -170,28 +202,41 @@ export class Curinga {
   }
 
   /**
-   * HEI-HEI-HEI-HEI-HEI, one syllable per beat.
+   * The beat grid a flourish is scheduled on: from the next whole beat until
+   * the multiplier just banked runs out.
    *
-   * Scheduled off the chart's own tempo map and placed at exact context times,
-   * the same way the backing is: the crowd is answering the song, so it lands
-   * on the song's grid rather than on the millisecond the thumb came down.
+   * It starts on the next beat rather than the nearest, because a flourish that
+   * begins a hair late reads as the crowd dragging — and it is placed at exact
+   * context times off the chart's own tempo map, the same way the backing is,
+   * so it lands on the song's grid rather than on the millisecond the thumb
+   * came down.
    *
-   * It starts on the nearest beat, or the next one if that beat has already
-   * gone — a chant that begins a hair late reads as the crowd dragging, and a
-   * whole beat of silence reads as a bug.
+   * @returns {{tempo:object, beat:number, beats:number}|null}
    */
-  _chant(songTime) {
+  _flourishGrid(songTime) {
     const tempo = this.chart?.tempo;
-    if (!tempo || !this.cond) return;
-
+    if (!tempo || !this.cond) return null;
     let beat = Math.round(tempo.beatAtTime(songTime));
     if (tempo.timeAtBeat(beat) < songTime + 0.04) beat += 1;
+    const until = songTime + BOOST_SECONDS;
+    let beats = 0;
+    while (beats < MAX_FLOURISH_BEATS && tempo.timeAtBeat(beat + beats) < until) beats++;
+    return { tempo, beat, beats: Math.max(1, beats) };
+  }
+
+  /**
+   * HEI-HEI-HEI, one syllable per beat, for the length of the boost.
+   */
+  _chant(songTime) {
+    const grid = this._flourishGrid(songTime);
+    if (!grid) return;
+    const { tempo, beat, beats } = grid;
 
     // One recording, two throats: the boi's own side sings it straight and the
     // second voice is pitched off it, rather than keeping a separate sample per
     // side. Caprichoso rides a little brighter than Garantido.
     const lead = this.side === 'garantido' ? 1.0 : 1.055;
-    for (let i = 0; i < CHANT_BEATS; i++) {
+    for (let i = 0; i < beats; i++) {
       const when = this.cond.ctxTimeOf(tempo.timeAtBeat(beat + i)) - HEI_ATTACK;
       this.audio.play('hei', { stem: 'fx', gain: HEI_GAIN, rate: lead * (0.995 + (i % 3) * 0.008), when });
       // A second throat, quieter, a few milliseconds behind and slightly flat.
@@ -199,7 +244,31 @@ export class Curinga {
       // with a megaphone.
       this.audio.play('hei', { stem: 'fx', gain: HEI_GAIN * 0.45, rate: lead * 0.955, when: when + 0.026 });
     }
-    this.chantUntil = tempo.timeAtBeat(beat + CHANT_BEATS - 1) + 0.3;
+    this.chantUntil = tempo.timeAtBeat(beat + beats - 1) + 0.3;
+  }
+
+  /**
+   * The apito's marching figure, repeated for the length of the boost.
+   */
+  _whistle(songTime) {
+    const grid = this._flourishGrid(songTime);
+    if (!grid) return;
+    const { tempo, beat, beats } = grid;
+
+    for (let cycle = 0; cycle < beats; cycle += APITO_CYCLE) {
+      for (const hit of APITO_FIGURE) {
+        const off = cycle + hit.beat;
+        if (off >= beats) break;
+        const when = this.cond.ctxTimeOf(tempo.timeAtBeat(beat + off));
+        this.audio.play('apito', {
+          stem: 'fx',
+          gain: APITO_GAIN * hit.gain,
+          // a hair of detune per blast: a real whistle is never twice the same
+          rate: hit.rate * (0.995 + Math.random() * 0.012),
+          when,
+        });
+      }
+    }
   }
 
   get boostActive() { return this.boostUntil > 0; }
