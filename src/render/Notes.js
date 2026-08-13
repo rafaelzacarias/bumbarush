@@ -388,7 +388,7 @@ export class Notes {
              pasted on the road. */
           const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
           const vec3 BONE = vec3(1.00, 0.94, 0.84);
-          vec3 core = mix(BONE, base, 0.10);
+          vec3 core = mix(BONE, base, 0.30);
           core *= 0.39 * dot(BONE, LUMA) / max(dot(core, LUMA), 1e-3);
 
           /* ---- the collar ---------------------------------------------
@@ -427,7 +427,7 @@ export class Notes {
           float rimW    = mix(0.115, 0.24, vDist);
           float keyW    = 0.055 * det;
           float faceE   = 1.0 - rimW - keyW;
-          float collarW = mix(0.26, 0.07, vDist);
+          float collarW = mix(0.10, 0.05, vDist);
           float coreE   = max(0.20, faceE - collarW);
 
           float bodyM = smoothstep(1.0 + aa, 1.0 - aa, rn);

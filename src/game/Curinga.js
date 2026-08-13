@@ -44,11 +44,17 @@ const MAX_FLOURISH_BEATS = 24;
  * The apito's figure, in beats from the start of each cycle: one long call
  * answered by two short ones. A blast on every beat for twelve beats is not a
  * call, it is a smoke alarm — the gap is what makes it read as rhythm.
+ *
+ * `dur` matters as much as the spacing. The raw sample runs 0.62 s, which is a
+ * whole beat at 96 bpm, so at full length each blast ran into the next and the
+ * figure smeared into one continuous tone. Clipped to roughly a third of that
+ * (with a release, or the cut clicks) the rhythm survives and there is air
+ * between the blasts for the bateria to come through.
  */
 const APITO_FIGURE = [
-  { beat: 0.0, gain: 1.00, rate: 0.99 },
-  { beat: 1.0, gain: 0.52, rate: 1.28 },
-  { beat: 1.5, gain: 0.52, rate: 1.28 },
+  { beat: 0.0, gain: 1.00, rate: 0.99, dur: 0.26 },
+  { beat: 1.0, gain: 0.52, rate: 1.28, dur: 0.15 },
+  { beat: 1.5, gain: 0.52, rate: 1.28, dur: 0.15 },
 ];
 const APITO_CYCLE = 2;       // beats per repeat of the figure
 const APITO_GAIN = 0.38;     // per blast; a whistle is peaky and this repeats a dozen times
@@ -67,11 +73,15 @@ const HEI_ATTACK = 0.006;
 /**
  * Chant level, against the backing stem's 0.82.
  *
- * It is a crowd answering the song from the terraces, not a vocal booth in
- * front of it, so it stays clearly under the record — and it is a peaky,
- * close-mic'd shout, which reads far louder than its numbers suggest.
+ * This was briefly pushed to 0.72 to make the galera louder, and that made it
+ * worse rather than louder: the sample runs 460 ms against a 612 ms beat, so at
+ * that level twelve of them plus their second throat and the slapback tail
+ * never cleared each other, and the limiter rode the whole mix down by 3.8 dB
+ * to hold them. The gaps filled in and "HEI HEI HEI" turned into one flat
+ * roar. Back to the level that reads as separate shouts — loudness here comes
+ * from the gaps, not the gain.
  */
-const HEI_GAIN = 0.72;
+const HEI_GAIN = 0.34;
 
 export class Curinga {
   constructor(audio, scoring, conductor) {
@@ -265,6 +275,15 @@ export class Curinga {
           gain: APITO_GAIN * hit.gain,
           // a hair of detune per blast: a real whistle is never twice the same
           rate: hit.rate * (0.995 + Math.random() * 0.012),
+          duration: hit.dur,
+          release: 0.055,
+          /* Dry. Clipping the sample to 260 ms did almost nothing on its own,
+             because the fx bus feeds a slapback with 0.28 of feedback and the
+             tail measured 1165 ms — four times the blast, and long enough to
+             still be sounding when the next one lands. A figure only reads as
+             rhythm if it stops between hits, so these bypass the delay; the
+             single off-cue blast still takes it, where the space flatters it. */
+          dry: true,
           when,
         });
       }

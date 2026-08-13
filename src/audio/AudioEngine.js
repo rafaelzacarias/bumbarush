@@ -577,7 +577,21 @@ export class AudioEngine {
     }
 
     src.start(when);
-    if (o.duration) src.stop(when + o.duration);
+    /* `duration` on its own is a hard stop, and cutting a sustained voice mid-
+       cycle is a click. Anything that wants to be shortened wants a release
+       too, so the two travel together: ramp the voice down over the last
+       `release` seconds and only then stop it. The apito needs this — its
+       sample runs 0.62 s, which is a whole beat at 96 bpm, and the rhythmic
+       figure it now plays needs each blast to clear before the next lands. */
+    if (o.duration) {
+      const rel = Math.min(o.release ?? 0, o.duration * 0.9);
+      if (rel > 0) {
+        const t0 = when + o.duration - rel;
+        g.gain.setValueAtTime(g.gain.value, t0);
+        g.gain.linearRampToValueAtTime(0.0001, when + o.duration);
+      }
+      src.stop(when + o.duration);
+    }
     src.onended = () => { try { g.disconnect(); src.disconnect(); } catch { /* already gone */ } };
     return src;
   }
