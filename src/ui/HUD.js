@@ -19,6 +19,17 @@ import { FX_LIST } from '../game/Curinga.js';
 
 const POOL = 18;
 
+/**
+ * The wildcard's gold, in two steps.
+ *
+ * The combo arc already borrows a gold while a boost is live, so the boost's
+ * own clock has to sit one step brighter or the two rings read as one thick
+ * ring. BOOST_HOT is only used for the run-out flash, where it needs to beat
+ * the halo it is sitting inside.
+ */
+const BOOST_GOLD = '#ffd766';
+const BOOST_HOT = '#fff4cc';
+
 export class HUD {
   constructor(root = document) {
     this.el = {
@@ -74,6 +85,10 @@ export class HUD {
     this._galera = 0.62;
     this._mult = 1;
     this._multPulse = 0;
+
+    // wildcard boost: the drawn remainder (damped) and the halo's own envelope
+    this._boost = 0;
+    this._boostGlow = 0;
 
     this.resize();
   }
@@ -216,6 +231,24 @@ export class HUD {
     if (state.mult !== this._mult) { this._multPulse = 1; this._mult = state.mult; }
     this._multPulse = Math.max(0, this._multPulse - dt * 3);
 
+    /* Wildcard boost. The raw fraction arrives every frame but _draw is capped
+       at 30 Hz, so the sweep is damped here or it steps visibly on a phone.
+       The damping has to be one-way: a fresh bank jumps the value from ~0 to 1
+       and a lerp would spend half a second CRAWLING the ring up, which reads as
+       "filling" — the opposite of what just happened. Any upward jump therefore
+       snaps. Downward is the boost draining, and that is what wants smoothing.
+       `?? 0` because Game.js may not be feeding boostFrac yet; the ring then
+       simply never appears, which is safe. */
+    const bf = clamp(state.boostFrac ?? 0, 0, 1);
+    if (bf > this._boost) this._boost = bf;
+    else this._boost = lerp(this._boost, bf, Math.min(1, dt * 14));
+    // A lerp only ever approaches zero, and this ring is required to vanish.
+    if (this._boost < 0.004) this._boost = 0;
+
+    // The halo lights instantly with the pad and fades out over ~0.45 s, so the
+    // readout cools down instead of blinking off the frame the boost expires.
+    this._boostGlow = state.boost ? 1 : Math.max(0, this._boostGlow - dt * 2.2);
+
     for (let i = 0; i < this._timingAge.length; i++) {
       if (this._timingAge[i] < 99) this._timingAge[i] += dt;
     }
@@ -297,9 +330,36 @@ export class HUD {
     const r = 22 + this._multPulse * 4;
     const mult = state.mult;
     const frac = clamp(state.comboFrac, 0, 1);
+    const boost = this._boost;      // damped remainder of the wildcard, 0 = none live
+    const glow = this._boostGlow;   // halo envelope; outlives `boost` by ~0.45 s
+    const lit = glow > 0.004;
 
     c.save();
     c.translate(mx, my);
+
+    /* The halo. A wildcard is the biggest thing that happens to this readout and
+       the only tell used to be a colour swap on a 4 px arc, which nobody sees
+       with their eyes forty units up the highway. It breathes on state.pulse —
+       the same beat envelope the rest of the frame is already animating off, so
+       it swells WITH the bateria — over a faster tremor that keeps it alive
+       between beats. One gradient and one fill: the cheapest bloom Canvas2D
+       has, and the galera bar above already builds a gradient per draw at this
+       same capped 30 Hz, so it costs what the HUD already spends. */
+    if (lit) {
+      const breathe = clamp(0.52 + 0.22 * Math.sin(state.time * 7.4) + 0.34 * (state.pulse || 0), 0, 1);
+      // The run-out flash drives the halo too, so the whole readout throbs when
+      // the clock is nearly out, not just the ring that is measuring it.
+      const flare = boost > 0 && boost < 0.15 ? 0.5 + 0.5 * Math.sin(state.time * 18) : 0;
+      const halo = glow * (breathe + flare * 0.55);
+      const hr = r * 1.95;
+      const hg = c.createRadialGradient(0, 0, r * 0.1, 0, 0, hr);
+      hg.addColorStop(0, `rgba(255,214,110,${(0.30 * halo).toFixed(3)})`);
+      hg.addColorStop(0.55, `rgba(255,186,58,${(0.11 * halo).toFixed(3)})`);
+      hg.addColorStop(1, 'rgba(255,170,40,0)');
+      c.fillStyle = hg;
+      c.beginPath(); c.arc(0, 0, hr, 0, Math.PI * 2); c.fill();
+    }
+
     c.lineWidth = 4;
     c.strokeStyle = 'rgba(255,255,255,.12)';
     c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke();
@@ -307,13 +367,53 @@ export class HUD {
     c.strokeStyle = state.boost ? '#ffce4d' : state.color1;
     c.lineCap = 'round';
     c.shadowColor = state.boost ? '#ffce4d' : state.color1;
-    c.shadowBlur = 10 + this._multPulse * 20;
+    c.shadowBlur = 10 + this._multPulse * 20 + glow * 12;
     c.beginPath();
     c.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
     c.stroke();
     c.shadowBlur = 0;
 
-    c.fillStyle = '#fff';
+    /* The boost's own clock: drawn OVER the combo arc and 6 px outside it, so
+       the pair read as two different facts at a glance — the inner ring is how
+       far your combo has come, the outer one is how much wildcard is left.
+       Full circle the instant the pad fires, sweeping clockwise from 12 like
+       the arc under it. r + 6 with a 3 px stroke is as wide as this can go and
+       stay on canvas: the readout sits 35 px in from the left edge and r itself
+       grows 4 px whenever the multiplier changes. */
+    if (boost > 0) {
+      const rb = r + 6;
+      // Last ~15% — 1.5 s of a 10 s boost, two bars at 96 bpm. Enough warning
+      // to spend the multiplier, not so much that it nags.
+      const flash = boost < 0.15 ? 0.5 + 0.5 * Math.sin(state.time * 18) : 0;
+
+      // The track is the one part with no arc to run out of, so it is faded by
+      // hand over the last eighth; the sweep itself just shrinks to nothing.
+      c.globalAlpha = Math.min(1, boost * 8);
+      c.lineWidth = 2.5;
+      c.strokeStyle = 'rgba(255,215,102,0.18)';
+      c.beginPath(); c.arc(0, 0, rb, 0, Math.PI * 2); c.stroke();
+      c.globalAlpha = 1;
+
+      c.lineCap = 'round';
+      c.lineWidth = 3 + flash * 1.5;
+      c.strokeStyle = flash > 0.5 ? BOOST_HOT : BOOST_GOLD;
+      c.shadowColor = BOOST_GOLD;
+      c.shadowBlur = 7 + flash * 15;
+      c.beginPath();
+      c.arc(0, 0, rb, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * boost);
+      c.stroke();
+      c.shadowBlur = 0;
+    }
+
+    if (lit) {
+      // Gold and lit from inside, so the number itself says "boosted" even in
+      // the frames where the rings are behind a burst of particles.
+      c.fillStyle = '#fff7db';
+      c.shadowColor = 'rgba(255,206,77,0.9)';
+      c.shadowBlur = 6 + 12 * glow;
+    } else {
+      c.fillStyle = '#fff';
+    }
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.font = `800 ${17 + this._multPulse * 5}px system-ui, sans-serif`;
@@ -400,6 +500,8 @@ export class HUD {
     this._lastProgress = -1;
     this._flash = 0;
     this._galera = 0.62;
+    this._boost = 0;
+    this._boostGlow = 0;
     this._timingAge.fill(99);
     this.el.comboStack.classList.remove('on', 'fever');
     for (const fx of FX_LIST) this.setPad(fx, 0, false, 0, false);

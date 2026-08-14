@@ -49,9 +49,25 @@ for (let i = 2; i < process.argv.length; i++) {
   if (next && !next.startsWith('--')) { args[a.slice(2)] = next; i++; } else args[a.slice(2)] = true;
 }
 if (!args.midi || !args.out) {
-  console.error('usage: chart-from-midi.mjs --midi <file.mid> --out <chart.json>');
+  console.error('usage: chart-from-midi.mjs --midi <file.mid> --out <chart.json> [--diff normal|hard]');
   process.exit(1);
 }
+if (args.diff && args.diff !== 'normal' && args.diff !== 'hard') {
+  console.error(`unknown --diff "${args.diff}" — expected normal or hard`);
+  process.exit(1);
+}
+
+/* Difficulty is a flag on this tool, not a second tool and not a hand-edited
+   copy of the output. Both variants have to come out of the SAME transcription
+   of the SAME recording or they drift apart the moment a master is re-cut: the
+   hard chart would be describing audio the player is no longer hearing. So the
+   passes below read DIFF for their constants, and hard adds two passes of its
+   own (chords, and swipes on accents) that normal never runs.
+
+   Everything on the normal path is untouched — a chart built without --diff is
+   the chart that shipped, note for note. */
+const DIFF = args.diff === 'hard' ? 'hard' : 'normal';
+const HARD = DIFF === 'hard';
 
 /* ========================================================================== */
 /* standard MIDI file reader                                                  */
@@ -218,9 +234,16 @@ const strokes = bateria.notes
 // A surdo rings for well over a second, so two strokes closer than about a
 // fifth of a second smear into each other instead of sounding like two hits.
 // The hand-written Garantido chart never goes below 0.205s; this matches it.
-const MIN_GAP = +args.minGap || 0.205;
-const MIN_LANE_GAP = 0.3;
-const TARGET_NPS = +args.nps || 2.7;
+//
+// Hard moves the floor to a sixteenth (0.153s at ~98 BPM) minus a little, so
+// the run of sixteenths the bateria actually played survives the thinner
+// instead of being decimated down to its accents. That is the whole difference
+// in density: hard is not inventing notes, it is keeping more of the ones the
+// recording already has. The lane floor comes down with it, because a pair of
+// hands alternating across two surdos can go faster than one hand on one.
+const MIN_GAP = +args.minGap || (HARD ? 0.135 : 0.205);
+const MIN_LANE_GAP = HARD ? 0.19 : 0.3;
+const TARGET_NPS = +args.nps || (HARD ? 4.2 : 2.7);
 const DENSITY_WIN = 6;
 
 /* Score each hand stroke: how hard it was hit, which drum it was, and whether
@@ -291,20 +314,188 @@ for (let i = 0; i < chosen.length; i++) {
    The bateria still played the roll though — so find the burst in the source
    strokes and put a single swipe on its downbeat. One gesture, one flourish,
    which is what a roll is to a pair of hands anyway. */
-const ROLL_WINDOW = +args.rollWin || 0.42;   // s — how long a burst may last
-const ROLL_MIN = +args.rollMin || 5;        // strokes inside it to count as a roll
+/* Hard hears more of them: three strokes in half a second is already a hand
+   moving, and on this difficulty the player has earned the flourish. It also
+   lets an ACCENT become a swipe — normal refuses, because a big note is the one
+   place a plain confident tap reads best, but a big note sitting on top of a
+   genuinely fast burst is a rimshot-into-roll and deserves the gesture. The bar
+   for that is higher (ROLL_MIN + 2) so it stays the exception.
+
+   Hard also counts only the HANDS in the burst, and measures the burst in BEATS
+   rather than milliseconds. Normal counts every non-surdo stroke, which sweeps
+   in the agogô and the chocalho — unbroken timekeeping, so their density is a
+   property of the arrangement rather than of this moment, and a fixed-seconds
+   window on top of that made the result a coin toss (measured: the same
+   threshold turned 40% of one chart into swipes and 1% of another, and pushed a
+   75 BPM song BELOW its own normal chart because four strokes will not fit in
+   0.46 s at that tempo). Caixa and repique inside three sixteenths is what a
+   roll actually is, at any tempo. Normal keeps the old count so its output does
+   not move. */
+const ROLL_WINDOW = +args.rollWin || (HARD ? beatSec * 0.75 : 0.42);  // s — how long a burst may last
+const ROLL_MIN = +args.rollMin || (HARD ? 4 : 5);                    // strokes inside it to count as a roll
 let rollDir = 0;
 for (const c of chosen) {
-  if (c.type || c.big) continue;
+  if (c.type) continue;
+  if (c.big && !HARD) continue;
   let n = 0;
   for (const s of strokes) {
     if (s.t < c.t - 0.02) continue;
     if (s.t > c.t + ROLL_WINDOW) break;
-    if (!s.low) n++;
+    if (s.low) continue;
+    if (HARD && !s.hand) continue;
+    n++;
   }
-  if (n < ROLL_MIN) continue;
+  if (n < (c.big ? ROLL_MIN + 1 : ROLL_MIN)) continue;
   c.type = 'swipe';
   c.dir = rollDir++ % 2 ? 'R' : 'L';
+}
+
+/* ---- HARD ONLY: chords ---------------------------------------------------
+   The normal chart is a one-thumb instrument. The thinner keeps a single stroke
+   per instant and throws everything simultaneous with it into the backing
+   layer, so no matter how thick the bateria gets, the player is always doing
+   one thing at a time. Hard hands some of that back: where the RECORDING put a
+   surdo underneath a caixa, the player gets both.
+
+   The second note is never invented. It is a stroke the thinner rejected, still
+   carrying its own sample and velocity, so a chord sounds like the two drums
+   that were really struck together rather than like the same drum twice. It is
+   snapped to the kept note's beat rather than its own — up to CHORD_WINDOW of
+   drift, which is the difference between a chord and an unplayable flam, and
+   which the player never hears as a timing error because the drum stem is what
+   is actually sounding underneath.
+
+   The rules are about hands, not about generation:
+     \u00b7 the promoted stroke must be the OTHER family. Low + high is one thumb
+       each; two lanes of the same pair is one hand crossing itself.
+     \u00b7 CHORD_MIN_BEATS between chords. Two beats is four eighths, so this also
+       settles "never on consecutive eighths" without a second rule.
+     \u00b7 two lanes, three only under a big accent and only rarely, because there
+       is no third thumb and the player has to pick the shape up off a strip
+       that is already moving.
+   Strong strokes on strong beats win the budget, because a chord the player
+   cannot hear a reason for is just a tax.
+
+   The window is 90 ms and not the 20 ms "simultaneous" would suggest, because
+   the transcription never puts two drums on the same tick: the onset detector
+   assigns one drum per detected onset, and a big low drum's transient takes
+   30-50 ms longer to develop than a caixa's. Measured across the catalogue, the
+   cross-family gap histogram has NOTHING below 30 ms and its mass at 50-120 ms
+   — that is one stroke, split by physics, not two. So the window is the lag,
+   capped at 60% of a sixteenth so it can never reach across to the next
+   subdivision on a fast song. */
+const CHORD_WINDOW = +args.chordWin || Math.min(0.09, beatSec * 0.15);
+const CHORD_MIN_BEATS = 2;     // beats between one chord and the next
+const CHORD_LANE_GAP = 0.16;   // s   \u2014 clearance the landing lane needs either side
+const TRIPLE_MIN_BEATS = 12;   // beats between three-note accents
+let chordCount = 0, tripleCount = 0;
+
+if (HARD) {
+  /* What is already committed to each lane, as [start, end] so a hold counts
+     for its whole length \u2014 a chord note landing inside a sustain asks the thumb
+     to be down and to strike in the same place. */
+  const laneBusy = [[], [], [], []];
+  for (const c of chosen) {
+    laneBusy[c.lane].push([c.t, c.t + (c.type === 'hold' ? c.holdDur * beatSec : 0)]);
+  }
+  for (const l of laneBusy) l.sort((a, b) => a[0] - b[0]);
+  // Returns where the note would slot into the lane, or -1 if it does not fit.
+  const laneSlot = (lane, t) => {
+    const l = laneBusy[lane];
+    let lo = 0, hi = l.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (l[m][0] < t) lo = m + 1; else hi = m; }
+    if (l[lo - 1] && t - l[lo - 1][1] < CHORD_LANE_GAP) return -1;
+    if (l[lo] && l[lo][0] - t < CHORD_LANE_GAP) return -1;
+    return lo;
+  };
+
+  /* Pair every stroke the thinner threw away with the kept note it landed on
+     top of. The window is 180 ms wide and kept notes are only MIN_GAP (135 ms)
+     apart, so TWO of them can be in range — take the NEAREST cross-family one
+     rather than the first, or the stroke gets dragged past a note it was
+     already sitting on. `cands` is walked in time order so the lower bound only
+     ever moves forwards. */
+  const pairs = [];
+  let k = 0;
+  for (const r of [...cands].sort((a, b) => a.t - b.t)) {
+    if (picked.has(r.idx)) continue;
+    while (k < chosen.length && chosen[k].t < r.t - CHORD_WINDOW) k++;
+    let kept = null, best = Infinity;
+    for (let j = k; j < chosen.length && chosen[j].t <= r.t + CHORD_WINDOW; j++) {
+      if (chosen[j].low === r.low) continue;
+      const d = Math.abs(chosen[j].t - r.t);
+      if (d < best) { best = d; kept = chosen[j]; }
+    }
+    if (!kept) continue;
+    // Score on the KEPT note's position, since that is where the chord lands.
+    const sixteenth = Math.round(kept.beat * 4);
+    const grid = sixteenth % 4 === 0 ? 1.25 : sixteenth % 2 === 0 ? 1.05 : 0.85;
+    pairs.push({ kept, r, score: r.strength * grid });
+  }
+  pairs.sort((a, b) => b.score - a.score);
+
+  /* Greedy by score against a spacing floor, the same shape as the density
+     thinner above: the loudest, best-placed chords claim their slots first and
+     everything within two beats of one is refused. */
+  const chordBeats = [];
+  const spacedSlot = (beat) => {
+    let lo = 0, hi = chordBeats.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (chordBeats[m] < beat) lo = m + 1; else hi = m; }
+    if (chordBeats[lo - 1] != null && beat - chordBeats[lo - 1] < CHORD_MIN_BEATS) return -1;
+    if (chordBeats[lo] != null && chordBeats[lo] - beat < CHORD_MIN_BEATS) return -1;
+    return lo;
+  };
+
+  let chordLow = 0, chordHigh = 0, lastTriple = -Infinity;
+  // A third voice is only worth the trouble if the stroke under it is a real
+  // one, so it has to beat the median of what the player is already being
+  // given. bigCut (the top 14%) is the wrong bar here: the thinner takes the
+  // strongest strokes first, so almost nothing that strong is ever left over
+  // for the chord pass to promote and the accent chord never fired at all.
+  //
+  // Even at the median it is genuinely rare, and that is the data rather than
+  // the rule: across the whole catalogue only 16 kept notes have TWO usable
+  // cross-family strokes at all, and only two of those are accents — both of
+  // them under a below-median stroke, so both are correctly refused. The branch
+  // is live (it fires on exactly those two if the strength gate is removed);
+  // it is simply asking for something these recordings almost never contain.
+  const midCut = ranked[Math.floor(ranked.length * 0.5)] ?? Infinity;
+  const extra = [];
+  for (const { kept, r } of pairs) {
+    const stack = kept.chord || 0;
+    if (stack >= 2) continue;
+    // The third note belongs to a big accent and to nothing else, and even
+    // there it is rationed: it is the one shape two thumbs cannot roll into.
+    if (stack === 1 && !(kept.big && r.strength >= midCut
+      && kept.beat - lastTriple >= TRIPLE_MIN_BEATS)) continue;
+    const at = stack === 0 ? spacedSlot(kept.beat) : 0;
+    if (at < 0) continue;
+
+    // Alternate within the promoted stroke's own pair for the same reason the
+    // main assignment does: a repeated figure should come out hand-to-hand.
+    let lane = r.low ? chordLow++ % 2 : 2 + (chordHigh++ % 2);
+    let slot = lane === kept.chordLane ? -1 : laneSlot(lane, kept.t);
+    if (slot < 0) {
+      lane = r.low ? 1 - lane : 5 - lane;
+      slot = lane === kept.chordLane ? -1 : laneSlot(lane, kept.t);
+      if (slot < 0) continue;
+    }
+
+    laneBusy[lane].splice(slot, 0, [kept.t, kept.t]);
+    // Plain tap on purpose: the chord IS the accent, and flagging it big as
+    // well doubles the screen shake on a note the player is already fighting.
+    extra.push({ t: kept.t, beat: kept.beat, lane, sample: r.sample, vel: r.vel, idx: r.idx });
+    // It is a real note now, so it has to leave the backing layer or the stroke
+    // sounds twice: once as a ghost and once under the player's thumb.
+    picked.add(r.idx);
+    kept.chord = stack + 1;
+    kept.chordLane = lane;
+    if (stack === 0) chordBeats.splice(at, 0, kept.beat);
+    else { lastTriple = kept.beat; tripleCount++; }
+    chordCount++;
+  }
+  chosen.push(...extra);
+  chosen.sort((a, b) => a.t - b.t);
 }
 
 let notes = chosen.filter((c) => !c.drop).map((c) => {
@@ -428,6 +619,9 @@ const chart = {
   subtitle: prev.subtitle || '',
   credits: prev.credits || '',
   side: prev.side || 'caprichoso',
+  // Which variant this file is. The index in public/songs.json points at both,
+  // so anything that has a chart in its hands can tell which one it got.
+  difficulty: DIFF,
   lanes: 4,
   leadIn: +(beatSec * 5.5).toFixed(3),
   offset: 0,
@@ -446,6 +640,15 @@ const chart = {
     'more, and nothing reads it.',
     'The full bateria is likewise streamed; percKit only names the drums so a',
     'landed note can reinforce itself with the matching sample.',
+    // Only on hard, so the normal chart's block stays exactly as it shipped.
+    ...(HARD ? [
+      'HARD variant (--diff hard): the density thinner keeps strokes down to a',
+      '        sixteenth instead of a fifth of a second, rolls turn into swipes',
+      '        on a lower bar, and strokes the thinner rejected are promoted to',
+      '        a second lane on the same beat when the recording struck the',
+      '        other drum family with them. Nothing here is invented — hard is',
+      '        the same performance with less of it thrown away.',
+    ] : []),
   ],
   tempo: [{ beat: 0, bpm: +midi.bpm.toFixed(3) }],
   scrollBase: prev.scrollBase || 0.92,
@@ -467,6 +670,7 @@ const typeCount = notes.reduce((a, n) => { a[n.type || 'tap'] = (a[n.type || 'ta
 const roleCount = song.reduce((a, n) => { a[['bass', 'comp', 'lead'][n.r]] = (a[['bass', 'comp', 'lead'][n.r]] || 0) + 1; return a; }, {});
 const percCount = perc.reduce((a, n) => { a[PERC_KIT[n.s]] = (a[PERC_KIT[n.s]] || 0) + 1; return a; }, {});
 console.log(`\nwrote ${args.out}  (${(fs.statSync(args.out).size / 1024).toFixed(0)} kB)`);
+console.log(`  diff:  ${DIFF}${HARD ? `  · ${chordCount} chord notes (${tripleCount} of them a third voice on an accent)` : ''}`);
 console.log(`  play:  ${notes.length} notes ${JSON.stringify(typeCount)} big ${notes.filter((n) => n.big).length} · ${(notes.length / songEnd).toFixed(2)}/s`);
 console.log(`  voices:${JSON.stringify(notes.reduce((a, n) => { a[PERC_KIT[n.s]] = (a[PERC_KIT[n.s]] || 0) + 1; return a; }, {}))}`);
 console.log(`  perc:  ${perc.length} backing strokes ${JSON.stringify(percCount)}`);

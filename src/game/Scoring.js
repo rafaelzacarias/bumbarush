@@ -15,6 +15,16 @@ const BASE = [305, 205, 105, 0];      // PERFECT / GREAT / GOOD / MISS
 const GALERA = [1.35, 0.85, 0.28, -4.2];
 const ACC_WEIGHT = [1, 0.68, 0.32, 0];
 
+/**
+ * What a stroke the chart never asked for costs. See strayTap() for the whole
+ * argument; the short version is that STRAY_POINTS sits between GOOD (105) and
+ * GREAT (205) so that a blind extra tap can never pay for itself, and that
+ * STRAY_GALERA is lighter than a MISS (-4.2) because an extra stroke over a
+ * bateria that is still playing is sloppy, while a missed one is a hole.
+ */
+const STRAY_POINTS = 180;
+const STRAY_GALERA = -2.6;
+
 export const COMBO_STEPS = [
   { at: 0, mult: 1 },
   { at: 10, mult: 2 },
@@ -33,6 +43,7 @@ export class Scoring {
     this.maxCombo = 0;
     this.counts = [0, 0, 0, 0];
     this.totalJudged = 0;
+    this.strays = 0;          // presses that landed on nothing — NOT a chart note
     this.accSum = 0;
     this.galera = 62;
     this.fever = false;
@@ -83,6 +94,53 @@ export class Scoring {
     this.galera = clamp(this.galera + dg, 0, 100);
     this._updateFever();
     return pts;
+  }
+
+  /**
+   * A stroke the chart never asked for: a pad struck with nothing under it, or
+   * one struck so far from the note that the Judge refuses to grade it.
+   *
+   * Playing an extra note has to cost something. While it did not, a lost
+   * player could hold a combo together by drumming continuously and letting the
+   * assist windows catch whatever happened to line up — the exact opposite of
+   * the skill this game is about. A mestre hears the stroke that should not be
+   * there long before he notices one that is merely quiet.
+   *
+   * STRAY_POINTS (180) sits between GOOD (105) and GREAT (205), and is NOT
+   * multiplied. Two things follow, and they are the whole design:
+   *   • mashing can never pay. The best a blind extra tap can win is one GOOD,
+   *     so the tap that lands and the tap that does not are together worth -75.
+   *   • it is flat because the combo reset below ALREADY scales the punishment
+   *     with how well the player was doing: a stray at 100 combo costs a ×6
+   *     that takes a hundred clean notes to rebuild. Billing multiplied points
+   *     on top would charge the same mistake twice and a three-figure run would
+   *     evaporate on one fumbled chord.
+   * Measured against a real run the flat cost is deliberately small: eight
+   * strays is 1440, about five clean notes — a bad bar, not a ruined chart.
+   *
+   * STRAY_GALERA (-2.6) is lighter than a MISS (-4.2) because the two are not
+   * the same mistake. A missed note is a HOLE in the record: the drum stem
+   * shuts and the bateria audibly stops. A stray is an extra stroke over a
+   * bateria that is still playing. It is still never free — it takes two
+   * PERFECTs (+1.35) to earn back, or six seconds of the idle bleed.
+   *
+   * Strays stay OUT of counts / totalJudged / accSum on purpose: those are
+   * per-chart-note statistics and the results screen prints them against the
+   * chart's note count. `strays` is reported separately, as its own mistake.
+   *
+   * @returns {number} points actually deducted — never more than were held
+   */
+  strayTap() {
+    this.strays++;
+    // The score is a scoreboard, not a debt: it must never read negative.
+    const lost = Math.min(this.score, STRAY_POINTS);
+    this.score -= lost;
+    this.combo = 0;
+    this.curingaMult = 1;
+    this.fever = false;
+    this.galera = clamp(this.galera + STRAY_GALERA, 0, 100);
+    this._updateFever();
+    return lost;
   }
 
   /** Continuous credit while a surdo is being sustained. */

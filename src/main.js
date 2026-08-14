@@ -25,8 +25,17 @@ let game = null;
 // is keyed by side any more — the side is just how the menu groups them.
 let songs = [];
 let charts = {};
+// Hard charts are deliberately NOT part of the boot load. Most runs never ask
+// for one, they are roughly twice the size of the normal chart, and boot is
+// already the slowest thing this app does on the phones it is played on.
+// Fetched on launch instead and kept here for the rest of the session, so a
+// retry — or a second run of the same toada — never pays for it twice.
+const hardCharts = {};
 let currentSide = 'garantido';
-let currentSong = null;
+// The chart the current run was actually started with, difficulty included.
+// RECOMEÇAR and DE NOVO replay THIS object rather than looking the song up
+// again, so a run can never change difficulty out from under the player.
+let currentChart = null;
 
 async function boot() {
   const fill = $('load-fill');
@@ -54,6 +63,9 @@ async function boot() {
     songs = await res.json();
     for (let i = 0; i < songs.length; i++) {
       const s = songs[i];
+      // `s.chart` is the NORMAL chart and stays the one loaded up front: the
+      // menu needs every toada's metadata before the player has picked one,
+      // and this is also what warmup() compiles the shaders against.
       charts[s.id] = await loadChart(new URL(s.chart, document.baseURI).href);
       step(0.78 + ((i + 1) / songs.length) * 0.1, `lendo ${s.title.toLowerCase()}…`);
     }
@@ -166,6 +178,118 @@ for (const card of document.querySelectorAll('.side-card')) {
 
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
+/* ========================================================================== */
+/* difficulty                                                                 */
+/* ========================================================================== */
+
+/**
+ * NORMAL vs DIFÍCIL, chosen on the song list rather than in the options sheet.
+ *
+ * Two rules hold the whole feature together:
+ *
+ *  1. "hard" is always resolved AGAINST A SONG, never taken on its own. The
+ *     manifest's `charts.hard` is the only source of truth about whether a hard
+ *     chart exists, and it is generated per toada — a newly added song arrives
+ *     normal-only. A song without one plays its normal chart instead of
+ *     failing to launch, so the setting is a wish, not a guarantee.
+ *  2. The manifest's legacy `chart`/`notes` fields keep meaning NORMAL, so
+ *     everything that predates this (boot, warmup, the QA harness) is correct
+ *     without knowing difficulty exists.
+ */
+const hasHard = (s) => !!(s && s.charts && s.charts.hard);
+const wantsHard = () => settings.get('difficulty') === 'hard';
+const songById = (id) => songs.find((s) => s.id === id) || null;
+/** The difficulty this particular toada would actually be played at right now. */
+const diffOf = (s) => (wantsHard() && hasHard(s) ? 'hard' : 'normal');
+/** Is the hard half of the control on offer for the boi being listed? */
+const hardOffered = (side) => songs.some((s) => s.side === side && hasHard(s));
+/** What the control is showing — hard collapses to normal if this boi has none. */
+const shownDiff = (side = currentSide) => (wantsHard() && hardOffered(side) ? 'hard' : 'normal');
+
+/** Note count for the chart that would actually load, falling back to the manifest's. */
+function noteCount(s) {
+  const n = s.notesByDiff ? s.notesByDiff[diffOf(s)] : null;
+  return Number.isFinite(n) ? n : s.notes;
+}
+
+/**
+ * Paint one card's meta line. Built with textContent + a child element rather
+ * than innerHTML: the numbers are ours, but the line is rebuilt on every
+ * difficulty change and markup assembly in a hot path is how injection bugs
+ * get introduced later.
+ */
+function fillMeta(el, s) {
+  if (!el) return;
+  el.textContent = [`${s.bpm} bpm`, fmtTime(s.duration), `${noteCount(s)} notas`].join(' · ');
+  if (shownDiff() !== 'hard') return;
+  const hard = diffOf(s) === 'hard';
+  const tag = document.createElement('b');
+  tag.className = hard ? 'meta-hard' : 'meta-nohard';
+  // Saying so on the card is the whole point of the fallback: the player asked
+  // for hard, and this row is the one place we can admit it is not on offer.
+  tag.textContent = hard ? ' · DIFÍCIL' : ' · só no normal';
+  el.appendChild(tag);
+}
+
+const diffBtns = [...document.querySelectorAll('#diff-seg [data-diff]')];
+for (const b of diffBtns) {
+  b.addEventListener('click', () => setDifficulty(b.dataset.diff));
+  // Enter/Space come free with a real button; left/right are what a segmented
+  // control is expected to answer to, and they move the selection with focus.
+  b.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const step = e.key === 'ArrowRight' ? 1 : -1;
+    const next = diffBtns[(diffBtns.indexOf(b) + step + diffBtns.length) % diffBtns.length];
+    if (!next || next.disabled) return;
+    next.focus();
+    setDifficulty(next.dataset.diff);
+  });
+}
+
+function setDifficulty(d) {
+  if (d !== 'normal' && d !== 'hard') return;
+  settings.set('difficulty', d);
+  syncDifficulty();
+  // Re-label the list in place. Seeing the note count jump from 482 to 831 is
+  // the only honest preview of what the choice actually costs.
+  for (const card of document.querySelectorAll('#song-list .song-card')) {
+    const s = songById(card.dataset.song);
+    if (s) fillMeta(card.querySelector('.song-meta'), s);
+  }
+}
+
+/** Reflect the setting into the control, and grey out a choice this boi cannot make. */
+function syncDifficulty(side = currentSide) {
+  const offered = hardOffered(side);
+  const shown = shownDiff(side);
+  for (const b of diffBtns) {
+    b.setAttribute('aria-pressed', b.dataset.diff === shown ? 'true' : 'false');
+    if (b.dataset.diff === 'hard') b.disabled = !offered;
+  }
+  $('diff-note').textContent = offered ? '' : 'nenhuma toada deste boi tem versão difícil ainda';
+}
+
+/**
+ * Resolve — and cache — the chart object for a song at the chosen difficulty.
+ * Only the failure is left to the caller: the boot path owns fetch errors for
+ * normal charts, and launch() owns them for hard ones.
+ */
+async function chartFor(id) {
+  const s = songById(id);
+  if (diffOf(s) !== 'hard') return charts[id];
+  if (!hardCharts[id]) {
+    // Assigned only after it resolves, so a failed fetch leaves nothing behind
+    // to be served as a cache hit on the next attempt.
+    hardCharts[id] = await loadChart(new URL(s.charts.hard, document.baseURI).href);
+  }
+  return hardCharts[id];
+}
+
+/* ========================================================================== */
+/* song list                                                                  */
+/* ========================================================================== */
+
 /** Build the toada list for one boi. */
 function showSongs(side) {
   const list = $('song-list');
@@ -175,23 +299,24 @@ function showSongs(side) {
     ? 'Escolha a toada.'
     : 'Nenhuma toada instalada para este boi.';
   $('songs-note').textContent = '';
+  syncDifficulty(side);
   list.replaceChildren();
 
   mine.forEach((s, i) => {
     const b = document.createElement('button');
     b.className = 'song-card';
     b.dataset.song = s.id;
-    const meta = [`${s.bpm} bpm`, fmtTime(s.duration), `${s.notes} notas`].join(' · ');
     b.innerHTML = `<span class="song-idx">${i + 1}</span>`
       + '<span class="song-main">'
       + `<span class="song-name"></span>`
       + `<span class="song-sub"></span>`
-      + `<span class="song-meta">${meta}</span>`
+      + `<span class="song-meta"></span>`
       + '</span>';
     // Titles and credits come from a manifest a human types into, so they go in
     // as text rather than as markup.
     b.querySelector('.song-name').textContent = s.title;
     b.querySelector('.song-sub').textContent = s.credits || s.subtitle || '';
+    fillMeta(b.querySelector('.song-meta'), s);
     b.addEventListener('click', () => launch(s.id));
     list.appendChild(b);
   });
@@ -199,9 +324,25 @@ function showSongs(side) {
 }
 
 async function launch(id) {
-  const chart = charts[id];
+  const song = songById(id);
+  if (!song || !charts[id]) return;
+
+  let chart;
+  try {
+    if (diffOf(song) === 'hard') $('songs-note').textContent = 'carregando a partitura difícil…';
+    chart = await chartFor(id);
+  } catch (err) {
+    // Only a hard chart can land here — the normal ones were fetched at boot.
+    // Same treatment as a failed audio load: say what happened and stay on the
+    // list, rather than silently starting the difficulty they did not choose.
+    console.error(err);
+    showSongs(currentSide);
+    $('songs-note').innerHTML = '<span style="color:#ff6b6b">não consegui carregar a partitura difícil — verifique a conexão e tente de novo</span>';
+    return;
+  }
   if (!chart) return;
-  currentSong = id;
+
+  currentChart = chart;
   currentSide = chart.side;
   game.setSide(chart.side);
   const running = await audio.resume();
@@ -297,9 +438,10 @@ $('btn-resume').addEventListener('click', async () => {
   await game.resume();
 });
 $('btn-restart').addEventListener('click', async () => {
+  if (!currentChart) return;
   hideAll();
   game.stop();
-  await game.play(charts[currentSong]);
+  await game.play(currentChart);
 });
 $('btn-quit').addEventListener('click', () => {
   game.stop();
@@ -326,6 +468,12 @@ bus.on('game:finish', ({ failed, scoring, chart }) => {
   $('res-acc').textContent = `${(scoring.accuracy * 100).toFixed(1)}%`;
   $('res-galera').textContent = `${Math.round(scoring.galera)}%`;
   $('res-curinga').textContent = scoring.curingaHits;
+  // Taps that hit nothing. Owned by Scoring; read defensively so this row shows
+  // an honest 0 rather than "undefined" against a build that does not count it.
+  $('res-stray').textContent = String(scoring.strays ?? 0);
+  // Which chart was played. A score is only comparable against another score at
+  // the same difficulty, so the number above never appears without this label.
+  $('res-diff').textContent = chart?.difficulty === 'hard' ? 'DIFÍCIL' : 'NORMAL';
   drawTimingReport(scoring);
   setTimeout(() => show('results'), failed ? 250 : 900);
 });
@@ -441,9 +589,10 @@ function medianOf(arr) {
 }
 
 $('btn-again').addEventListener('click', async () => {
+  if (!currentChart) return;
   hideAll();
   game.stop();
-  await game.play(charts[currentSong]);
+  await game.play(currentChart);
 });
 $('btn-menu').addEventListener('click', () => {
   game.stop();
@@ -585,12 +734,20 @@ window.__BM__ = {
   qa: null,
   /**
    * @param {string} which a song id, or a side (picks that boi's first toada)
+   * @param {{autoplay?:boolean, seek?:number, difficulty?:'normal'|'hard'}} opts
    */
   async start(which = 'garantido', opts = {}) {
     const song = charts[which] ? which : songs.find((s) => s.side === which)?.id;
-    const chart = charts[song];
-    if (!chart) throw new Error(`no song "${which}"`);
-    currentSong = song;
+    if (!charts[song]) throw new Error(`no song "${which}"`);
+    // Lets the harness drive a hard run without going through the menu. It goes
+    // through Settings on purpose, so the control and the run agree afterwards.
+    if (opts.difficulty) {
+      settings.set('difficulty', opts.difficulty === 'hard' ? 'hard' : 'normal');
+      syncDifficulty();
+    }
+    const chart = await chartFor(song);
+    if (!chart) throw new Error(`no chart for "${which}"`);
+    currentChart = chart;
     currentSide = chart.side;
     game.setSide(chart.side);
     hideAll();

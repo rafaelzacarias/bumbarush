@@ -275,6 +275,69 @@ html, body {
   display: block; font-size: 10.5px; opacity: .45; margin-top: 4px; letter-spacing: .06em;
 }
 
+/* ---- difficulty picker (song select) -----------------------------------
+   NORMAL / DIFÍCIL is chosen per run, directly above the list it re-labels,
+   so it has to read as part of the same glass furniture as the toada cards
+   without competing with them: same border, same blur, but a short pill
+   instead of a full-width row.
+
+   The selected half is painted with the boi's own gradient — the .solid-btn
+   treatment — because the two sides already own that colour everywhere else
+   in the menu, and a third accent here would read as a third choice. The
+   unselected half stays a ghost so the pair reads as ONE control rather than
+   two buttons that happen to be adjacent.
+
+   Everything keys off [aria-pressed], never a state class: the screen reader
+   and the paint then cannot disagree, because they are the same attribute. */
+.diff-pick {
+  position: relative;
+  display: grid; gap: 5px; justify-items: center;
+  width: min(460px, 92vw);
+}
+@media (min-width: 720px) and (orientation: landscape) {
+  .diff-pick { width: min(700px, 94vw); }
+}
+.diff-seg {
+  display: flex; width: 100%; gap: 4px; padding: 4px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 14px;
+  background: rgba(255,255,255,.045);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+.diff-btn {
+  flex: 1;
+  font-family: var(--hud-font); font-size: 14px; letter-spacing: .12em;
+  /* 44px rather than the 48px floor the standalone buttons use: this control
+     is bracketed by two much larger targets and is never what a thumb is
+     reaching for mid-scroll, so the extra height would only cost list rows. */
+  min-height: 44px; padding: 10px 8px;
+  border: none; border-radius: 10px;
+  background: transparent; color: rgba(255,255,255,.55);
+  transition: transform .12s ease, background .18s, color .18s;
+}
+.diff-btn:active { transform: scale(.96); }
+.diff-btn:focus-visible { outline: 2px solid var(--side-1); outline-offset: 2px; }
+.diff-btn[aria-pressed="true"] {
+  background: linear-gradient(120deg, var(--side-1), var(--side-2));
+  color: #10060a; font-weight: 800;
+  box-shadow: 0 6px 18px -8px var(--side-glow);
+}
+.diff-btn:disabled { opacity: .28; }
+.diff-btn:disabled:active { transform: none; }
+/* The explanation for a greyed-out DIFÍCIL only exists when there is one, and
+   .menu-note reserves a line whether or not it has text. */
+.diff-pick .menu-note:empty { display: none; }
+/* #songs is a centred column with a 3vh gap, so the row this control adds has
+   to come out of the list rather than off the bottom of a small phone. */
+@media (max-height: 720px) {
+  .songs .song-list { max-height: 46vh; }
+}
+/* The meta line already sits at 45% opacity, so the difficulty tag has to
+   separate itself with hue rather than with more weight. */
+.song-card .meta-hard { color: var(--gold); letter-spacing: .1em; }
+.song-card .meta-nohard { font-style: italic; }
+
 .ghost-btn, .solid-btn {
   font-family: var(--hud-font); letter-spacing: .04em; font-size: 16px;
   padding: 14px 24px; border-radius: 14px; border: 1px solid rgba(255,255,255,.2);

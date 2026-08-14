@@ -88,6 +88,18 @@
       <h1 class="song-head-title" id="songs-boi">GARANTIDO</h1>
       <p class="menu-tag" id="songs-band">Escolha a toada.</p>
     </header>
+    <!-- Difficulty is a per-run decision, so it sits on top of the list it
+         re-labels instead of in AJUSTES. Real buttons with aria-pressed rather
+         than a radio group: this is a toggle you press, and the pressed state
+         is what the stylesheet paints, so the ARIA and the visuals cannot
+         drift apart. -->
+    <div class="diff-pick">
+      <div class="diff-seg" id="diff-seg" role="group" aria-label="Dificuldade">
+        <button class="diff-btn" id="diff-normal" data-diff="normal" aria-pressed="true">NORMAL</button>
+        <button class="diff-btn" id="diff-hard" data-diff="hard" aria-pressed="false">DIFÍCIL</button>
+      </div>
+      <p class="menu-note" id="diff-note"></p>
+    </div>
     <div class="song-list" id="song-list"></div>
     <div class="menu-foot">
       <button class="ghost-btn" id="btn-songs-back">‹ OUTRO BOI</button>
@@ -247,6 +259,8 @@
       <div class="res-line"><span>PRECISÃO</span><b id="res-acc">0%</b></div>
       <div class="res-line"><span>GALERA FINAL</span><b id="res-galera">0%</b></div>
       <div class="res-line"><span>CURINGAS NA DEIXA</span><b id="res-curinga">0</b></div>
+      <div class="res-line"><span>TOQUES ERRADOS</span><b id="res-stray">0</b></div>
+      <div class="res-line"><span>DIFICULDADE</span><b id="res-diff">NORMAL</b></div>
 
       <div class="res-timing" id="res-timing">
         <div class="res-timing-head">

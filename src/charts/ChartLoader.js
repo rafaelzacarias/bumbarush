@@ -265,6 +265,11 @@ export function parseChart(json, src = 'inline') {
     subtitle: json.subtitle || '',
     credits: json.credits || '',
     side: json.side === 'caprichoso' ? 'caprichoso' : 'garantido',
+    // Which variant of this toada this file is. Charts written before the hard
+    // variants existed carry no field at all, so anything unrecognised is the
+    // normal chart — the UI reports this back to the player on the results
+    // screen, and a wrong label there devalues the score it sits next to.
+    difficulty: json.difficulty === 'hard' ? 'hard' : 'normal',
     lanes,
     leadIn: json.leadIn != null ? +json.leadIn : 2.8,
     offset: (+json.offset || 0) / 1000,

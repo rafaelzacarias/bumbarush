@@ -18,7 +18,7 @@
  *  ---------------
  *    1  demucs     master            -> songs/<boi>/<id>-splits/{drums,nodrums}
  *    2  transcribe stems             -> generated_midi/<boi>/<id>.mid
- *    3  chart      midi              -> public/charts/<id>.json
+ *    3  chart      midi              -> public/charts/<id>.json + <id>-hard.json
  *    4  encode     stems             -> public/audio/<id>-{drums,nodrums}.mp3
  *    5  index      all of the above  -> public/songs.json
  *
@@ -124,26 +124,43 @@ for (const s of wanted) {
     }
   }
 
-  /* ---- 3. chart ---- */
+  /* ---- 3. charts, one per difficulty ---- */
+  // Both variants come out of the SAME transcription, so they are built here
+  // together rather than by a second run of the pipeline: if hard were built
+  // separately it could end up describing a different cut of the master, and
+  // the two would disagree about where the song is.
   const chartPath = path.join(ROOT, 'public/charts', `${s.id}.json`);
-  // The chart tool preserves the metadata it finds in its own output file, so
-  // seed it from the manifest rather than hand-editing the generated chart.
-  const prev = fs.existsSync(chartPath) ? JSON.parse(fs.readFileSync(chartPath, 'utf8')) : {};
+  const hardPath = path.join(ROOT, 'public/charts', `${s.id}-hard.json`);
   fs.mkdirSync(path.dirname(chartPath), { recursive: true });
-  fs.writeFileSync(chartPath, JSON.stringify({
-    ...prev,
-    id: s.id,
-    title: s.title,
-    subtitle: s.subtitle || '',
-    credits: s.credits || '',
-    side: s.side,
-    scrollBase: s.scrollBase || 0.92,
-  }));
-  const chartLog = run('node', ['tools/chart-from-midi.mjs',
-    '--midi', path.relative(ROOT, mid),
-    '--out', path.relative(ROOT, chartPath)], true);
-  for (const line of chartLog.split('\n')) {
-    if (/play:|voices:|sections/.test(line)) console.log(`  ${line.trim()}`);
+  for (const [out, diff] of [[chartPath, 'normal'], [hardPath, 'hard']]) {
+    // The chart tool preserves the metadata it finds in its own output file, so
+    // seed it from the manifest rather than hand-editing the generated chart.
+    // The hard file gets the same seed as the normal one — same song, same
+    // credits, same scroll speed; only the notes differ.
+    const prev = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : {};
+    // The vocal line is written by hand and belongs to the SONG, not to a
+    // difficulty. Normal is rebuilt first in this loop, so it is the copy to
+    // take it from — otherwise a newly added hard chart ships with no lyrics.
+    if (!prev.melody && diff !== 'normal' && fs.existsSync(chartPath)) {
+      const src = JSON.parse(fs.readFileSync(chartPath, 'utf8'));
+      if (src.melody) prev.melody = src.melody;
+    }
+    fs.writeFileSync(out, JSON.stringify({
+      ...prev,
+      id: s.id,
+      title: s.title,
+      subtitle: s.subtitle || '',
+      credits: s.credits || '',
+      side: s.side,
+      scrollBase: s.scrollBase || 0.92,
+    }));
+    const chartLog = run('node', ['tools/chart-from-midi.mjs',
+      '--midi', path.relative(ROOT, mid),
+      '--out', path.relative(ROOT, out),
+      '--diff', diff], true);
+    for (const line of chartLog.split('\n')) {
+      if (/diff:|play:|voices:|sections/.test(line)) console.log(`  ${line.trim()}`);
+    }
   }
 
   /* ---- 4. shipped audio ---- */
@@ -170,15 +187,36 @@ for (const s of wanted) {
     .update(fs.readFileSync(path.join(audioDir, `${s.id}-drums.mp3`)))
     .update(fs.readFileSync(path.join(audioDir, `${s.id}-nodrums.mp3`)))
     .digest('hex').slice(0, 8);
-  const chartJson = JSON.parse(fs.readFileSync(chartPath, 'utf8'));
-  if (chartJson.audioV !== stamp) {
-    chartJson.audioV = stamp;
-    fs.writeFileSync(chartPath, `${JSON.stringify(chartJson)}\n`);
+  // Every difficulty of a song plays the same two stems, so they all carry the
+  // same stamp. Stamping only the normal chart would leave a player who picked
+  // hard pinned to whatever audio the cache happened to be holding.
+  for (const out of [chartPath, hardPath]) {
+    if (!fs.existsSync(out)) continue;
+    const chartJson = JSON.parse(fs.readFileSync(out, 'utf8'));
+    if (chartJson.audioV !== stamp) {
+      chartJson.audioV = stamp;
+      fs.writeFileSync(out, `${JSON.stringify(chartJson)}\n`);
+    }
   }
   console.log(`  stamp: ${stamp}`);
 }
 
 /* ---- 5. index every song that actually built ---- */
+/* Shape of an entry, which the menu and the loader are both written against:
+
+     notes / chart   the NORMAL chart, unchanged from before difficulties
+                     existed. Anything that has not learned about hard yet
+                     keeps working by reading only these two.
+     charts          every difficulty that exists, keyed by name.
+     notesByDiff     the count for each, so the song list can show what it is
+                     asking for without fetching a 30 kB chart per row.
+
+   A difficulty whose file is missing is simply absent from both maps rather
+   than present-and-null: a song that failed to build hard should read as a song
+   with no hard chart, not as one with a broken one. */
+const DIFFS = ['normal', 'hard'];
+const chartFile = (id, diff) => (diff === 'normal' ? `charts/${id}.json` : `charts/${id}-${diff}.json`);
+
 const index = [];
 for (const s of songs) {
   const chartPath = path.join(ROOT, 'public/charts', `${s.id}.json`);
@@ -189,6 +227,15 @@ for (const s of songs) {
     continue;
   }
   const c = JSON.parse(fs.readFileSync(chartPath, 'utf8'));
+  const charts = {};
+  const notesByDiff = {};
+  for (const diff of DIFFS) {
+    const rel = chartFile(s.id, diff);
+    const abs = path.join(ROOT, 'public', rel);
+    if (!fs.existsSync(abs)) continue;
+    charts[diff] = rel;
+    notesByDiff[diff] = JSON.parse(fs.readFileSync(abs, 'utf8')).notes.length;
+  }
   index.push({
     id: s.id,
     side: s.side,
@@ -199,6 +246,8 @@ for (const s of songs) {
     duration: c.duration,
     notes: c.notes.length,
     chart: `charts/${s.id}.json`,
+    charts,
+    notesByDiff,
     audio: {
       drums: `audio/${s.id}-drums.mp3?v=${c.audioV || ''}`,
       backing: `audio/${s.id}-nodrums.mp3?v=${c.audioV || ''}`,
@@ -209,5 +258,7 @@ fs.writeFileSync(path.join(ROOT, 'public/songs.json'), `${JSON.stringify(index, 
 console.log(`\nwrote public/songs.json — ${index.length} songs`);
 for (const s of index) {
   console.log(`  ${s.side.padEnd(11)} ${s.title.padEnd(22)} ${String(s.bpm).padStart(6)} bpm`
-    + ` · ${String(Math.round(s.duration)).padStart(4)}s · ${String(s.notes).padStart(4)} notes`);
+    + ` · ${String(Math.round(s.duration)).padStart(4)}s`
+    + ` · ${DIFFS.filter((d) => s.notesByDiff[d] != null)
+      .map((d) => `${d} ${String(s.notesByDiff[d]).padStart(4)}`).join(' / ')}`);
 }

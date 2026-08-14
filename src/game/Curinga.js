@@ -28,7 +28,18 @@ export const FX_LIST = ['apito', 'galera', 'riff'];
 
 const CUE_LEAD = 1.25;       // seconds of "get ready" glow before the cue
 const OFFCUE_LOCK = 1.15;    // pad cooldown after a wasted press
-const BOOST_SECONDS = 7.5;   // how long a banked multiplier lasts
+
+/**
+ * How long a banked multiplier lasts.
+ *
+ * Ten seconds, not the seven and a half it was: these toadas sit at 90-98 bpm
+ * (Yurupari's 75 is the outlier) with sixteen-beat sections, so 7.5 s expired
+ * inside a phrase and the chant stopped mid-thought. Sixteen beats at 96 bpm is
+ * 10.0 s exactly — the boost now starts and ends on the song's own structure,
+ * which is also long enough for the HUD ring to read as a clock draining
+ * rather than a blink.
+ */
+const BOOST_SECONDS = 10;
 
 /**
  * A flourish runs for as long as the multiplier it bought. Both the chant and
@@ -36,13 +47,25 @@ const BOOST_SECONDS = 7.5;   // how long a banked multiplier lasts
  * the boost expires, so what the player hears is the length of what they won.
  *
  * The cap is a rail against a corrupt tempo map, not a musical choice: a bad
- * bpm could otherwise schedule thousands of voices from one press.
+ * bpm could otherwise schedule thousands of voices from one press. It must
+ * therefore sit clear of every real tempo, or it silently truncates the chant
+ * instead of guarding anything.
+ *
+ * Arithmetic: the grid starts on the next whole beat and every beat strictly
+ * inside the window gets a voice, so the count is ceil(BOOST_SECONDS * bpm/60).
+ *    75 bpm (Yurupari, the slowest shipped)  ->  10 * 75/60  = 12.5 -> 13
+ *    98 bpm (the fastest shipped)            ->  10 * 98/60  = 16.3 -> 17
+ *   105 bpm (headroom for a faster toada)    ->  10 * 105/60 = 17.5 -> 18
+ * So 24 was only 1.3x clear of a chart we could plausibly ship. 32 keeps the
+ * ~1.7x margin the old pair had and still only bites at 192 bpm, which is
+ * double any toada — i.e. it can only be a broken tempo map, which is the one
+ * thing it is here to catch.
  */
-const MAX_FLOURISH_BEATS = 24;
+const MAX_FLOURISH_BEATS = 32;
 
 /**
  * The apito's figure, in beats from the start of each cycle: one long call
- * answered by two short ones. A blast on every beat for twelve beats is not a
+ * answered by two short ones. A blast on every beat for sixteen beats is not a
  * call, it is a smoke alarm — the gap is what makes it read as rhythm.
  *
  * `dur` matters as much as the spacing. The raw sample runs 0.62 s, which is a
@@ -57,7 +80,8 @@ const APITO_FIGURE = [
   { beat: 1.5, gain: 0.52, rate: 1.28, dur: 0.15 },
 ];
 const APITO_CYCLE = 2;       // beats per repeat of the figure
-const APITO_GAIN = 0.38;     // per blast; a whistle is peaky and this repeats a dozen times
+const APITO_GAIN = 0.38;     // per blast; a whistle is peaky and this repeats two dozen times
+                             // (10 s at 96 bpm = 16 beats = 8 cycles x 3 blasts)
 
 /**
  * Where the recorded shout is actually heard, relative to the file's start.
@@ -75,7 +99,7 @@ const HEI_ATTACK = 0.006;
  *
  * This was briefly pushed to 0.72 to make the galera louder, and that made it
  * worse rather than louder: the sample runs 460 ms against a 612 ms beat, so at
- * that level twelve of them plus their second throat and the slapback tail
+ * that level sixteen of them plus their second throat and the slapback tail
  * never cleared each other, and the limiter rode the whole mix down by 3.8 dB
  * to hold them. The gaps filled in and "HEI HEI HEI" turned into one flat
  * roar. Back to the level that reads as separate shouts — loudness here comes
@@ -93,6 +117,11 @@ export class Curinga {
     this.cursor = 0;
     this.lockUntil = { apito: 0, galera: 0, riff: 0 };
     this.boostUntil = 0;
+    // Song time the live boost was banked. Kept alongside boostUntil rather
+    // than derived from it because a re-bank restarts the clock, so "how far
+    // through are we" is only answerable against the span the player actually
+    // won — which is not always BOOST_SECONDS behind boostUntil in the past.
+    this.boostStart = 0;
     this.boostMult = 1;
     this.cueState = { apito: 0, galera: 0, riff: 0 }; // 0..1 proximity glow
     this.cueHot = { apito: false, galera: false, riff: false }; // inside the scoring window
@@ -109,6 +138,7 @@ export class Curinga {
   reset() {
     this.cursor = 0;
     this.boostUntil = 0;
+    this.boostStart = 0;
     this.boostMult = 1;
     this.chantUntil = 0;
     for (const k of FX_LIST) { this.lockUntil[k] = 0; this.cueState[k] = 0; this.cueHot[k] = false; }
@@ -150,6 +180,7 @@ export class Curinga {
 
     if (this.boostUntil && songTime > this.boostUntil) {
       this.boostUntil = 0;
+      this.boostStart = 0;
       this.boostMult = 1;
       this.scoring.clearCuringaMult();
     }
@@ -170,6 +201,11 @@ export class Curinga {
     if (cue) {
       cue.used = true;
       this.boostMult = Math.max(this.boostMult, mult);
+      // Re-banking on top of a live boost RESTARTS it rather than extending the
+      // old window: the player hit a second cue clean and earned a fresh ten
+      // seconds, so the HUD ring goes back to full. The multiplier itself still
+      // takes the max above — a ×2 landed under a live ×4 must never demote it.
+      this.boostStart = songTime;
       this.boostUntil = songTime + BOOST_SECONDS;
     } else {
       this.lockUntil[fx] = songTime + OFFCUE_LOCK;
@@ -291,4 +327,23 @@ export class Curinga {
   }
 
   get boostActive() { return this.boostUntil > 0; }
+
+  /**
+   * How much of the live boost is left, 1 at the instant it is banked falling
+   * linearly to 0 as it expires, and exactly 0 when nothing is running.
+   *
+   * Measured against the span actually won (boostStart..boostUntil) rather than
+   * a hardcoded BOOST_SECONDS, so a re-bank reads as a full ring the frame it
+   * lands. Clamped because the HUD samples this a frame or two after update()
+   * has decided the boost is over, and a negative sweep would draw backwards.
+   *
+   * @param {number} songTime
+   * @returns {number} 0..1
+   */
+  boostFrac(songTime) {
+    if (!this.boostUntil) return 0;
+    const span = this.boostUntil - this.boostStart;
+    if (!(span > 0)) return 0;
+    return Math.max(0, Math.min(1, (this.boostUntil - songTime) / span));
+  }
 }

@@ -31,6 +31,56 @@ import { bus } from '../core/EventBus.js';
 const PT_LABEL = ['PERFEITO', 'BOM', 'QUASE', 'ERROU'];
 
 /**
+ * A press that hit nothing has to say a DIFFERENT WORD from PT_LABEL[3].
+ *
+ * "ERROU" is what a note the player never touched says. If a wrong press said
+ * it too, the two mistakes would be indistinguishable on screen — and they are
+ * corrected with opposite instincts: one means "you are not playing enough",
+ * the other means "you are playing things that are not there". "FORA!" is what
+ * gets shouted at a stroke that is outside the pattern.
+ */
+const PT_STRAY = 'FORA!';
+
+/**
+ * The stray ring is dark on purpose. Every other ring in the game is bright
+ * theme colour, and on garantido — whose primary is 0xff2637 — a bright red one
+ * would be indistinguishable from a landed hit. This reaches the shader at
+ * about a quarter of that radiance, so it reads as a bruise at the judge line
+ * instead of a reward: the visual twin of the choked, detuned stroke _badTap
+ * plays over it.
+ */
+const STRAY_COLOR = new THREE.Color(0x8e1119);
+
+/**
+ * PENALTY COOLDOWN — bill the mistake, not the panic.
+ *
+ * Only the PENALTY is gated. The dull stroke in _badTap still fires on every
+ * single press, so the pads never go dead under a fast hand and the input
+ * always answers; what the player stops paying for is the same mistake twice.
+ *
+ * The global gate does most of the work, and there are two real inputs behind
+ * the number:
+ *   • the mash. Eight presses inside 200 ms is one panic, not eight decisions.
+ *     At 220 ms that whole burst is billed once. Without it a lost player can
+ *     delete a chart's score in under a second, which ends the run emotionally
+ *     long before the galera meter ends it.
+ *   • the chord. Four fingers land over ~20-60 ms and one of them is always the
+ *     early one. Those fingers are in DIFFERENT lanes, so only a global gate
+ *     can stop one chord being charged three times.
+ *
+ * The per-lane gate is longer because stabbing one dead pad over and over is
+ * the same wrong idea repeated, not new information. 400 ms is a little under
+ * a beat at 160 BPM, so a player working a genuinely busy lane can still be
+ * billed for two separate mistakes inside a bar.
+ *
+ * Both are stamped with the INPUT event's timestamp rather than song time: that
+ * clock is monotonic for the life of the page, so a seek, a pause or a restart
+ * can never leave a stamp in the future and silently switch the penalty off.
+ */
+const STRAY_CD_MS = 220;
+const STRAY_CD_LANE_MS = 400;
+
+/**
  * How loud the synthesised drum sits under the record.
  *
  * The stroke the player just earned is already in the drum stem, at the instant
@@ -126,6 +176,8 @@ export class Game {
     this._rafId = 0;
     this._holdAccum = new Float32Array(8);
     this._pendingSwipe = new Map();   // pointerId -> { note, time }
+    this._strayT = 0;                 // input time of the last billed stray, any lane
+    this._strayLaneT = new Float64Array(8);   // ...and per lane
     this.debugEl = document.getElementById('debug');
     this.autoplay = false;            // attract / stress mode
     this._countIn = 99;
@@ -278,6 +330,7 @@ export class Game {
     if (!note) {
       this._feedbackTouch(lane, 0.3);
       this._badTap(lane);
+      this._strayPenalty(lane, time);
       this.stats.judgeMs = performance.now() - t0;
       return;
     }
@@ -285,8 +338,13 @@ export class Game {
     const delta = st - note.time;
     const grade = this.judge.gradeFor(delta, false);
     if (grade === GRADE.MISS) {
+      // Outside every window, so the note is left alive and un-judged. If the
+      // press was early the player can still land it; if it was late the miss
+      // collector will take it. Either way THIS press was a wrong stroke and is
+      // billed as one — the note's own fate is a separate account.
       this._feedbackTouch(lane, 0.3);
       this._badTap(lane, note);
+      this._strayPenalty(lane, time);
       return;
     }
 
@@ -321,16 +379,26 @@ export class Game {
     if (!note || note.state !== 0) {
       note = this.judge.findCandidate(lane, st, -1);
       refTime = st;
+      // A flick over a lane with no swipe note in it is not billed here: the
+      // pointerdown that started this gesture already went through _onDown,
+      // which either landed a tap or charged the stray for it. One finger, one
+      // bill.
       if (!note || note.type !== 'swipe') return;
     }
     this._pendingSwipe.delete(id);
 
     const delta = refTime - note.time;
     let grade = this.judge.gradeFor(delta, true);
-    if (grade === GRADE.MISS) return;
+    // The finger landed ON a swipe note, so _onDown deliberately charged
+    // nothing and parked it waiting for the gesture. The gesture has now
+    // arrived outside even the widened swipe window, so nothing else in the
+    // frame is going to bill this press: it is the swipe's own stray.
+    if (grade === GRADE.MISS) { this._strayPenalty(lane, time); return; }
 
     // Wrong direction still counts, one grade down. Being strict here reads as
     // broken on a phone; being free reads as pointless. One step is the deal.
+    // (Note this is a downgrade and not a fall-through, so it must NOT also be
+    // charged as a stray — the stroke did land.)
     const want = note.dir;
     const ok = want === dir || (want === 'U' && (dir === 'U' || dir === 'D'));
     if (!ok) grade = Math.min(GRADE.GOOD, grade + 1);
@@ -344,6 +412,10 @@ export class Game {
   }
 
   _onUp(lane, time, id) {
+    // A parked swipe that never became a gesture is NOT billed as a stray. The
+    // note is still un-judged, so the miss collector ages it out and _onMiss
+    // charges the full MISS for it — charging here as well would take one
+    // finger to court twice for one mistake.
     this._pendingSwipe.delete(id);
     if (this.state !== 'playing') return;
     const st = this.conductor.timeAt(time);
@@ -415,6 +487,49 @@ export class Game {
       rate: 0.72,
       duration: 0.13,
     });
+  }
+
+  /**
+   * ...and what that stroke COSTS.
+   *
+   * _badTap above is the sound; this is the bill. They are separate on purpose:
+   * the sound must answer every press so the pads always feel alive, while the
+   * bill is rate-limited so a panic is charged once (see STRAY_CD_MS).
+   *
+   * The feedback is deliberately the same vocabulary as _onMiss — same haptic,
+   * same duck, same shut of the drum stem, same red at the judge line — because
+   * to the record they are the same event: the bateria stopped being right. The
+   * only thing that differs is the word, so the player can tell which of the
+   * two mistakes they just made without having to interpret anything else.
+   */
+  _strayPenalty(lane, evTime) {
+    if (evTime - this._strayT < STRAY_CD_MS) return;
+    if (evTime - this._strayLaneT[lane] < STRAY_CD_LANE_MS) return;
+    this._strayT = evTime;
+    this._strayLaneT[lane] = evTime;
+
+    const lost = this.scoring.strayTap();
+    const st = this.songTime;
+
+    // The drummer played a stroke that is not in the record, so the record's
+    // drums stop — same shut, and the same slow one, as a missed note: a hard
+    // cut across a ringing surdo is a click, not a silence.
+    audio.openDrums(0, 0.09);
+    audio.duck(0.34, 0.2);
+    haptics.miss();
+
+    this.highway.flashLane(lane, 0.55);
+    this.rings.fire(laneX(lane, this.chart.lanes), 0.22, JUDGE_Z, st, {
+      radius: 1.5, life: 0.34, thickness: 0.3, color: STRAY_COLOR,
+    });
+    this.stage.addShake(0.06);
+
+    // Name the mistake and show the bill. No early/late sub-label: there was no
+    // note to be early or late for, and "CEDO" here would teach the wrong fix.
+    this.hud.popup(lost ? `${PT_STRAY} -${lost}` : PT_STRAY, 'miss',
+      this._laneScreenX(lane), this._judgeScreenY() - 30);
+    this.hud.setCombo(0, false);
+    bus.emit('note:stray', lane, lost);
   }
 
   _feedbackTouch(lane, amount) {
@@ -818,6 +933,8 @@ export class Game {
       comboFrac: (this.scoring.combo % 25) / 25,
       fever: this.scoring.fever,
       boost: this.curinga.boostActive,
+      boostFrac: this.curinga.boostFrac?.(st) ?? 0,
+      boostMult: this.curinga.boostMult,
       pulse: this.pulse,
       time: st,
       color1: this.theme.css.p,

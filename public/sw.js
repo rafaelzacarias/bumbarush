@@ -20,7 +20,7 @@
  *  list at all.
  */
 
-const VERSION = 'bm-v14';
+const VERSION = 'bm-v15';
 const SHELL = `${VERSION}-shell`;
 // Deliberately NOT versioned. The stems are 16 MB across both bois and their
 // contents are immutable, so tying them to the shell version would throw them
@@ -45,6 +45,13 @@ const SHELL_URLS = [
 /**
  * The chart list is generated, so the worker reads it rather than hardcoding
  * filenames that go stale the moment a toada is added.
+ *
+ * EVERY difficulty is precached, not just the one in `s.chart`. Difficulty is
+ * chosen on the song-select screen, offline, with no chance to fetch — a player
+ * who cached the game on wifi and picks DIFÍCIL on the bus would otherwise be
+ * handed a load error for a song the menu just told them was playable. The
+ * charts are JSON in the tens of KB, so carrying both costs nothing next to the
+ * stems we already refuse to precache.
  */
 async function precacheCharts(cache) {
   try {
@@ -52,7 +59,12 @@ async function precacheCharts(cache) {
     if (!res.ok) return;
     await cache.put('./songs.json', res.clone());
     const songs = await res.json();
-    await Promise.all(songs.map((s) => cache.add(`./${s.chart}`).catch(() => {})));
+    const urls = new Set();
+    for (const s of songs) {
+      if (s.chart) urls.add(s.chart);
+      for (const url of Object.values(s.charts || {})) if (url) urls.add(url);
+    }
+    await Promise.all([...urls].map((u) => cache.add(`./${u}`).catch(() => {})));
   } catch { /* first run may be offline already */ }
 }
 
