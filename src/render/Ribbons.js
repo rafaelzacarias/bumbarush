@@ -8,9 +8,9 @@ import { THEMES } from './Themes.js';
  * ============================================================================
  *
  *  Two draw calls:
- *    1. boards — five long thin quads carrying one scrolling LED strip: the
- *       front edge of the seating down both banks, the ring board across the
- *       far end, and the crest run along the top of each bank
+ *    1. boards — five long thin quads carrying TWO scrolling LED strips, one
+ *       per bank: the front edge of the seating down both banks, the ring
+ *       board across the far end, and the crest run along the top of each bank
  *    2. signs  — two illuminated panels above the far stands
  *
  *  Every photograph of the real Bumbódromo has these in it and the game had
@@ -21,9 +21,35 @@ import { THEMES } from './Themes.js';
  *  lines that follow the bowl, so in perspective they hand the eye a pair of
  *  converging rails that measure how long the arena is — the same job the
  *  crest board does, one storey lower and a great deal brighter. And they are
- *  the only surface in the arena that can SAY something: both bois, the town,
- *  the building. A stadium with no lettering in it is a stadium in no
- *  particular country.
+ *  the only surface in the arena that can SAY something.
+ *
+ *  WHAT EACH BOARD SAYS, AND WHAT COLOUR IT IS. This is now a function of the
+ *  boi the player picked in the menu, and it swaps live on setTheme:
+ *
+ *    - the bank the player's own torcida sits in keeps that boi's colour and
+ *      reads ONLY that boi's name, repeated, with the boi's own emblem between
+ *      the repeats (a heart for garantido, a star for caprichoso). Nothing
+ *      else is written on it — not the town, not the building, and above all
+ *      not the rival.
+ *    - the bank OPPOSITE turns GREEN and reads FESTIVAL DE PARINTINS.
+ *    - the far ring crosses both halves, so it does both: it changes colour
+ *      and message at the centre line like everything else here.
+ *
+ *  Green is the one board colour in this room that belongs to neither boi, and
+ *  it is not invented: the sponsor ribbon boards in the reference photographs
+ *  of the real Bumbódromo are a vivid green. That is what makes the away bank
+ *  readable as "the festival's board" rather than as "the rival's board with
+ *  the wrong words on it".
+ *
+ *  This SUPERSEDES the previous policy, which pinned each board's colour to
+ *  the stand it was bolted to and gave the whole ring one shared message
+ *  naming both bois, the town and the building. That policy existed to stop an
+ *  amber board reading CAPRICHOSO, and the rule it was protecting still holds
+ *  — a board is never lettered in a colour that contradicts what it says — but
+ *  it holds for free now: the boi board carries only its own boi's name in its
+ *  own colour, and the green board carries only the festival's.
+ *
+ *  A stadium with no lettering in it is a stadium in no particular country.
  *
  *  The text is drawn ONCE into a canvas at construction and scrolled by moving
  *  a UV offset, which is exactly how the real boards work and costs one float
@@ -93,40 +119,59 @@ import { THEMES } from './Themes.js';
  *       now, which is what an over-driven LED cell actually does, and the
  *       bound is then a constant computed on the CPU rather than a curve.
  *
- *  MEASURED NOW (readPixels, 712x1490 dpr2, galera 92, both bois, toggling
- *  group.visible and diffing; display luminance unless stated):
+ *  MEASURED (readPixels, 712x1490 dpr2, galera 92, both bois in ONE page
+ *  session so the second one is a live setTheme swap, toggling group.visible
+ *  and diffing; display luminance unless stated):
  *
- *                            caprichoso            garantido
- *    module, with            mean 91  p90 166     mean 90  p90 166
- *    module, without         mean 48  p90 130     mean 39  p90  79
- *    boards, with            mean 85  p90 151     mean 83  p90 150
- *    boards, without         mean 54  p90 132     mean 40  p90  80
- *    signs, with             mean 98  p90 167     mean 97  p90 167
- *    signs, without          mean 41  p90  81     mean 38  p90  71
+ *                            garantido             caprichoso
+ *    module, with            mean 89  p90 165     mean 88  p90 165
+ *    module, without         mean 40  p90  87     mean 47  p90 131
  *
  *  BOARD AGAINST CROWD on matched scanlines — board pixels against UNCHANGED
  *  pixels in the SAME ROW and within 60 device px of the board, because a band
- *  average sweeps in road, sky and apron and means nothing:
+ *  average sweeps in road, sky and apron and means nothing. Split by bank,
+ *  because the two banks are now two different boards:
  *
- *                        caprichoso        garantido
- *    bank uy 0.46-0.60    93 vs  56        87 vs  58
- *    bank uy 0.60-0.75    73 vs  80        71 vs  51
- *    far  uy 0.36-0.46   110 vs  84       103 vs  72
- *    far ring proper     104 vs 54 above / 85 below   100 vs 43 / 70
+ *                          the boi's own board      the festival green
+ *    gar night, uy .46-.60      87 vs  82               98 vs  44
+ *    gar night, uy .60-.75      79 vs 110               81 vs  35
+ *    gar night, far ring        97 vs  47              108 vs   9
+ *    cap night, uy .46-.60      87 vs  95               96 vs  39
+ *    cap night, uy .60-.75      51 vs 124               87 vs  36
+ *    cap night, far ring       100 vs  47              111 vs  10
  *
- *  The far ring is now the brightest thing on its own scanlines on both bois,
- *  which is what the reference photographs show and what it was reviewed for.
- *  The near lower ring (0.60-0.75) is the one row where caprichoso's crowd
- *  still edges it, and that crowd is pale shirts and the sand apron behind
- *  them rather than a surface.
+ *    far ring against the seating in its OWN columns, above / below:
+ *      gar night   own  97 vs 32 / 72      green 108 vs 17 / 17
+ *      cap night   own 100 vs 43 / 75      green 111 vs 19 / 25
  *
- *  BUDGET. The note corridor (uy 0.55..0.97, x 0.28..0.72) peaks at 227 with
- *  the module shown and 227 with it hidden, on both bois; the module owns
- *  between 2 and 118 pixels inside it, all antialiasing at its own boundary,
- *  peaking at display 9. The frame's area over the 189 bright cut goes DOWN
- *  when the module is shown (0.47 vs 0.57 cap, 0.43 vs 0.54 gar) because the
- *  boards occlude crowd hotter than they are; a live chant takes it to 0.81,
- *  against a budget of 2.5.
+ *    board mean RGB, which is the colour claim stated as a number:
+ *      gar night   left bank (142, 76, 48)   right bank ( 40, 111,  61)
+ *      cap night   left bank ( 46,106, 50)   right bank ( 46,  92, 135)
+ *
+ *  THE GREEN BOARD CLEARS THE CROWD IT SITS OVER BY 2.2x TO 11x on every row
+ *  of both nights, which is the thing to watch: it is an emitter, and the last
+ *  review's whole complaint was that these boards were net-dark. It has an
+ *  easier job than it looks, because the bank it is on is always the AWAY
+ *  bank, and Arena.js runs the away torcida at half the home one's band mean.
+ *
+ *  The one row where a board loses is the player's OWN near lower ring, and it
+ *  is not this change: those boards' colour uniforms are the same numbers they
+ *  have always been (written peak 0.730, the field quoted below), and what
+ *  moved under them is the crowd — Arena's near-camera packing put 20% more
+ *  bodies in exactly that band and took its mean up with them. The board is
+ *  bright; the people three metres in front of the camera, lit and hyped, are
+ *  brighter. That is the correct order for those two things to be in.
+ *
+ *  BUDGET. The note corridor (uy 0.55..0.97, x 0.28..0.72) peaks at 228 with
+ *  the module shown and 228 with it hidden on both bois at the high tier, and
+ *  225/225 and 224/224 at the low one; the module owns between 0 and 48 pixels
+ *  inside it, all antialiasing at its own boundary, and its hottest pixel
+ *  there measures 141 against 140 at the same pixel with the module HIDDEN.
+ *  The frame's area over the 189 bright cut goes DOWN when the module is shown
+ *  (0.57 vs 0.68 gar, 0.56 vs 0.63 cap) because the boards occlude crowd
+ *  hotter than they are; a live chant takes it to 0.68, against a budget of
+ *  2.5. Two draw calls at both tiers, 26 draws and 52.8k triangles in the
+ *  frame at high, 16 and 34.5k at low.
  *
  *  The composite's highlight chroma ceiling still forbids "bright AND
  *  saturated" in one pixel — a saturated fill grades to S 0.71 by display 0.77
@@ -143,10 +188,33 @@ import { THEMES } from './Themes.js';
 /* --------------------------------------------------------------------------
  * Canvas layout constants. Both textures are power-of-two so they can carry
  * mipmaps and repeat wrapping on a WebGL1 phone; both are at or under 1024
- * wide as budgeted. Together they are 1.25 MB of texture memory before mips.
+ * wide as budgeted. Together they are 2 MB of texture memory before mips.
  * -------------------------------------------------------------------------- */
 const RIB_TEX_W = 1024;
-const RIB_TEX_H = 128;      // ~2.5x the tallest the board ever draws on screen
+const RIB_ROW_H = 128;      // ~2.5x the tallest the board ever draws on screen
+
+/* TWO STRIPS, STACKED. The ring has to carry two different messages at once —
+ * the player's boi on their own bank, FESTIVAL DE PARINTINS on the bank
+ * opposite — and the cheapest way to do that inside one draw call and one
+ * texture is an atlas ROW PER BANK, selected in the fragment by the very same
+ * world-x test that already picks between the two colour palettes.
+ *
+ * CanvasTexture flips y, so canvas rows 0..127 are texture v 0.5..1.0 and
+ * belong to bank A (world x < 0), and canvas rows 128..255 are v 0.0..0.5 and
+ * belong to bank B (x > 0). A board's own v still runs 0..1 across its height;
+ * the fragment scales it into the half it wants.
+ *
+ * Mipmaps cannot leak one row into the other at any level this ships at. A
+ * board is nine device pixels tall at the far end and about fifty in the
+ * bottom corner of the frame, which selects mip 3 or 4, where one row is still
+ * eight to sixteen texels; and each row carries about twenty-four rows of
+ * black margin above and below its type, so the first level that could mix
+ * across the join is mixing black with black. */
+const RIB_TEX_H = RIB_ROW_H * 2;
+const RIB_ROW_V = RIB_ROW_H / RIB_TEX_H;   // what fraction of the atlas one row is
+const RIB_V_A = 0.5;        // bank A: board v 0..1 -> texture v 0.5..1.0
+const RIB_V_B = 0.0;        // bank B: board v 0..1 -> texture v 0.0..0.5
+
 const SIGN_TEX_W = 1024;
 const SIGN_TEX_H = 256;
 const SIGN_PANEL_W = 512;   // one panel per half of the sign texture
@@ -176,17 +244,35 @@ const SIGN_V0 = 1 - (SIGN_PANEL_TOP + SIGN_PANEL_H) / SIGN_TEX_H;
  * closest point the run is still in frame.
  *
  * It also means the message can grow a word without the letters shrinking:
- * a longer sentence makes the board's PASS longer instead. That is why both
- * bois can be named on one ring at the size the short version was measured at,
- * and both bois must share a letter size in any case — it is the same
- * building. */
+ * a longer sentence makes the board's PASS longer instead. That is why a
+ * nine-letter name and a twenty-one-letter sentence can share a ring at the
+ * size the first version was measured at, and they must share a letter size
+ * in any case — it is the same building, and half of it is in shot next to
+ * the other half. */
 const CAP_ROWS = 61;
 // Past this the letters stop being letters. A message long enough to need it
 // gives up cap height instead, because the tile is a fixed 1024 px and there
-// is no margin to overflow into — the next pass starts there. The festival
-// message lands at 0.41, but it is not the last word on this.
+// is no margin to overflow into — the next pass starts there. Neither of the
+// two messages gets anywhere near it (see RIB_CONDENSE).
 const CONDENSE_FLOOR = 0.30;
 const SIGN_CONDENSE_FLOOR = 0.45;
+
+/* The condense both rows are AIMED at, and the reason the aim exists at all.
+ *
+ * The two rows of the atlas hold different sentences but they are one texture
+ * with one pass-length uniform, so they must come out at ONE condense factor:
+ * two rows at different factors would mean two letter sizes and, worse, two
+ * scroll speeds in world units, which the far ring would show off by running
+ * both of them past the same point at once.
+ *
+ * So each row is REPEATED whatever whole number of times brings it closest to
+ * this width, the tighter of the two then sets the shared factor, and the
+ * looser row spends the difference on its gaps rather than on its letters.
+ * 0.42 is where the message this replaced landed (0.41), which is the whole
+ * point of quoting it: the letters keep the size they were measured and
+ * reviewed at. In practice the name repeats four times per pass and the
+ * festival sentence twice, and they land within 8% of each other. */
+const RIB_CONDENSE = 0.42;
 
 /* SIGN TYPE, in panel rows. The panel is 512 x 200 for a 145 x 59 px footprint
  * on the shipping frame, so one panel row is 0.296 screen px and a cap height
@@ -318,7 +404,30 @@ const HALO_ALPHA = 0.55;
  * at the same hue) rather than by scaling the field, which is also what an LED
  * cell driven past its rated current actually does. That mix has a hard bound
  * built into it: nothing can be brighter than uHot, so the soft ceiling the
- * old version needed is gone. */
+ * old version needed is gone.
+ *
+ * THE FESTIVAL GREEN runs through the same operators and the same ceilings,
+ * and it needs its own LUMINANCE TARGETS for one arithmetic reason: display
+ * luminance weights green at 0.7152, so green is the one hue that reaches the
+ * ceiling before it reaches its target. Both bois' fields end up CAPPED at
+ * peak 0.730 and land at display 109-112, which is why they match each other.
+ * A green asked for the same written luminance 0.62 arrives at display 145 —
+ * a third brighter than either boi's board, on the away bank, which is the
+ * quieter half of the room. So the green asks for less written luminance
+ * instead, and lands next to them:
+ *
+ *                       written peak     display L / max channel
+ *   green field, rest       0.604          121 / 153
+ *   green field, chant      0.678          150 / 169
+ *   green field, chase      0.724          168 / 179   still UNDER the cut
+ *   green glyph             0.781          186 / 192   crosses the cut
+ *   green emblem            0.615          136 / 155
+ *
+ * Note the third line. The boi field crosses the 0.74 bright cut on a chase
+ * (0.769) and the green field never does, because green buys its luminance in
+ * the channel the eye is most sensitive to rather than by driving one channel
+ * at the ceiling. The green board is therefore CHEAPER for the bloom budget
+ * than the board it replaces, at a display luminance 10% higher. */
 const LUMA_R = 0.2126, LUMA_G = 0.7152, LUMA_B = 0.0722;
 
 const FIELD_LEAD = 0.38, FIELD_WHITE = 0.28, FIELD_LUMA = 0.62, FIELD_CAP = 0.730;
@@ -330,6 +439,24 @@ const KEY_WHITE = 0.78, KEY_LUMA = 0.84, KEY_CAP = 0.850;
 const SINK_LUMA = 0.14, SINK_CAP = 0.400;
 const EMB_LEAD = 0.25, EMB_LUMA = 0.22, EMB_CAP = 0.520;
 const AIR_LUMA = 0.34, AIR_CAP = 0.520;
+
+/* The festival board's hue, quoted DIRECTLY IN WRITTEN SPACE rather than as a
+ * hex. THREE.Color colour-manages a hex from sRGB into the linear working
+ * space and that stretches the ratios between the channels — 0x33ff55 does not
+ * arrive as the green a designer picked — and what this shader writes goes
+ * straight into an SRGB8 target, so the numbers below ARE the ones the display
+ * sees graded. A pure-ish 525 nm LED green with a little blue in it, which is
+ * what the boards in the photographs are, plus a chartreuse for the emblems so
+ * a heart or a star reads as a mark on the field rather than as a hole in it.
+ *
+ * Neither of these is either boi's colour and neither can be mistaken for one:
+ * that is the entire requirement. leadGreen is a NO-OP on both of them (it
+ * lends the peak channel's height to green and green is already the peak),
+ * which is the same fact as the luminance note above, seen from the other end. */
+const FEST_LED = new THREE.Color(0.10, 1.00, 0.34);
+const FEST_PRIMARY = new THREE.Color(0.55, 1.00, 0.10);
+const FEST_TUNE = { field: 0.50, hot: 0.740, glyph: 0.755, neon: 0.55 };
+const BOI_TUNE = { field: FIELD_LUMA, hot: HOT_LUMA, glyph: GLYPH_LUMA, neon: NEON_LUMA };
 
 /* The bezel the lit field is set into, as a fraction of the field, and where
  * the lit band starts and ends across the board. A board with no bezel is a
@@ -350,22 +477,39 @@ const V_LIT_LO = 0.105, V_LIT_HI = 0.895;
 const SHADE = 0.50;
 const SHADE_BLUR = 0.12;
 
-/* Which boi owns which bank. This is not ours to choose: Arena.js paints the
- * crowd with `mine = step(0, aSide * uMySide)` and uMySide is -1 for
- * garantido, so the bank at x < 0 is garantido's torcida and the bank at
- * x > 0 is caprichoso's, on both nights. The boards follow the SEATING, not
- * the player, which is the whole point — the red half of the room and the blue
- * half of the room have to stay where they are or the strongest idea in the
- * scene stops being an idea.
+/* Which boi's TORCIDA sits on which bank. This part is not ours to choose and
+ * has not changed: Arena.js paints the crowd with
+ * `mine = step(0, aSide * uMySide)` and uMySide is -1 for garantido, so the
+ * bank at x < 0 is garantido's people and the bank at x > 0 is caprichoso's,
+ * on both nights. The red half of the room and the blue half of the room stay
+ * where they are.
+ *
+ * What the boards do with that is the thing the player asked for and it is a
+ * different rule from the crowd's. A board takes its boi's colour and its
+ * boi's NAME only on the bank the player's own torcida is in; the bank
+ * opposite goes green and carries the festival. So these two constants are
+ * still the map from world x to a bank, but the palette that bank gets is
+ * chosen per run, in boardPalettes() \u2014 not fixed here.
  *
  * SEAM is the half-width, in world units, of the crossfade between the two.
  * It only ever bites on the far ring, which runs the whole way across; the
  * side runs are wholly one side or the other. At the far end one world unit is
- * about ten device pixels, so 1.6 is a 30 px transition — short enough to read
- * as a join between two boards and long enough not to alias. */
+ * about ten device pixels, so 1.6 is a 30 px transition \u2014 short enough to read
+ * as a join between two boards and long enough not to alias.
+ *
+ * WIPE is the same join for the LETTERING, and it is deliberately much tighter
+ * than the colour's. Thirty pixels is a good length to change colour over and
+ * a terrible one to change sentence over: two messages at half strength on top
+ * of each other for thirty pixels is a smudge, not a transition. At 0.15 of
+ * the seam the words change over about ten device pixels, which at nine pixels
+ * of board height is one letter \u2014 it reads as the butt joint between two
+ * boards, which is what it is. It cannot alias, because both rows are sampled
+ * unconditionally with their own smooth derivatives and only the BLEND between
+ * them is sharp. */
 const LEFT_BOI = 'garantido';
 const RIGHT_BOI = 'caprichoso';
 const SEAM = 1.6;
+const WIPE = 0.15;
 
 
 /* The canvas is a MASK ATLAS, not a picture, and it now carries three separate
@@ -395,12 +539,33 @@ const INK_LAMP = '#0000ff';
  * construction, and never repainted per frame. Nothing here is fetched. */
 const BOARD_FONT = '800 %PXpx "Arial Narrow", "Helvetica Neue", Helvetica, Arial, sans-serif';
 
-/* The boi's own epithet, which is what the real boards and the real signage
- * actually carry. Not in Themes.js, and Themes.js is not ours to edit. */
+/* The boi's own epithet, which is what the real signage actually carries. Not
+ * in Themes.js, and Themes.js is not ours to edit.
+ *
+ * Garantido's is 22 characters against Caprichoso's 17, which is why the
+ * second line below sizes itself instead of trusting one constant: at a fixed
+ * cap height the condense needed to fit this in would take the letters under
+ * six screen pixels wide and the line would stop being readable. */
 const MOTTO = {
-  garantido: 'O BOI DO POVÃO',
+  garantido: 'PORTAL DO ENCANTAMENTO',
   caprichoso: 'BRINQUEDO DO POVO',
 };
+
+/* What the two rows of the ring say.
+ *
+ * The player's own bank gets THE BOI'S NAME AND NOTHING ELSE. That is the
+ * instruction and it is also the better board: a torcida's ribbon is a chant
+ * written down, and a chant is one word. The emblem between the repeats is not
+ * decoration, it is the beat \u2014 without a mark the wrap reads GARANTIDOGARANTIDO
+ * and with one it reads as a rhythm, which is the only thing that survives at
+ * the far end anyway, where a letter is four device pixels wide.
+ *
+ * The bank opposite gets the festival, because that is the one thing said in
+ * this building that is not either boi's to say. Its separators ALTERNATE the
+ * heart and the star: the festival belongs to both bois equally, and a green
+ * board carrying only one of the two marks would be quietly taking a side. */
+const FEST_TEXT = 'FESTIVAL DE PARINTINS';
+const BOI_MOTIF = { garantido: 'heart', caprichoso: 'star' };
 
 const font = (px) => BOARD_FONT.replace('%PX', String(Math.round(px)));
 
@@ -456,15 +621,22 @@ const mixCol = (a, b, t) => new THREE.Color(
 const WHITE = new THREE.Color(1, 1, 1);
 
 /**
- * One bank's whole palette. Called for BOTH bois whatever the player picked,
- * because the boards belong to the seating: see LEFT_BOI.
+ * One board's whole palette.
+ *
+ * `tune` carries the four LUMINANCE TARGETS, because they are the one thing
+ * that cannot be shared between a boi's hue and the festival green: the
+ * operators below normalise WRITTEN luminance and the display response then
+ * weights green at 0.7152, so the same target lands a red board and a green
+ * board 36 display values apart. The ceilings (*_CAP) are NOT tunable and are
+ * the same numbers for every palette \u2014 they are the bloom contract, and the
+ * whole point of them is that no colour in this module gets to negotiate.
  *
  *  field  the lit LED field. This is the module's subject and where all the
  *         colour is; everything else is measured against it.
  *  hot    what the field mixes toward under the chase and the chant. Near
- *         white at the same hue, one step over the bright cut, and it is the
- *         hard upper bound on anything the field can become.
- *  glyph  the board lettering. Near white, 1.5x the field — an LED wall, not
+ *         white at the same hue, and it is the hard upper bound on anything
+ *         the field can become.
+ *  glyph  the board lettering. Near white, 1.5x the field \u2014 an LED wall, not
  *         a motorway sign.
  *  neon   the emblems between the words on the boards.
  *  plate  the SIGN's field. This is the polarity flip the review asked for:
@@ -476,20 +648,52 @@ const WHITE = new THREE.Color(1, 1, 1);
  *         display luminance 16-20 against a plate at 168.
  *  emb    the sign's emblems, a step up from the ink so a star reads as a mark
  *         rather than as a hole.
+ *
+ * The last four are the SIGNAGE's, and the signage is built from the two bois
+ * and never from the festival palette, so a green plate/key/sink/emb is
+ * computed and never sampled. Four multiplies at construction is a cheaper
+ * price than a second function that could drift out of step with this one.
  */
-function bankPalette(theme) {
+function bankPalette(theme, tune) {
+  const T = tune || BOI_TUNE;
   const led = theme.led, primary = theme.primary;
   return {
-    field: atLuma(mixCol(leadGreen(led, FIELD_LEAD), WHITE, FIELD_WHITE), FIELD_LUMA, FIELD_CAP),
-    hot: atLuma(mixCol(led, WHITE, HOT_WHITE), HOT_LUMA, HOT_CAP),
-    glyph: atLuma(mixCol(led, WHITE, GLYPH_WHITE), GLYPH_LUMA, GLYPH_CAP),
-    neon: atLuma(mixCol(leadGreen(primary, NEON_LEAD), WHITE, NEON_WHITE), NEON_LUMA, NEON_CAP),
+    field: atLuma(mixCol(leadGreen(led, FIELD_LEAD), WHITE, FIELD_WHITE), T.field, FIELD_CAP),
+    hot: atLuma(mixCol(led, WHITE, HOT_WHITE), T.hot, HOT_CAP),
+    glyph: atLuma(mixCol(led, WHITE, GLYPH_WHITE), T.glyph, GLYPH_CAP),
+    neon: atLuma(mixCol(leadGreen(primary, NEON_LEAD), WHITE, NEON_WHITE), T.neon, NEON_CAP),
     plate: atLuma(mixCol(led, WHITE, PLATE_WHITE), PLATE_LUMA, PLATE_CAP),
     key: atLuma(mixCol(led, WHITE, KEY_WHITE), KEY_LUMA, KEY_CAP),
     sink: atLuma(led, SINK_LUMA, SINK_CAP),
     emb: atLuma(leadGreen(primary, EMB_LEAD), EMB_LUMA, EMB_CAP),
   };
 }
+
+/**
+ * The two palettes the BOARDS run on, as a pair indexed by bank: A is the bank
+ * at world x < 0 and B the bank at x > 0, which is the order the fragment
+ * picks them in.
+ *
+ * One of the two is always the festival green and the other is always the
+ * player's own boi, and which is which is the whole of the change: garantido's
+ * torcida sits at x < 0, so playing garantido puts the boi's palette on A and
+ * the green on B, and playing caprichoso does the opposite. Neither bank ever
+ * gets the RIVAL's palette, which is what makes it impossible to letter a
+ * board in a colour that contradicts what it says \u2014 there is no rival colour
+ * in the boards at all any more.
+ */
+function boardPalettes(theme) {
+  const key = theme && THEMES[theme.key] ? theme.key : LEFT_BOI;
+  const mine = bankPalette(THEMES[key]);
+  const fest = bankPalette({ led: FEST_LED, primary: FEST_PRIMARY }, FEST_TUNE);
+  return key === RIGHT_BOI ? { A: fest, B: mine } : { A: mine, B: fest };
+}
+
+/* Which member of a palette feeds which uniform. This is where the two
+ * polarities live: a board is a bright coloured field with near-white type on
+ * it, and the signage is a white light box with the boi's ink cut out of it. */
+const boardRoles = (p) => ({ field: p.field, ink: p.glyph, motif: p.neon, hot: p.hot, lamp: p.glyph });
+const signRoles = (p) => ({ field: p.plate, ink: p.sink, motif: p.emb, hot: p.key, lamp: p.key });
 
 /**
  * The lit air the whole module veils toward with distance. It belongs to the
@@ -603,7 +807,7 @@ export class Ribbons {
 
     this.ribCanvas = this._canvas(RIB_TEX_W, RIB_TEX_H);
     this.signCanvas = this._canvas(SIGN_TEX_W, SIGN_TEX_H);
-    this._paintRibbon();
+    this._paintRibbon(theme);
     this._paintSign(theme);
 
     this.ribTex = new THREE.CanvasTexture(this.ribCanvas);
@@ -643,12 +847,18 @@ export class Ribbons {
 
   /* ------------------------------------------------------------------ */
   /**
-   * The scrolling strip: both bois, the town and the building, each name
-   * followed by its own emblem. Real boards carry sponsors; this one carries
-   * the identity, because a fake sponsor is the fastest way to make a room
-   * look like stock footage.
+   * The two scrolling strips, painted into one atlas: the player's own boi on
+   * the row belonging to the bank their torcida sits in, and the festival on
+   * the row belonging to the bank opposite. Real boards carry sponsors; these
+   * carry the identity, because a fake sponsor is the fastest way to make a
+   * room look like stock footage.
+   *
+   * This takes a theme, and that is the whole reason it exists as a function
+   * of one: what the player's bank says IS the player's boi, so a version of
+   * this that only ran at construction would be right for the first song of a
+   * session and wrong for every song after it. setTheme repaints.
    */
-  _paintRibbon() {
+  _paintRibbon(theme) {
     const ctx = this.ribCanvas.getContext('2d');
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#000';
@@ -656,60 +866,64 @@ export class Ribbons {
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
 
-    /* WHAT THE RING SAYS. Both bois, and the town, and the building.
-
-       It used to be the PLAYER's boi and the player's batucada, which was fine
-       while every board in the ring was the same colour. It is not fine now
-       that the left bank is lit garantido and the right bank caprichoso
-       whoever is playing: an amber board reading CAPRICHOSO is a worse mistake
-       than the one it was fixing. A ring board that runs the whole way round a
-       building shared by two bois belongs to the FESTIVAL, so it carries both
-       of them, each with its own emblem behind it, and the colour of the half
-       of the bowl it is bolted to says which torcida is sitting under it.
-
-       Length is why this is safe: 38 characters against the 36-47 the old
-       message ran to, so the condense lands in the same place and the letters
-       keep the size they were measured at. */
-    const items = [
-      { text: THEMES.garantido.name },
-      { motif: 'heart' },
-      { text: THEMES.caprichoso.name },
-      { motif: 'star' },
-      { text: 'PARINTINS' },
-      { motif: 'star' },
-      { text: 'BUMBÓDROMO' },
-      { motif: 'heart' },
-    ];
+    /* ONE NAME on the player's bank, the festival opposite. Nothing else is
+       written on either row: no rival, no town, no building. The board a
+       torcida is sitting under says who they are and says it again. */
+    const key = theme && THEMES[theme.key] ? theme.key : LEFT_BOI;
+    const mineUnit = () => [{ text: THEMES[key].name }, { motif: BOI_MOTIF[key] }];
+    const festUnit = (i) => [{ text: FEST_TEXT }, { motif: i % 2 ? 'star' : 'heart' }];
 
     // Type at the height the board wants, laid out at its NATURAL width, then
     // squeezed into the tile. See CAP_ROWS for why round this way.
     let px = 84;
     ctx.font = font(px);
     px *= CAP_ROWS / capOf(ctx, px);
-    const layout = (size) => {
+    const layout = (size, items) => {
       ctx.font = font(size);
       const track = size * 0.05;
       const w = items.map((it) => (it.motif ? size * 0.86 : runWidth(ctx, it.text, track)));
       const content = w.reduce((a, b) => a + b, 0);
       const gap = size * 0.42;
-      return { track, w, content, gap, sx: RIB_TEX_W / (content + items.length * gap) };
+      return { track, w, content, natural: content + items.length * gap };
     };
-    let L = layout(px);
-    if (L.sx < CONDENSE_FLOOR) { px *= L.sx / CONDENSE_FLOOR; L = layout(px); }
-    const track = L.track;
-    const w = L.w;
-    let gap = L.gap;
-    let sx = L.sx;
-    if (sx > 1) {
-      // Short sentence: do not stretch the letters, just let it breathe.
-      sx = 1;
-      gap = (RIB_TEX_W - L.content) / items.length;
-    }
 
-    /* Half a gap of lead-in, half of run-out: the tile seam then falls in the
-       middle of a gap and the wrap is invisible. The sentence ending on a
-       motif is the other half of that — the wrap reads as one more separator
-       rather than as BUMBÓDROMOGARANTIDO. */
+    /* How many times each message goes round one texture pass. Both rows aim
+       at the same natural width (see RIB_CONDENSE) precisely so that ONE
+       condense factor can serve both of them, and the count is a whole number
+       because a message that wrapped mid-word at the tile seam would show it
+       every 17 board heights, for ever.
+
+       The festival row is forced EVEN because its separators alternate: an odd
+       count puts a heart next to a heart across the seam, which is the one
+       place the tiling is visible. The counts land at four and two. */
+    const repeats = (unit, even) => {
+      const n = Math.max(1, Math.round((RIB_TEX_W / RIB_CONDENSE) / layout(px, unit(0)).natural));
+      return even ? Math.max(2, 2 * Math.round(n / 2)) : n;
+    };
+    const build = (n, unit) => {
+      const out = [];
+      for (let i = 0; i < n; i++) out.push(...unit(i));
+      return out;
+    };
+    const mineItems = build(repeats(mineUnit, false), mineUnit);
+    const festItems = build(repeats(festUnit, true), festUnit);
+
+    let M = layout(px, mineItems);
+    let F = layout(px, festItems);
+    // The WIDER row sets the shared condense; the other spends the difference
+    // on its gaps a few lines down, never on its letters. Two rows at two
+    // letter sizes would be two scroll speeds in world units as well, and the
+    // far ring runs both of them past the same point at once.
+    let sx = RIB_TEX_W / Math.max(M.natural, F.natural);
+    if (sx < CONDENSE_FLOOR) {
+      px *= sx / CONDENSE_FLOOR;
+      M = layout(px, mineItems);
+      F = layout(px, festItems);
+      sx = RIB_TEX_W / Math.max(M.natural, F.natural);
+    }
+    // Short message: do not stretch the letters, just let it breathe.
+    sx = Math.min(1, sx);
+
     /* THE UNLIT SURROUND. Every mark below is painted with a soft shadow in
        the LAMP channel, which the boards read back as cells that are not being
        driven. It has to exist because the field is now four times the value it
@@ -728,29 +942,51 @@ export class Ribbons {
     ctx.shadowBlur = px * SHADE_BLUR;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
+    ctx.font = font(px);
 
-    ctx.setTransform(sx, 0, 0, 1, 0, 0);
-    const base = RIB_TEX_H * 0.5 + CAP_ROWS * 0.5;
-    let x = gap * 0.5;
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].motif) {
-        ctx.fillStyle = INK_MOTIF;
-        drawMotif(ctx, items[i].motif, x + w[i] * 0.5, RIB_TEX_H * 0.5, px * 0.40);
-      } else {
-        ctx.fillStyle = INK_TYPE;
-        drawTracked(ctx, items[i].text, x, base, track);
+    /* Half a gap of lead-in, half of run-out: the tile seam then falls in the
+       middle of a gap and the wrap is invisible. Both messages ending on a
+       motif is the other half of that — the wrap reads as one more separator
+       rather than as GARANTIDOGARANTIDO. */
+    const drawRow = (rowTop, L, items) => {
+      // Whatever the shared condense left over goes into this row's gaps, so
+      // both rows fill a pass exactly and therefore wrap at the same place.
+      const gap = (RIB_TEX_W / sx - L.content) / items.length;
+      const mid = rowTop + RIB_ROW_H * 0.5;
+      const base = mid + CAP_ROWS * 0.5;
+      ctx.setTransform(sx, 0, 0, 1, 0, 0);
+      let x = gap * 0.5;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].motif) {
+          ctx.fillStyle = INK_MOTIF;
+          drawMotif(ctx, items[i].motif, x + L.w[i] * 0.5, mid, px * 0.40);
+        } else {
+          ctx.fillStyle = INK_TYPE;
+          drawTracked(ctx, items[i].text, x, base, L.track);
+        }
+        x += L.w[i] + gap;
       }
-      x += w[i] + gap;
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    };
+
+    /* Canvas rows 0..127 are bank A (world x < 0) and 128..255 are bank B,
+       because CanvasTexture flips y. Garantido's torcida is the bank at x < 0,
+       so the boi's own row is the top half on a garantido night and the bottom
+       half on a caprichoso one, and the festival takes whichever is left. */
+    const mineIsB = key === RIGHT_BOI;
+    drawRow(0, mineIsB ? F : M, mineIsB ? festItems : mineItems);
+    drawRow(RIB_ROW_H, mineIsB ? M : F, mineIsB ? mineItems : festItems);
+
     ctx.shadowBlur = 0;
     ctx.shadowColor = 'transparent';
 
     /* And the payback: one texture pass now spans (1 / uScale) board heights
        of run instead of a fixed number of world units, so the condense above
        is undone exactly and every board in the ring — 0.86, 0.94 and 1.15
-       units tall — carries the same letter, scaled by its own height. */
-    this._uScale = (sx * RIB_TEX_H) / RIB_TEX_W;
+       units tall — carries the same letter, scaled by its own height. It is
+       the ROW height that divides here, not the atlas height: a board's own
+       height maps to one row, not to both. */
+    this._uScale = (sx * RIB_ROW_H) / RIB_TEX_W;
   }
 
   /* ------------------------------------------------------------------ */
@@ -763,26 +999,25 @@ export class Ribbons {
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
 
-    /* WHICH HALF THE BOI'S NAME GOES ON. The left bank is garantido's torcida
-       and the right bank is caprichoso's, permanently, and each panel is now
-       lettered in the ink of the bank it stands over. So the name panel has to
-       move: CAPRICHOSO above the caprichoso stand and GARANTIDO above the
-       garantido one, or the sign is a boi's name written in the rival's
-       colour. PARINTINS takes whichever half is left, and carries that bank's
-       hue — which is the truthful arrangement anyway, since the town belongs
-       to both of them. */
-    const motif = theme.key === 'garantido' ? 'heart' : 'star';
-    const nameRight = theme.key === RIGHT_BOI;
-    this._paintPanel(ctx, nameRight ? SIGN_PANEL_W : 0, {
-      big: theme.name,
-      small: MOTTO[theme.key] || theme.band,
-      flank: motif,
+    /* EACH BANK GETS ITS OWN BOI, ALWAYS — the sign does not change when the
+       player picks a side, and it deliberately does NOT follow the rule the
+       boards below it now follow. The left bank is garantido's torcida and the
+       right is caprichoso's, permanently, and each panel is lettered in the
+       ink of the bank it stands over, so the only arrangement that is not a
+       boi's name written in the rival's colour is one panel per boi, each over
+       its own people. That is also what the building actually does: both
+       currais are named up there all night, and neither name goes away because
+       the other boi is the one currently singing. A ribbon board is a chant
+       and changes with who is singing; a sign is a nameplate and does not. */
+    const rightKey = RIGHT_BOI;
+    const leftKey = rightKey === 'garantido' ? 'caprichoso' : 'garantido';
+    const panelFor = (key) => ({
+      big: (THEMES[key] || {}).name || key.toUpperCase(),
+      small: MOTTO[key] || (THEMES[key] || {}).band || '',
+      flank: key === 'garantido' ? 'heart' : 'star',
     });
-    this._paintPanel(ctx, nameRight ? 0 : SIGN_PANEL_W, {
-      big: 'PARINTINS',
-      small: 'AMAZONAS',
-      flank: 'bull',
-    });
+    this._paintPanel(ctx, 0, panelFor(leftKey));
+    this._paintPanel(ctx, SIGN_PANEL_W, panelFor(rightKey));
   }
 
   _paintPanel(ctx, x0, spec) {
@@ -860,8 +1095,24 @@ export class Ribbons {
     ctx.font = font(px2);
     px2 *= SIGN_SMALL_CAP / capOf(ctx, px2);
     ctx.font = font(px2);
-    const track2 = px2 * 0.03;
-    const sw = runWidth(ctx, spec.small, track2);
+    let track2 = px2 * 0.03;
+    let sw = runWidth(ctx, spec.small, track2);
+
+    /* A LONG line buys its width out of its HEIGHT, not out of its letters.
+       Condensing is the cheaper-looking option right up until the letters get
+       narrow enough that the minification eats their stems, and a 22-character
+       motto at the full cap height needs a 0.42 condense — about 5.9 screen px
+       per character, which is a texture rather than a sentence. Below the floor
+       the type shrinks instead, so the line stays SET rather than squeezed, and
+       the size hierarchy against the name above it survives either way. This is
+       the same trade the big line already makes a few lines up. */
+    const fit = inner / sw;
+    if (fit < SIGN_CONDENSE_FLOOR) {
+      px2 *= fit / SIGN_CONDENSE_FLOOR;
+      ctx.font = font(px2);
+      track2 = px2 * 0.03;
+      sw = runWidth(ctx, spec.small, track2);
+    }
     const sx2 = Math.min(1, inner / sw, sx * SIGN_SMALL_LOOSE);
     ctx.setTransform(sx2, 0, 0, 1, cx * (1 - sx2), 0);
     ctx.fillStyle = INK_TYPE;
@@ -885,8 +1136,10 @@ export class Ribbons {
          u increases toward SCREEN RIGHT on every run — on the +x bank that is
          +z, on the -x bank it is -z, and across the far end it is +x — so a
          single scroll uniform moves every board's text the same way and the
-         whole ring reads as one message going round, which is what the eye
-         checks first and the only thing that would give the trick away. */
+         ring reads as one system of boards rather than as five, which is what
+         the eye checks first and the only thing that would give the trick
+         away. The two banks say different things now; they must still say them
+         in the same direction, at the same speed. */
       const uPerUnit = 1 / r.h;
       let a, b, u0, u1;
       if (r.axis === 'z') {
@@ -903,8 +1156,11 @@ export class Ribbons {
       /* Which bank each end of the run stands on, in units of the seam's own
          half width, UNCLAMPED — the clamp belongs in the fragment. A side run
          is 3.5 or 19 seams out on one side and interpolates to no purpose; the
-         far ring runs from -16 to +16 and its interpolation IS the join
-         between the red half of the room and the blue half. */
+         far ring runs from -16 to +16 and its interpolation IS the join, where
+         the boi's board becomes the festival's. On the shipping camera that
+         join sits behind the highway deck, so the changeover is not even in
+         shot — the ring simply arrives out of the road one colour on the left
+         and the other on the right. */
       this._quad(pos, uvs, meta, a, b, r.h, u0, u1, 0, 1, r.i, a[0] / SEAM, b[0] / SEAM);
     }
 
@@ -919,6 +1175,9 @@ export class Ribbons {
 
     this.boardMat = this._material(theme, this.ribTex, {
       sign: 0,
+      // One palette is the player's boi and the other is the festival green;
+      // which is which follows the player's own bank. See boardPalettes.
+      pal: boardPalettes(theme),
       uScale: this._uScale,
       vLit: new THREE.Vector2(V_LIT_LO, V_LIT_HI),
       // Field, then ink. See uVeil in the shader for why the boards are veiled
@@ -991,6 +1250,11 @@ export class Ribbons {
 
     this.signMat = this._material(theme, this.signTex, {
       sign: 1,
+      /* The SIGNAGE is untouched by the boards' rule: each panel keeps the ink
+         of the bank it stands over, permanently, on both nights. Both currais
+         are named up there all night in the real building, and neither name
+         goes away because the other boi is the one currently singing. */
+      pal: { A: bankPalette(THEMES[LEFT_BOI]), B: bankPalette(THEMES[RIGHT_BOI]) },
       // The panels address their texture directly, so no pass scaling.
       uScale: 1,
       // No frame to carve out of the quad: the panel's border is painted into
@@ -1041,21 +1305,22 @@ export class Ribbons {
   /* ------------------------------------------------------------------ */
   /**
    * Both meshes share one shader. The five colour uniforms come in PAIRS — A
-   * is the bank at x < 0 and B the bank at x > 0 — and the fragment picks
-   * between them on the vertex's own world position, so the boards belong to
-   * the seating rather than to whoever is playing. Which member of each bank's
-   * palette feeds which uniform is where the two polarities live: the boards
-   * take a bright coloured field with near-white type on it, the signage takes
-   * a white light box with the boi's ink cut out of it.
+   * is the bank at world x < 0 and B the bank at x > 0 — and the fragment
+   * picks between them on the vertex's own world position. WHAT goes in the
+   * pair is the caller's business and the two meshes answer it differently:
+   * the signage puts one boi in each, permanently, because a panel names the
+   * curral underneath it; the boards put the PLAYER'S boi on the player's own
+   * bank and the festival green on the bank opposite, and swap on setTheme.
+   *
+   * The same A/B pick also chooses which ROW OF THE MASK ATLAS the fragment
+   * reads, so the colour and the message can never disagree about which side
+   * of the building they are on — they are one decision, made once, from one
+   * number.
    */
   _material(theme, tex, opts) {
     const sign = opts.sign === 1;
-    const A = bankPalette(THEMES[LEFT_BOI]);
-    const B = bankPalette(THEMES[RIGHT_BOI]);
-    const pick = (p) => (sign
-      ? { field: p.plate, ink: p.sink, motif: p.emb, hot: p.key, lamp: p.key }
-      : { field: p.field, ink: p.glyph, motif: p.neon, hot: p.hot, lamp: p.glyph });
-    const a = pick(A), b = pick(B);
+    const roles = sign ? signRoles : boardRoles;
+    const a = roles(opts.pal.A), b = roles(opts.pal.B);
     return new THREE.ShaderMaterial({
       uniforms: {
         uTex: { value: tex },
@@ -1169,11 +1434,13 @@ export class Ribbons {
           ui = max(ui, rbSlab(sc.x, 0.455, 0.565, 0.030) * rbSlab(uy, 0.17, 0.34, 0.05));
           ui = min(ui, 1.0);
 
-          /* ---- which bank ---------------------------------------------
+          /* ---- which bank, and therefore which board ------------------
              vMeta.z is world x in seam half-widths. Arena.js puts garantido's
              torcida on the bank at x < 0 and caprichoso's at x > 0 whoever is
-             playing, and these boards belong to the seating they are bolted
-             to, not to the player. On the side runs this resolves to a
+             playing, so this one number says which half of the room a fragment
+             is in — and the CPU has already loaded the A and B uniforms so
+             that the player's own boi is on the player's own side and the
+             festival green is opposite. On the side runs this resolves to a
              constant; on the far ring it is the join across the middle of the
              building, which is exactly where the two torcidas meet. */
           float bank = clamp(vMeta.z * 0.5 + 0.5, 0.0, 1.0);
@@ -1190,7 +1457,30 @@ export class Ribbons {
           float lit = rbSlab(v, uVLit.x, uVLit.y, 0.040);
           float edge = rbSlab(v, 0.010, 0.990, 0.010);
 
-          vec4 t = texture2D(uTex, vUv);
+          /* ---- which MESSAGE ------------------------------------------
+             The mask atlas carries a row per bank: the player's boi's name on
+             the row for their own side, FESTIVAL DE PARINTINS on the other.
+             The board's own v runs 0..1 across its height and is scaled into
+             the half it wants; the signage has one full-height texture of its
+             own, so uSign turns the halving off and both taps land on the same
+             pixel there.
+
+             BOTH rows are sampled unconditionally and the choice is made by
+             blending the results. Selecting the row inside the texture
+             coordinate instead would put a step in dFdy(uv) at the join, and a
+             derivative that jumps half a texture picks the 1x1 mip for that
+             column: one grey pixel-wide stripe down the exact middle of the
+             far ring, which is the middle of the frame. Two taps on a surface
+             this small is the cheaper answer by a wide margin.
+
+             The blend is much tighter than the colour's crossfade — see WIPE.
+             Thirty pixels is a good distance to change colour over and a
+             terrible one to change sentence over. */
+          highp float vScale = mix(${RIB_ROW_V.toFixed(3)}, 1.0, uSign);
+          highp float vRowA = ${RIB_V_A.toFixed(3)} * (1.0 - uSign);
+          vec4 tA = texture2D(uTex, vec2(vUv.x, vUv.y * vScale + vRowA));
+          vec4 tB = texture2D(uTex, vec2(vUv.x, vUv.y * vScale + ${RIB_V_B.toFixed(3)}));
+          vec4 t = mix(tA, tB, smoothstep(${(0.5 - WIPE).toFixed(3)}, ${(0.5 + WIPE).toFixed(3)}, bank));
           float glyphM = t.r;                     // the lettering
           float motifM = t.g;                     // stars, hearts, bulls
           float lampM = t.b;                      // the light box's own frame
@@ -1307,19 +1597,46 @@ export class Ribbons {
 
   /* ------------------------------------------------------------------ */
   /**
-   * A theme swap repaints the SIGN — its name panel moves to whichever bank
-   * that boi's torcida sits on, and its motto changes — but it does not touch
-   * the ring, which carries both bois and the town and is the same on either
-   * night, and it does NOT touch a single colour uniform. The two banks'
-   * palettes are built from THEMES and are identical on both nights, which is
-   * the whole of P8: the left bank is garantido's and the right bank is
-   * caprichoso's whoever is playing. The only thing the theme owns here is the
-   * AIR, because that is the room and not the boi.
+   * A theme swap is a REBUILD OF WHAT THE BOARDS SAY AND WHAT COLOUR THEY ARE,
+   * and it has to be, because the player picks a boi from the menu before
+   * every run. Three things move together and none of them may move without
+   * the others:
+   *
+   *   - the mask atlas is repainted, so the row belonging to the player's own
+   *     bank carries the new boi's name and the other row keeps the festival;
+   *   - the board material's A/B colour pair is reloaded, so the palette on
+   *     each bank matches the row that bank reads;
+   *   - the pass length goes with them, because GARANTIDO and CAPRICHOSO are
+   *     not the same width and the condense that fits them into the tile is
+   *     therefore not the same number. Forget this one and the letters silently
+   *     come out 4% wider on one boi than the other.
+   *
+   * The SIGN is repainted too, but for the reason it always was: each panel
+   * carries the motto of the bank it stands over and neither panel changes
+   * side. It is not part of the boards' rule.
+   *
+   * The AIR belongs to the theme as well, because it is the room's own
+   * atmosphere rather than any board's identity.
    */
   setTheme(theme) {
     this.theme = theme;
+
+    this._paintRibbon(theme);
+    this.ribTex.needsUpdate = true;
+    this.boardMat.uniforms.uUScale.value = this._uScale;
+
+    const pal = boardPalettes(theme);
+    const a = boardRoles(pal.A), b = boardRoles(pal.B);
+    const u = this.boardMat.uniforms;
+    u.uFieldA.value.copy(a.field); u.uFieldB.value.copy(b.field);
+    u.uInkA.value.copy(a.ink); u.uInkB.value.copy(b.ink);
+    u.uMotifA.value.copy(a.motif); u.uMotifB.value.copy(b.motif);
+    u.uHotA.value.copy(a.hot); u.uHotB.value.copy(b.hot);
+    u.uLampA.value.copy(a.lamp); u.uLampB.value.copy(b.lamp);
+
     this._paintSign(theme);
     this.signTex.needsUpdate = true;
+
     const air = airFor(theme);
     for (const m of [this.boardMat, this.signMat]) m.uniforms.uAir.value.copy(air);
   }

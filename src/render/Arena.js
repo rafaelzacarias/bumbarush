@@ -87,6 +87,34 @@ vec3 bmHueTurn(vec3 c, float a){
   float s = sin(a), t = cos(a);
   return max(vec3(0.0), c * t + cross(k, c) * s + k * dot(k, c) * (1.0 - t));
 }
+
+/* Rescale a colour so its WRITTEN luminance is exactly l, leaving its hue and
+   saturation alone. Everything in this game is graded in display-referred
+   written values (see the calibration table in the notes), and the response
+   runs PER CHANNEL through the tone curve, so a saturated colour normalised on
+   its peak channel lands nowhere near a neutral one at the same nominal value:
+   Caprichoso's cold steel at peak 0.50 measures roughly half the luminance of
+   a neutral 0.50. Normalising on luminance instead is the only way the warm
+   rig and the cold rig can sit on ONE value ladder and differ only in hue,
+   which is exactly the invariant that keeps the two bois reading as two
+   different buildings rather than as one building at two exposures. */
+vec3 bmAtLuma(vec3 c, float l){
+  return c * (l / max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4));
+}
+
+/* A soft ceiling on the MAX CHANNEL: identity below the knee, asymptotic to
+   top above it, and it scales all three channels by ONE factor. The single
+   factor is the whole point — a per-channel clip walks Garantido's warm steel
+   toward cyan exactly as it brightens, which is the one thing a colour-graded
+   surface must never do. Used wherever a term is driven by the Galera meter
+   AND the chant, because those two sum to nearly twice the resting drive and a
+   surface that was correctly placed under the bright pass at rest will sail
+   straight through it during a galera. */
+vec3 bmSoftCap(vec3 c, float knee, float top){
+  float mx = max(max(c.r, c.g), c.b);
+  float cap = knee + (top - knee) * (1.0 - exp(-max(0.0, mx - knee) / (top - knee)));
+  return c * min(1.0, cap / max(mx, 0.0001));
+}
 `;
 
 export class Arena {
@@ -114,12 +142,14 @@ export class Arena {
         uRival: { value: theme.crowdB.clone() },
         uFlood: { value: theme.flood.clone() },
         uHaze: { value: theme.haze.clone() },
-        /* The building itself: the tensile canopy and the steel under it. It
-           is a REFLECTANCE, not a light — everything painted with it is lit by
-           uFlood from below, so this only ever appears as a product. Kept as
-           its own theme key because the roof is the single largest surface in
-           frame and it has to change character between the two bois' rigs
-           without dragging the crowd or the concrete with it. */
+        /* The building's steel and its roof sheeting: the rig spanning the
+           arena and the pitched metal roofs over the two banks. It is a
+           REFLECTANCE, not a light — everything painted with it is lit by
+           uFlood coming up off the arena floor, so it only ever appears as a
+           product. It is its own theme key because the rig is the whole top
+           of the frame and it has to change character between the two bois'
+           lighting rigs (warm tungsten against cold metal halide) without
+           dragging the crowd or the concrete with it. */
         uRoof: { value: theme.roof.clone() },
         uMySide: { value: theme.key === 'garantido' ? -1 : 1 },
         uHazeAmt: { value: 0.55 + theme.hazeStrength },
@@ -229,12 +259,11 @@ export class Arena {
           /* NIGHT IS NIGHT IN BOTH BUILDINGS, and getting that wrong is what
              made Garantido's sky brown.
 
-             There is only one strip of open sky left in this composition — the
-             gap between the far stand's roof mass and the canopy's leading
-             edge — and every additive term in the sky block lands in it. Those
-             terms were all built out of torcida and uFlood, and on
-             Garantido BOTH of those are warm: a saturated red torcida times a
-             tungsten flood. Two warm terms in a product, run through a
+             The sky is the whole top of the frame again, seen through and
+             around an open steel rig, and every additive term in this block
+             lands in it. Those terms were all built out of torcida and uFlood,
+             and on Garantido BOTH of those are warm: a saturated red torcida
+             times a tungsten flood. Two warm terms in a product, run through a
              per-channel tone curve, do not make a warm grey, they make an
              orange stain — the same arithmetic that once turned the sand apron
              into wet mud. Measured off the frame, the surviving sky band read
@@ -286,27 +315,24 @@ export class Arena {
           /* Stars, before anything bright, so the spill washes them out the way
              it really does over a lit stadium.
 
-             The height ramp used to open at HOR + 0.20 and only reach full
-             strength at h 0.95, which was fine while the sky owned the entire
-             top of the frame. It does not any more: the canopy's leading edge
-             comes down at h 0.61, so everything above that is roof and the only
-             sky left in the picture is the band between the far stand's roof
-             mass and that edge — h 0.50 to 0.61, where the old ramp was still
-             at a tenth of its value. The stars were being drawn almost entirely
-             behind the roof. The ramp now fills within the band that is
-             actually visible; the canopy masks them off above it for free,
-             because it is composited over the top of this.
+             THE FIELD NOW RUNS ALL THE WAY TO THE TOP OF THE FRAME, because
+             the arena is open to the sky again. While a fabric canopy owned
+             everything above h 0.61, the only sky in the picture was the band
+             between the far stand's roof and that edge and the ramp had to be
+             squeezed into it; now the ramp opens at h 0.50 and is at full
+             value by 0.557, which is the top of the far roof, and everything
+             above that is night. The rig is composited over this, so the steel
+             masks the stars behind it for free and the gaps in the lattice do
+             not — which is most of why an open truss reads as open.
 
-             The FIELD had to be rescaled with it, and the old one was wrong in
-             a way that only shows up once the sky is a narrow band. 220 by 96
-             cells on this cylinder is 26 screen pixels wide by 7 tall — the
-             stars were horizontal streaks, not points, and worse, only about
-             seven cells of the field fell inside the sky that is left, which at
-             a 1.3% threshold is two or three stars in the whole picture. The
-             ratio of pixels-per-unit between the two axes here is 8.4 to 1, so
-             700 by 90 is what makes a cell square: eight pixels each way, about
-             ninety across the frame and ten up the gap, which puts a legible
-             dozen and a half of them in the band.
+             The FIELD's scale was solved for that narrow band and it is still
+             right, but the reason has changed: 220 by 96 cells on this cylinder
+             is 26 screen pixels wide by 7 tall — horizontal streaks, not points
+             — because the ratio of pixels-per-unit between the two axes here is
+             8.4 to 1. 700 by 90 is what makes a cell square: eight pixels each
+             way, about ninety across the frame and thirty up the sky the rig
+             now sits in, which is a couple of thousand cells rather than the
+             seven hundred the canopy left.
 
              AND THEN THERE WERE STILL NO STARS, because the field was drawn
              with step() on VALUE NOISE and value noise cannot reach its own
@@ -319,9 +345,7 @@ export class Arena {
              decides whether that cell has a star at all, two more place it
              inside the cell, and the star is a radial falloff around that
              point. Same cost to within a hash, and the threshold now means
-             exactly what it says — 2.8% of about seven hundred visible cells,
-             i.e. a couple of dozen stars, each a round five-pixel point rather
-             than whatever the noise happened to leave above the line. */
+             exactly what it says. */
           highp vec2 stC = vUv * vec2(700.0, 90.0);
           highp vec2 stI = floor(stC);
           vec2 stF = fract(stC);
@@ -714,10 +738,10 @@ export class Arena {
           float roofY = deckTop + (bh1 - 0.5) * 0.011 + step(0.60, bh3) * 0.010;
 
           /* ---- THE LIGHT POLLUTION OVER THE FAR ROOF --------------------
-             There is a band of open night sky between the top of the far
-             stand's roof mass and the leading edge of the canopy overhead, and
-             it is the single feature that makes the building read as a roof
-             floating over an open bowl rather than as a lid clamped on it.
+             The band of open night sky immediately above the far bank's roof.
+             It is the feature that gives the building a horizon: without it
+             the lit roof line simply stops dead against black and the eye
+             reads a cut rather than an edge.
 
              THIS TERM IS WHY THERE WAS NO SKY IN THE PICTURE, and the way it
              failed is worth writing down because the algebra said it was fine.
@@ -726,10 +750,10 @@ export class Arena {
              roof line, it filled the entire gap, at 0.34 of written radiance
              in a colour that was 45% torcida. Read back off the frame the band
              sat at a median of 50 in exactly the hue of the wall below it, and
-             the art review called it correctly from the picture alone: "the
-             canopy's leading edge lands directly on the far stand's upper wall
-             (dark red left half, dark blue right half)". It was not the wall.
-             It was this, painted the same colour as the wall.
+             the art review called it correctly from the picture alone: the
+             structure overhead appeared to land directly on the far stand's
+             upper wall, dark red on one half and dark blue on the other. It
+             was not the wall. It was this, painted the same colour as the wall.
 
              So: a THIRD of the amplitude, a decay three and a half times
              tighter, and the colour pushed most of the way to the floods. It
@@ -760,451 +784,594 @@ export class Arena {
                        * (0.72 + 0.46 * cloud);
           col += mix(spill, uFlood, 0.30) * gapGlow * gapBay * (0.115 + lift * 0.175) * skyAmt;
 
-          /* ---- THE ROOF OVER YOUR HEAD ----------------------------------
-             Everything above this line used to be night sky, and on a portrait
-             phone that meant the top THIRD of the frame was pure black. In
-             every photograph of the real Bumbódromo that space is solid
-             building: a pale tensile canopy in big panels, a steel grid of
-             radial trusses and catwalks silhouetted against it, and clusters of
-             hung lights and speaker boxes. The black void was the single
-             biggest reason the game read as "a road in a dark room" rather than
-             as being inside the place.
+          /* ---- THE RIG OVER THE ARENA -----------------------------------
+             THERE IS NO ROOF OVER THE ARENA. The aerial photograph of the real
+             Bumbódromo settles it: the two seating banks carry their own
+             pitched sheet-metal roofs, and the strip of ground between them —
+             the bit the bois actually perform on, the bit this game is looking
+             down — is OPEN TO THE SKY. What spans that gap is not a membrane,
+             it is a piece of exposed steel engineering whose only job is to
+             hold up lights and speakers: a big lattice ARCH springing from
+             ground level on both sides, horizontal BOX TRUSSES crossing at
+             high level with their webbing showing, and hung off those, runs of
+             stage lanterns and speaker cabinets. Tall lattice towers in the
+             corners carry the whole thing.
 
-             The hard part is that this is a CYLINDER 42 units in front of the
-             camera, not a ceiling. Anything painted on it in raw uv is a flat
-             band on a wall. So the roof is painted in a fake perspective
-             instead, and the fake is built from the real camera:
+             What used to be here was a pale tensile canopy filling the top of
+             the frame, and it was built for a real reason: that third of the
+             picture was a dead black void and the game read as "a road in a
+             dark room". So deleting the fabric cannot be the whole change —
+             the STEEL has to carry the frame instead, and it carries it with a
+             completely different histogram. A canopy is a large mid-value
+             surface: median high, peak low. A rig is the opposite: most of
+             what you see is night sky between the members, and the value lives
+             in a small number of very bright things — chords catching the
+             floods from below, and lamp lenses pointed straight down at the
+             floor, which means straight at the camera's half of the sky. The
+             band this has to carry is uy 0.03..0.21, and the shape of the
+             answer is a much LOWER median with a much HIGHER p90. If the p90
+             does not go up, the rig is not reading.
+
+             The hard part is unchanged: this is a CYLINDER 42 units in front
+             of the camera, not a ceiling, so anything painted on it in raw uv
+             is a flat band on a wall, and any term at constant h is a
+             perfectly horizontal line across all 754 units of it. The fake
+             perspective the canopy was built on is kept in full, because it
+             was solved from the real camera and it is exactly what stops a
+             horizontal truss from ruling:
 
                pf  — an inverse-depth factor. For a horizontal plane above the
                      eye, screen height above the horizon and screen width from
                      the centre are BOTH proportional to 1/distance, so one
                      number drives both. Solved from the actual rig — eye
                      (0, 6.4, 12.2) toward (0, 0.9, -22), 65.9 deg portrait —
-                     it is (54.2h - 19.4)/(9.55 - h), which is 1.0 at the
-                     canopy's leading edge and 4.07 at the top of the frame.
-                     The zero of that expression is h = 0.358, i.e. y = 6.38,
-                     i.e. eye height: the vanishing point falls exactly where it
-                     should, which is the check that the fit is the real camera
-                     and not a curve that happens to look right.
-               sCell — lateral position DIVIDED by pf, so a line of constant
-                     sCell fans outward as it climbs. That is the whole trick:
-                     the structure converges toward the far end instead of
-                     sitting as a flat band, so it reads as a ceiling receding
-                     away from the player rather than as wallpaper.
+                     it is (54.2h - 19.4)/(9.55 - h). The zero of that
+                     expression is h = 0.358, i.e. y = 6.38, i.e. EYE HEIGHT:
+                     the vanishing point falls exactly where it should, which
+                     is the check that the fit is the real camera and not a
+                     curve that happens to look right.
+               sCell — lateral position TIMES dp, so a line of constant sCell
+                     fans outward as it climbs. The LONGITUDINAL truss runs are
+                     literally these lines: they converge on the vanishing
+                     point, which is the single strongest depth cue available
+                     up here and the reason the rig cannot read as wallpaper.
+               cdT — equal steps in dp are equal steps in real DEPTH, so the
+                     TRANSVERSE box trusses crowd together toward the far end
+                     and open out to a hand's width directly overhead. That
+                     compression is the second depth cue and it is free. It
+                     also carries the small genuine perspective droop of a
+                     level line seen by a camera below it (the ends of a
+                     transverse truss really are further away than its middle,
+                     by 4.7% at this frame's edge) plus a slow bow, because a
+                     ruled horizontal is the one failure this backdrop has
+                     already been rebuilt for twice.
 
-             The -22.07 offset makes sCell integer-aligned with the roof bays at
-             pf = 1, so the trusses stand exactly on the bay grid where they
-             meet the fascia and the fixtures. Above that they spread: about
-             five panels across the frame at the leading edge, a little over one
-             at the top. That is a strong convergence, and it is the correct
-             one — you are looking almost straight up at the near end of a roof.
+             The datum the whole rig hangs off is a SMOOTH function of the ring
+             angle, not roofY. roofY steps by up to ten thousandths of h at
+             every bay boundary — it is meant to, it is a stepped concrete
+             fascia — and anything that inherits that grid propagates a
+             floor(rigU) cell boundary into the tone of everything above it.
+             Last time that cost two dead vertical full-height steps of four to
+             eight code values, which is exactly the size that bands on a cheap
+             phone panel and is invisible on a good one. Two slow sines
+             instead: no cell boundary anywhere, nothing to step across.
 
-             The branch is not decoration. The roof is a contiguous block at the
-             top of the frame, so it is perfectly coherent in screen space and a
-             tiled mobile GPU skips the whole thing for every fragment below the
-             fascia — which is most of them. Its threshold tracks the lowest the
-             canopy edge can ever hang, which is the datum less the deepest sag.
-
-             THE DATUM IS NOT roofY ANY MORE, and that is the whole of the
-             bay-seam fix. roofY steps by up to ten thousandths of h at every
-             bay boundary — it is meant to, it is a stepped concrete fascia —
-             and the canopy's entire lighting is exp() of the distance from its
-             own leading edge, so hanging that edge off roofY propagated a
-             floor(rigU) cell boundary into the tone of the WHOLE roof above
-             it. Measured at native resolution there were two of them, dead
-             vertical, full height, at device x 270 and 1010 of 1152: only four
-             to eight code values, which is exactly the size of step that bands
-             on a cheap phone panel and is invisible on a good one. The canopy
-             is a separate structure from the far stand's roof and there was
-             never a reason for it to inherit that grid. Its datum is now a
-             SMOOTH function of the ring angle — two slow sines, phased so the
-             arch peaks near the middle of the frame, which is also where the
-             free edge of a real tensile roof bows highest. No cell boundary,
-             nothing to step across, and the sag below still scallops it per
-             panel the way fabric does.
-
-             The datum also moved UP, from 0.170 above the fascia to 0.225.
-             0.170 was solved on paper and disproved by the picture: with the
-             gap glow filling the band there was no visible sky at all, and
-             even with that fixed the gap ran under forty CSS pixels at the
-             deepest scallop. 0.225 plus the arch puts the leading edge between
-             uy 0.195 and 0.234 against a roof mass topping out at uy 0.279,
-             i.e. 68 to 126 CSS pixels of open night — and it drops the edge
-             clear of the COMBO glyph's box (uy 0.205..0.301), which is the
-             other half of why that glyph had no contrast. */
-          highp float canRef = deckTop + 0.225
-                             + 0.011 * sin(rigU * 0.4488 + 4.26)
-                             + 0.006 * sin(rigU * 1.0175 + 4.10);
-          if (h > canRef - 0.075) {
+             The branch is not decoration. The rig is a contiguous block at the
+             top of the frame, so it is perfectly coherent in screen space and
+             a tiled mobile GPU skips the whole thing for every fragment below
+             the fascia, which is most of them. */
+          highp float rigRef = deckTop + 0.100
+                             + 0.0075 * sin(rigU * 0.4488 + 4.26)
+                             + 0.0045 * sin(rigU * 1.0175 + 4.10);
+          if (h > rigRef - 0.030) {
             highp float pf = clamp((54.2 * h - 19.4) / (9.55 - h), 0.92, 4.30);
-            highp float dp = 1.0 / pf;                    // relative distance, 1 far .. 0.23 near
-            highp float sCell = (rigU - 22.07) * dp + 22.0;
-            highp float panI = floor(sCell);
-            float panF = fract(sCell);
-            float ph1 = bmHashA(vec2(panI * 0.523, 17.0));
-            float ph2 = fract(ph1 * 41.73 + 0.317);
+            highp float dp = 1.0 / pf;               // relative distance, 1 far .. 0.23 overhead
+            /* TWO antialiasing widths, not one, because the two axes of this
+               space compress at different rates. A lateral feature shrinks as
+               1/depth; a depth feature shrinks as 1/depth SQUARED, because the
+               screen height per unit of depth carries the extra power. Measured
+               against the shipping capture, one CSS pixel is 0.0285 of a truss
+               spacing at the bottom of the rig and 0.0098 at the top — a ratio
+               of 2.9, which dp*dp tracks to within eight percent and dp does
+               not track at all. One shared width either mushes the chords
+               overhead or leaves the far ties crawling. */
+            float aaL = dp;
+            float aaD = dp * dp;
+            /* TWO fade-ins, and the split is the whole of the composition.
 
-            /* THE CANOPY, AND WHERE ITS LEADING EDGE HANGS. Tensile fabric does
-               not lie flat, it SAGS between its supports, and that sag is what
-               stops the canopy's leading edge being another ruled horizontal
-               line across the whole frame — the exact failure the fascia below
-               already had to be rebuilt to avoid. sin(pi * panF) is zero at
-               both truss lines and one in the middle, so it is continuous
-               across the cell boundary (a signed fract would jump half a cell
-               at the midpoint and put a hard step down the middle of every
-               panel).
+               The ARCH springs from ground level, so it comes down as far as
+               the bank roofs and disappears behind them — that descent is what
+               makes it read as an arch rather than as a curved beam. But it is
+               a CURVE: by the time it is that low it is out at frame x 0.09 and
+               0.91, nowhere near the middle of the picture.
 
-               Both jitters had to grow with the offset. A scallop of twelve
-               pixels was legible against an edge that sat on top of the roof
-               mass; against open sky it is a straight line with a wobble on it,
-               so the sag now digs up to thirty-four thousandths of h — around
-               thirty screen pixels at this height. */
-            float sag = sin(panF * 3.1415927);
-            float canBase = canRef - sag * (0.014 + ph1 * 0.020);
-            float canA = smoothstep(canBase - 0.007, canBase + 0.009, h);
-            highp float dz = max(0.0, h - canBase);
+               The TRUSSES are level, so anything they are allowed to occupy
+               they occupy right across the frame, and the COMBO glyph's box
+               runs from uy 0.205 down. It is measured on near-black and it has
+               no scrim of its own, so the trusses start at h 0.662, which is
+               uy 0.2063 — two CSS pixels below the box. Everything between the
+               top of the bank roofs and there is open night sky with the star
+               field running through it, which is both the correct reading of
+               the photograph and the thing that gives the glyph its contrast
+               back. */
+            float archIn = smoothstep(rigRef - 0.022, rigRef + 0.026, h);
+            float rigIn = smoothstep(0.662, 0.700, h);
 
-            /* HOW THE FABRIC IS LIT, and this is now a BELT rather than a
-               ramp off the leading edge. Two reasons, one architectural and
-               one about the frame.
+            /* THE HUD GUARD, hoisted to the top of the block because almost
+               everything below it is now an ADDITIVE hot term rather than a
+               large continuous surface. The score and the song title own
+               everything above uy 0.11, the button stack owns the right edge
+               down to 0.393, and the COMBO counter sits dead centre at a
+               quarter height — which is precisely where a run of lamps on a
+               truss wants to be. There is no viewport uniform in this shader,
+               so the screen position comes from gl_Position carried across as
+               a highp varying and divided by its own .w: clip.xy and clip.w
+               are both affine in the vertex position, so the
+               perspective-correct interpolator reproduces them exactly and
+               the divide is the one the rasteriser already did.
 
-               Architecturally, a tensile roof at night is lit by the fixtures
-               hung under it, and those hang in a band inboard of the free
-               edge — not at the edge itself. So the fabric is brightest a
-               little way in and falls off both toward the edge and toward the
-               dark middle overhead, which is what the photographs show.
-
-               In the frame, dz maps to height like this (712x1490, the shipping
-               camera): dz 0.025 is uy 0.20, dz 0.112 is uy 0.15, dz 0.178 is
-               uy 0.11, dz 0.278 is uy 0.05. The score and the song title own
-               everything above uy 0.11 and the COMBO glyph owns uy 0.205 down.
-               A belt peaking at dz 0.112 therefore puts the canopy's bright
-               band exactly in the strip of frame the HUD does NOT use, and
-               takes the fabric down by a third under the score and down to its
-               floor at the leading edge. That is the answer to "white-on-white
-               behind the COMBO glyph" that is NOT a screen-space rectangle:
-               the roof is darker there because that is where the light stops,
-               and it is darker across its whole width, so there is no box.
-
-               The old ramp was 0.44 + 0.50 exp(-dz 5.2) + 0.36 sag exp(-dz 6.2),
-               which is monotonic away from the edge: brightest exactly where
-               the COMBO glyph is and still at 0.55 under the score.
-
-               The per-panel exposure spread stays wide, but it is now WINDOWED
-               BY THE SAG. ph2 is a per-panel hash, so applying it flat meant
-               every panel boundary carried a full-strength exposure step, and
-               the trusses existed partly to hide it. sag is zero at both
-               truss lines, so weighting the spread by it makes every panel
-               land on exactly 1.0 at its own edges: the discontinuity is gone
-               at the source rather than covered up, which is the only way the
-               members get to be narrow. Same reason panI came out of the
-               weave's noise argument — sCell alone already decorrelates it and
-               panI was a reseed at the boundary. lat brings the frame edges up
-               a little because the side rigs are outboard.
-
-               aa is the ONE antialiasing width for the whole grid, and it is
-               not optional. Everything here is drawn in a space that compresses
-               toward the far end, so a band of fixed width in roof space is
-               fifteen screen pixels near the camera and a third of a pixel at
-               the far end. Measured before it existed, the hung cluster boxes
-               produced a 100/255 jump between two adjacent device pixels — a
-               feature crossing its whole range inside one pixel, which is the
-               textbook recipe for something that crawls and sparkles the moment
-               the camera shakes. The depth direction compresses as dp SQUARED
-               (screen height per unit of depth goes as 1/dp^2), so that is the
-               term, and every band below carries a floor plus a multiple of it. */
-            float aa = dp * dp;
-            highp float cd = dp * 9.5 + (ph1 - 0.5) * 0.55 * sag;
-            float panExp = 0.84 * (1.0 + (ph2 - 0.5) * 0.76 * smoothstep(0.0, 0.30, sag));
-            float weave = 0.86 + 0.26 * bmNoiseA(vec2(sCell * 2.6, dz * 34.0));
-            float lat = 0.80 + 0.28 * min(1.0, abs(rigU - 22.0) * 0.32);
-
-            /* HUNG CLUSTERS, and the pools of light under them. Stage lights
-               and speaker arrays, one per truss x purlin intersection that
-               hashes in, hanging below the tie. The local frame is scaled by
-               9.95 * dp because that is the measured screen ASPECT of one of
-               these cells — a panel is ten times wider than a purlin gap at the
-               far end and only two and a half times at the top — so without it
-               every cluster would be a horizontal smear at one end of the roof
-               and a vertical one at the other. They are faded out entirely over
-               the far third rather than drawn smaller and smaller: past dp 0.9
-               a whole cluster is under two device pixels, and a two-pixel black
-               box with a hot dot in it is not a light rig, it is a firefly.
-
-               THE POOL is the thing the review asked for and the thing that
-               was missing: "the lamp housings are dark rectangles with no beam
-               and no light pool". A fixture hung under a fabric roof throws
-               most of its spill straight back up onto the fabric around it, and
-               that halo is most of what tells you the roof is a lit surface
-               over your head at night rather than a photograph of a tarpaulin.
-               It is folded into the lighting term BEFORE the fabric colour is
-               formed, not added afterwards, so the steel drawn over it darkens
-               against a brighter local field instead of floating on a flat
-               additive wash — which is also why the cluster block had to move
-               above the lighting.
-
-               Both windows are not optional. hasK, ksz and kq all change
-               identity at a panel boundary and at a purlin line, and the pool
-               is a wide exponential, so without them the halo would step by
-               about 40% of itself along every tie in the roof. sag is zero at
-               the panel edges and sin(pi * fract(cd)) is zero at the ties, so
-               the product is continuous everywhere and a fixture simply cannot
-               light the cell next door. */
-            highp float cdI = floor(cd);
-            float ck = bmHashA(vec2(panI * 4.31 + cdI * 0.77, 23.0));
-            float hasK = step(0.56, ck) * smoothstep(1.00, 0.62, dp);
-            float ksz = 0.055 + fract(ck * 11.31 + 0.41) * 0.045;
-            vec2 kq = vec2((panF - (0.18 + fract(ck * 37.19) * 0.64)) * 9.95 * dp,
-                           fract(cd) - 0.22);
-            float kd = length(kq - vec2(0.0, ksz * 0.62));
-            float kWin = smoothstep(0.0, 0.24, sag)
-                       * smoothstep(0.0, 0.30, sin(fract(cd) * 3.1415927));
-            float pool = hasK * kWin * exp(-kd * 3.1);
-
-            float belt = exp(-pow((dz - 0.112) * 8.8, 2.0));
-            float edgeLit = exp(-dz * 16.0);
-            /* The belt's amplitude is set by ONE measurement: the canopy band
-               reads p50 52 through the real chain, against 36 before this pass
-               and 71 at the first attempt. 71 was wrong in the direction the
-               review was complaining about — a big pale surface reads as
-               overcast daylight no matter how much structure is on it, and it
-               was starting to compete with the crowd. The fix for "reads as a
-               wash" is CONTRAST, which is spent on the steel below, not level. */
-            float lit = (0.300 + 0.660 * belt + 0.28 * sag * edgeLit + 0.34 * pool)
-                      * panExp * weave * lat;
-            vec3 roofC = uRoof * lit;
-
-            /* THE STEEL, and this is the finding the art review was hardest
-               about: "the canopy's structure is ~5x too low in contrast to
-               read... members differ from the fabric by only 6-12 code values
-               over 8-14 device px with a soft falloff, so at 1x the whole roof
-               is a smooth grey-blue wash". The geometry was right. The VALUE
-               MODEL was wrong, in a way that is worth writing down.
-
-               The members were an ABSOLUTE reflectance (uRoof * 0.46) drawn
-               over a fabric whose own lighting swings better than three to one
-               across the visible roof. So there is exactly one height in the
-               frame where the two are separated: near the lit end the truss is
-               a quarter of the fabric and reads beautifully, and by the middle
-               of the roof the fabric has fallen THROUGH the member's value and
-               out the other side, so over most of the picture they are within
-               a few code values of each other and the roof is a wash. Anything
-               drawn at a constant value on a surface with a gradient on it has
-               this problem.
-
-               So the members are drawn RELATIVE to the fabric they cross, and
-               as a PAIR. A truss seen from below is two chords with web
-               between them, and that pair is what makes it read as a piece of
-               steel rather than as a crease in the cloth:
-
-                 steelDk — the shadowed chord. Purely proportional (0.24 of the
-                           local fabric), so it is a quarter of whatever it is
-                           crossing, everywhere, forever.
-                 steelLt — the chord catching the floods from below. Mostly a
-                           floor: 0.40 of uRoof plus a little of the local
-                           level. Where the fabric is hot this sits UNDER it
-                           and reads as a lighter member inside a dark truss;
-                           where the fabric has gone dark overhead it sits at
-                           nearly twice the fabric and the truss becomes a lit
-                           silhouette against unlit cloth, which is exactly
-                           what a real roof does away from its own lights.
-
-               Expressed as ratios to the local fabric the pair runs 0.27/0.75
-               at the bright end and 0.36/1.90 at the dark end: there is no
-               height in the frame where BOTH members match the fabric, which
-               is the property the single band did not have. And the members
-               are narrower — one chord is 4 device px at the far end against
-               the old band's 12 — because with the panel exposure now windowed
-               by the sag they no longer have to be wide enough to hide a
-               boundary step.
-
-               The small uFlood terms are the warm bounce off the underside,
-               and they are what keep the steel from being a neutral grey
-               cutout on a warm roof. */
-            vec3 steelDk = uRoof * (lit * 0.24) + uFlood * 0.022;
-            vec3 steelLt = uRoof * (lit * 0.30 + 0.32) + uFlood * 0.070;
-
-            /* Signed distance to the nearest truss axis, in panel units. The
-               discontinuity of fract() lands at the panel MIDPOINT, where every
-               term built on it below is already zero, so nothing steps across
-               it. Constant width in sCell is constant width in ROOF space, so
-               the members thicken toward the camera on their own, which is most
-               of the depth read. */
-            float bnd = fract(sCell + 0.5) - 0.5;
-            float ab = abs(bnd);
-            float cw = 0.016 + 0.010 * aa;      // half-width of one chord
-            float cs = 0.008 + 0.016 * aa;      // its soft edge
-            const float CO = 0.0315;            // chord offset from the axis
-            float chordL = smoothstep(cw + cs, cw - cs, abs(bnd + CO));
-            float chordT = smoothstep(cw + cs, cw - cs, abs(bnd - CO));
-
-            /* The web between them. A truss seen nearly end-on is a lattice
-               with light showing through it, and the lattice bunches up with
-               distance exactly as 1/dp does. The phase is keyed to the TRUSS,
-               not to the panel: a truss straddles the boundary between two
-               panels, so keying it to panI put a 1.7 radian phase jump straight
-               down the middle of every truss in the roof. Rounding sCell
-               instead changes identity mid-panel, where the truss is zero. */
-            float trussI = floor(sCell + 0.5);
-            float webF = smoothstep(CO + cw + cs, CO + cw - cs, ab);
-            float lattice = 0.30 + 0.70 * abs(sin(dp * 44.0 + trussI * 1.7 + bnd * 26.0));
-            roofC = mix(roofC, steelDk, webF * lattice * 0.66);
-            roofC = mix(roofC, steelDk, chordT * 0.96);
-            roofC = mix(roofC, steelLt, chordL * 0.92);
-
-            // The welt between fabric panels, at half-truss spacing, so the
-            // near end of the roof still has something in it once the trusses
-            // themselves have spread more than a frame apart.
-            roofC = mix(roofC, steelLt * 1.05,
-                        bmBand(sCell * 2.0 + 0.014, 0.014, 0.014 + 0.05 * aa) * 0.34);
-
-            /* PURLINS — the cross ties between trusses, drawn as a shadowed
-               body with a lit top edge for the same reason the trusses are a
-               pair. Spaced at equal steps in dp, which is equal steps in real
-               DEPTH, so on screen they crowd together toward the far end and
-               open out to a hand's width at the top. That compression is the
-               second depth cue and it is free.
-
-               They are staggered per panel by up to half a spacing. Physically
-               a purlin runs unbroken across the roof, but a run of unbroken
-               transverse lines on this cylinder is a set of perfectly
-               horizontal rules across the WHOLE frame, which is the one thing
-               this backdrop has already been burned by. The stagger is
-               multiplied by the SAG, which is zero at both trusses, so cd stays
-               continuous across a panel boundary and the ties bow with the
-               fabric they are tied to instead of jumping by half a spacing at
-               every truss. */
-            float purl = bmBand(cd + 0.035, 0.070, 0.014 + 0.10 * aa);
-            float purlHi = bmBand(cd + 0.019, 0.022, 0.010 + 0.06 * aa);
-            roofC = mix(roofC, steelDk * 1.10, purl * 0.80);
-            roofC = mix(roofC, steelLt * 0.90, purlHi * 0.62);
-
-            // Diagonal cables across the bays. One band in a sheared
-            // coordinate; it is the cheapest thing in this block and it is what
-            // makes the grid read as a braced structure rather than as a mesh.
-            // Narrow and LIT, because a tensioned cable is a highlight, not a
-            // beam. The shear is shallow on purpose: a steeper one crosses its
-            // own width inside a single pixel at the far end, where cd is
-            // running nine times faster than sCell.
-            roofC = mix(roofC, steelLt * 0.86,
-                        bmBand(sCell * 2.0 - cd * 0.55, 0.022, 0.024 + 0.12 * aa) * 0.55);
-
-            // The housings themselves: heavy, dark, with a lit underside where
-            // the lamp box's own spill catches its rim.
-            float kBox = smoothstep(ksz + 0.012 + 0.14 * aa, ksz * 0.55,
-                                    max(abs(kq.x) * 1.45, abs(kq.y))) * hasK;
-            roofC = mix(roofC, steelDk * 0.42, kBox * 0.95);
-
-            /* And the pool the fixture throws back onto the fabric, in the
-               LAMP's colour rather than the roof's. Half of it is already in
-               the lighting term above, which brightens the cloth; this is the
-               other half, laid over the steel as well, because a pool of light
-               falls on the trusses in front of the fabric too and a halo that
-               stops at the edge of a truss reads as a decal. Warm (or cold)
-               against a neutral canopy is what makes the eye call it a light
-               instead of a bright patch of cloth — and it is the half that
-               carries the fixtures sitting in the canopy's own bright belt,
-               where a purely multiplicative pool is a third of a value the
-               fabric already has and reads as nothing. */
-            roofC += uFlood * pool * 0.095;
-
-            /* ONE soft ceiling on the whole canopy, on its MAX CHANNEL, with
-               the asymptote parked just under the bright pass's 0.74 cut-in.
-               Identity below the knee, so nothing about the grading above
-               changes; above it, no combination of belt, panel exposure, weave,
-               lat and a light pool landing on the same fragment can put a large
-               continuous surface into the bloom. That matters far more here
-               than anywhere else in the game, because this surface is a third
-               of the frame — a bloom pedestal on it is a pedestal on
-               everything. Scaling all three channels by ONE factor is not
-               optional: a per-channel clip slides Garantido's warm canopy
-               toward cyan exactly as it brightens. */
-            const float ROOF_KNEE = 0.560, ROOF_ASYM = 0.735;
-            float roofMx = max(max(roofC.r, roofC.g), roofC.b);
-            float roofCap = ROOF_KNEE + (ROOF_ASYM - ROOF_KNEE)
-                          * (1.0 - exp(-max(0.0, roofMx - ROOF_KNEE) / (ROOF_ASYM - ROOF_KNEE)));
-            roofC *= min(1.0, roofCap / max(roofMx, 0.0001));
-
-            /* THE HUD GUARD. The roof now owns the top of the frame, and so
-               does the overlay: the score sits above uy 0.11, the button stack
-               owns the right edge down to 0.393 and the combo counter is dead
-               centre at a quarter height. The canopy BODY is deliberately left
-               alone — it is a large continuous surface and multiplying a box
-               out of it would put a visible rectangle in the middle of the
-               roof, which is worse than the thing it fixes. It can afford to
-               be: measured, the worst value the roof puts anywhere inside one
-               of those boxes is 170-182 of 255, under the bright pass and well
-               under the white shirts the same buttons already sit over, and the
-               strip directly behind the score reads 88. Only the small ADDITIVE
-               terms are guarded, which is exactly what the shafts below do and
-               for the same reason. Boxes measured off the 712x1490 capture,
-               padded outward, soft edges 35-65 px wide. */
+               THREE strengths, and the COMBO box is separated from the other
+               two because it is the only one measured on near-black. hudK is
+               for the genuinely bright things — lens cores, glare, beam cones.
+               It leaves 6% inside the COMBO slab, which is the box the brief
+               is strictest about, but HALF outside it: the score and the
+               button stack are DOM elements with their own backing, and a
+               lamp lens killed to 8% everywhere left the rig with no visible
+               lamps at all across two thirds of the frame, which is most of
+               what the rebuild is for. hudS (0.75) is for the lit chords and
+               hudG (0.60) for the air glow, and both numbers are set by what
+               the frame ALREADY carried: with the canopy in place the strip
+               above uy 0.11 measured mean 23 / p90 56 / max 132, so steel
+               arriving at 60-75 in the same box is the same picture with
+               structure in it instead of cloth. Guarding them harder was tried
+               and measured: it took the top eighth of the frame to a p50 of
+               zero, which is the dead black void this rebuild is specifically
+               not allowed to reintroduce, and a member that vanished at a box
+               boundary reads as a rectangle cut out of the rig. */
             highp vec2 sc = vClip.xy / vClip.w * 0.5 + 0.5;
             highp float uy = 1.0 - sc.y;
-            float hud = smoothstep(0.185, 0.110, uy);
-            hud = max(hud, smoothstep(0.700, 0.785, sc.x) * bmSlab(uy, 0.10, 0.46, 0.07));
-            hud = max(hud, bmSlab(sc.x, 0.42, 0.60, 0.05) * bmSlab(uy, 0.19, 0.34, 0.06));
-            float hudK = 1.0 - hud * 0.92;
+            float hudBox = smoothstep(0.185, 0.110, uy);
+            hudBox = max(hudBox, smoothstep(0.700, 0.785, sc.x) * bmSlab(uy, 0.10, 0.46, 0.07));
+            float hudCmb = bmSlab(sc.x, 0.42, 0.60, 0.05) * bmSlab(uy, 0.19, 0.34, 0.06);
+            float hud = max(hudBox, hudCmb);
+            float hudK = (1.0 - hudBox * 0.50) * (1.0 - hudCmb * 0.94);
+            float hudS = (1.0 - hudBox * 0.25) * (1.0 - hudCmb * 0.55);
+            float hudG = 1.0 - hud * 0.40;
 
-            /* The three things allowed over the bloom cut-in, and only these:
-               the lit edge of a catwalk deck near the fixtures, the lens of a
-               hung lamp, and the short cone of air directly under it. All are
-               a few pixels across, so the bright pass takes a rounding error
-               rather than a pedestal. The lens carries the same aa term as
-               everything else — a hot dot is the WORST thing to leave
-               sub-pixel, because the bright pass then amplifies precisely the
-               pixels that are aliasing.
+            /* THE STEEL, IN THREE VALUES, NORMALISED TO WRITTEN LUMINANCE.
+               Against fabric the members had to be drawn as a RATIO to
+               whatever they crossed, because the cloth's own lighting swung
+               three to one. Against night sky that problem is gone and the
+               opposite one appears: the background is at or near zero, so the
+               members are the only thing carrying value, and a saturated
+               reflectance cannot carry value at all (display luma weights
+               G 0.7152, B 0.0722 — Caprichoso's cold steel at a peak channel
+               of 0.5 measures barely half of what a neutral 0.5 measures).
+               bmAtLuma is therefore not a nicety: it is what makes the warm
+               rig and the cold rig land on the SAME luminance ladder with
+               different hue, which is the invariant that keeps the two bois
+               reading as two buildings rather than as two exposures.
 
-               The CONE is new and it is half of "no beam and no light pool".
-               The pool folded into the fabric above says the roof is lit; the
-               cone says the fixture is doing the lighting. It hangs from the
-               housing toward the leading edge — which is DOWN the frame, since
-               cd grows with dp and dp grows toward the far end — narrow and
-               short, and it carries the same kWin window as the pool so it
-               cannot spill into the neighbouring cell when the cluster hash
-               changes. */
-            float deckLip = bmBand(sCell + 0.105, 0.022, 0.016) * exp(-dz * 3.4);
-            float kBeam = hasK * kWin
-                        * exp(-kq.x * kq.x / 0.0075) * smoothstep(0.02, 0.17, kq.y)
-                        * smoothstep(0.66, 0.30, kq.y);
-            col = mix(col, roofC, canA);
-            col += uFlood * canA * hudK
-                 * (deckLip * 0.085 * mix(0.35, 1.0, ph2)
-                    + kBeam * 0.085
-                    + hasK * kWin * (smoothstep(ksz * 0.34 + 0.010 + 0.14 * aa, 0.0, kd) * 0.50
-                                     + exp(-kd * 8.0) * 0.16));
+               uRoof is still the reflectance key — it is the building's own
+               steel, warm off-white under Garantido's tungsten and cold under
+               Caprichoso's metal halide — mixed a quarter of the way toward
+               the flood because the only light on this steel comes off the
+               arena floor twenty metres below it.
+
+                 steelLt — a chord catching the floods square. Display ~100.
+                 steelMd — the top chords and the far side of a tube, which see
+                           only the sky and the general spill. Display ~55.
+                 steelDk — webbing, housings, the shadowed side. Display ~27:
+                           four times the sky it is drawn against, which is the
+                           least a lattice can be and still read as lattice.
+
+               The ladder is roughly 4:2:1 and every rung was moved UP after the
+               first measurement, which put the whole rig at a band p90 of 34
+               against a target of 75-115. Against a pale canopy the steel was
+               allowed to be dark because the canopy carried the value; against
+               night sky the steel IS the value and there is nothing else in
+               the top of the frame to carry it. The vignette is the other half
+               of why the first numbers came out low: it is 0.55-0.86 up here,
+               so a written 0.43 that should read 99 arrives at 73.
+
+               The pair is what reads. A member drawn at ONE value against a
+               near-black sky is a stripe; a lit chord with a dark chord beside
+               it and lattice showing sky between them is a truss.
+
+               AND THE WHOLE LADDER IS CAPPED. lift is uHype + 0.95 uUnison, so
+               a galera very nearly DOUBLES it, and measured with a chant live
+               the lit chord went from a written peak of 0.70 to 0.99 — over
+               the bright pass, all three channels clipped, colour gone, on a
+               structure that covers the top of the frame. The soft ceiling
+               keeps the resting grade untouched (it trims it by 2%) and turns
+               the chant into a 15% lift instead of a 40% one, which is what a
+               rig being pushed actually looks like: the LAMPS surge, the steel
+               they are bolted to barely moves. */
+            vec3 steelHue = mix(uRoof, uFlood, 0.24);
+            vec3 steelLt = bmSoftCap(bmAtLuma(steelHue, (0.300 + lift * 0.235) * hudS),
+                                     0.640, 0.730);
+            vec3 steelMd = bmSoftCap(bmAtLuma(steelHue, (0.190 + lift * 0.115)
+                                              * mix(1.0, hudS, 0.55)), 0.640, 0.730);
+            vec3 steelDk = bmAtLuma(steelHue, 0.130 + lift * 0.075);
+
+            highp float sCell = (rigU - 22.07) * dp + 22.0;
+            highp float latP = (rigU - 22.07) * dp;
+
+            /* ---- the air the rig hangs in --------------------------------
+               A rig this size over a lit arena is never seen against clean
+               black: there is twenty thousand people's worth of light coming
+               up through humid June air, and it pools around the structure
+               because that is where the fixtures are. Without it the gaps
+               between members go to LITERAL ZERO out of this chain (anything
+               written below about 0.15 does) and the rig reads as a decal on
+               a black card rather than as steel in air.
+
+               It is a BELT, not a ramp, and both ends of the belt are load
+               bearing. The low end is cut hard at h 0.655..0.720 because the
+               COMBO glyph's box runs from h 0.494 to 0.664 and it is measured
+               on near-black; letting a glow of twelve code values slide into
+               it would cost the one HUD element that has no scrim of its own.
+               The high end falls away because the top of the frame is the part
+               of the sky furthest from the building, and because the score
+               lives there. */
+            float airBelt = exp(-pow((h - 0.82) * 4.0, 2.0)) * smoothstep(0.662, 0.726, h)
+                          * (0.82 + 0.30 * sin(rigU * 0.62 + 1.7));
+            col += mix(spill, uFlood, 0.50) * airBelt
+                 * (0.100 + min(lift, 1.45) * 0.152) * skyAmt * hudG;
+
+            /* ---- the longitudinal runs -----------------------------------
+               Lines of constant sCell, i.e. lines that converge on the
+               vanishing point. Physically these are the two main runs the
+               transverse trusses are bolted to, plus their neighbours; on
+               screen they are the element that makes the whole top of the
+               frame read as receding rather than as a wall, and they are the
+               reason none of this needs a horizon line to sit on.
+
+               Constant width in sCell is constant width in ROOF space —
+               sCell is already lateral-over-depth — so a run thickens toward
+               the camera entirely on its own: 19 device pixels wide at the
+               bottom of the rig, 38 directly overhead. Nothing has to be told
+               to do that, which is the whole reason this parameterisation was
+               worth keeping when the fabric it was invented for went away.
+
+               There are THREE of them across the bottom of the rig and barely
+               one at the top, and that is deliberate. The first pass had five,
+               and five converging runs crossed with six ties is a grid with no
+               holes in it — which photographs as a dark ceiling, i.e. as the
+               exact thing this rebuild exists to delete, only in steel instead
+               of fabric. A rig is mostly SKY. */
+            highp float runU = sCell * 1.2;
+            highp float runI = floor(runU + 0.5);
+            float rn = (runU - runI) / 0.045;
+            float rsf = 0.020 + 0.190 * aaL;
+            float runIn = smoothstep(0.34 + rsf, 0.34 - rsf, abs(rn + 0.80));
+            float runOut = smoothstep(0.34 + rsf, 0.34 - rsf, abs(rn - 0.80));
+            /* The web, keyed to DEPTH so it converges along the run the way
+               the run itself does. A triangle wave against the cross-section
+               coordinate is a W of diagonals between the chords, which is
+               what a lattice girder is. The per-run phase offset is not
+               cosmetic: dp is a pure function of h, so without it every run
+               in the frame would put its lattice nodes on the SAME screen row
+               and four converging trusses would resolve into one horizontal
+               dotted line, which is the failure this whole block is written
+               to avoid, arrived at sideways. */
+            float rzig = abs(fract(dp * 44.0 + runI * 2.3) * 2.0 - 1.0) * 2.0 - 1.0;
+            float rWeb = smoothstep(0.26 + 0.5 * aaL, 0.09, abs(rn - rzig * 0.60))
+                       * smoothstep(1.14, 0.92, abs(rn));
+            col = mix(col, steelMd * 0.80, rWeb * 0.80 * rigIn);
+            col = mix(col, steelMd, runIn * 0.94 * rigIn);
+            col = mix(col, steelLt, runOut * 0.90 * rigIn);
+
+            /* ---- the transverse box trusses ------------------------------
+               These are the ones the brief is right to be nervous about: a
+               level line across the arena, painted on a cylinder, is a ruled
+               horizontal across the entire frame unless three separate things
+               are true of it.
+
+               (1) IT HAS TO CONVERGE. Spacing in cdT is spacing in real depth,
+                   so the four visible ties land at uy 0.058, 0.126, 0.160 and
+                   0.193 — 101, 51 and 49 CSS pixels apart. A set of parallel
+                   rules does not do that, and neither does anything periodic
+                   in screen space.
+               (2) IT HAS TO HAVE DEPTH. A truss is not a line, it is a bottom
+                   chord, a top chord and a lattice between them showing sky.
+                   The pair is drawn at two different values (lit from below,
+                   dark against the sky) so the eye gets a solid to hold on to,
+                   and the lattice pitch is set to the truss's OWN depth — 18
+                   device pixels at the far end against a depth of 17 — because
+                   a lattice stretched to twice its depth reads as a fence.
+                   THE CHORD PAIR MUST NOT MEET. The first pass had them at an
+                   offset of 0.80 with a half-width of 0.55, which overlaps in
+                   the middle: the section closed up and every truss in the rig
+                   photographed as a solid plate with a zigzag drawn on it. The
+                   gap between the chords is where the sky comes through, and
+                   the sky coming through is the entire difference between a
+                   lattice girder and a beam.
+               (3) IT MUST NOT BE STRAIGHT. Two things bend it, and one of them
+                   is real: the ends of a level transverse line are genuinely
+                   further from the camera than its middle, which drops them,
+                   by 4.7% of depth at this frame's edge — that is the sqrt.
+                   The other is a slow bow off the same pair of sines the datum
+                   uses, worth about a quarter of a spacing across the frame,
+                   which is what finally kills the ruled look. Both are smooth
+                   functions of the ring angle, so there is no cell boundary
+                   anywhere in them and no bay seam can appear.
+
+               FOUR, not the six the first pass drew. Six ties over three runs
+               is a closed grid and it photographed as a ceiling. */
+            highp float cdT = dp * 14.0 * sqrt(1.0 + latP * latP * 0.10)
+                            + 0.22 * sin(rigU * 0.4488 + 4.26)
+                            + 0.12 * sin(rigU * 1.0175 + 4.10);
+            highp float tieI = floor(cdT + 0.5);
+            highp float tOff = cdT - tieI;             // signed, -0.5 .. 0.5
+            float tn = tOff / 0.155;
+            float tsf = 0.024 + 0.40 * aaD;
+            /* The BOTTOM chord is drawn thicker than the top one on purpose,
+               and it is not a cheat. The bottom boom of a truss lit from below
+               shows its whole underside plus the lit half of its round; the
+               top boom shows only the sliver its own bottom boom does not
+               shade. Two different widths at two different values is a lot of
+               what makes a pair of parallel lines read as one solid object
+               seen from underneath. It is also where this band's p90 lives. */
+            float tieBot = smoothstep(0.46 + tsf, 0.46 - tsf, abs(tn - 0.88));
+            float tieTop = smoothstep(0.34 + tsf, 0.34 - tsf, abs(tn + 0.88));
+            highp float tWeb = sCell * 14.0 + tieI * 1.7;
+            float tzig = abs(fract(tWeb) * 2.0 - 1.0) * 2.0 - 1.0;
+            float tWebA = smoothstep(0.24 + 0.8 * aaD, 0.08, abs(tn - tzig * 0.62))
+                        * smoothstep(1.30, 1.02, abs(tn));
+            float tPost = smoothstep(0.11, 0.035, abs(fract(tWeb + 0.5) - 0.5))
+                        * smoothstep(1.30, 1.02, abs(tn));
+            col = mix(col, steelMd * 0.80, max(tWebA, tPost * 0.85) * 0.84 * rigIn);
+            col = mix(col, steelMd, tieTop * 0.95 * rigIn);
+            col = mix(col, steelLt, tieBot * 0.94 * rigIn);
+
+            /* ---- what hangs off them -------------------------------------
+               Stage lanterns and speaker cabinets, one per cell of a lattice
+               that is five to a truss bay, hashed so the runs have gaps in
+               them and no two bays carry the same kit. A lantern is a small
+               dark housing with a blazing lens on its underside, because
+               every one of them is pointed down at the floor and the floor is
+               below the camera — you are looking into the lamps. A speaker is
+               a taller, wider, heavier block hung lower, with no lens at all,
+               which is most of how the two read apart at fifteen pixels.
+
+               fxa is not a fudge. The two axes of this local frame are a
+               fifth of a truss bay across and one truss spacing down, and
+               their screen aspect runs from 1.9:1 at the bottom of the rig to
+               1.2:1 overhead — so without it every fixture would be a
+               horizontal smear at one end of the rig and a vertical one at
+               the other. The linear fit in dp is measured, not guessed.
+
+               BOTH WINDOWS ARE MANDATORY. The hash changes identity at a cell
+               boundary in each axis and the glare is a wide exponential, so
+               without them the halo would step by a third of itself along
+               every truss in the rig — the bay-seam failure, arrived at from
+               a new direction. sin(pi * x) over the unit cell is zero at both
+               boundaries, so a fixture physically cannot light the cell next
+               door. */
+            float fxa = 0.520 + 0.669 * dp;
+            highp float fixU = sCell * 5.5;
+            highp float fixI = floor(fixU);
+            float fixF = fract(fixU);
+            float fh1 = bmHashA(vec2(fixI * 0.7313 + tieI * 5.17, 31.0));
+            float fh2 = fract(fh1 * 37.19 + 0.41);
+            float spk = step(0.860, fh1);
+            float fWin = smoothstep(0.0, 0.30, sin(fixF * 3.1415927))
+                       * smoothstep(0.0, 0.34, sin((tOff + 0.5) * 3.1415927));
+            float hasFx = step(0.24, fh1) * rigIn * fWin;
+            vec2 fsz = mix(vec2(0.100, 0.062), vec2(0.125, 0.160), spk);
+            float fDrop = mix(0.112 + fh2 * 0.022, 0.235, spk);
+            vec2 fp = vec2((fixF - 0.5) * fxa, tOff - fDrop);
+            float fSoft = 0.10 + 0.80 * aaD;
+            float fBox = smoothstep(1.0 + fSoft, 1.0 - fSoft,
+                                    max(abs(fp.x) / fsz.x, abs(fp.y) / fsz.y)) * hasFx;
+            float fStem = smoothstep(0.022 + 0.20 * aaD, 0.007, abs(fp.x))
+                        * bmSlab(fp.y, -fDrop, -fsz.y * 0.85, 0.010 + 0.30 * aaD) * hasFx;
+            col = mix(col, steelDk * 0.50, fBox * 0.96);
+            col = mix(col, steelDk * 0.72, fStem * 0.88);
+            // Speaker cabinets are stacks of driver boxes, and the seams
+            // between them are the only thing that says so at this size.
+            col = mix(col, steelDk * 0.90,
+                      fBox * spk * bmBand(fp.y / fsz.y * 2.4 + 0.5, 0.10, 0.06 + 0.5 * aaD) * 0.70);
+
+            /* ---- THE ARCH ------------------------------------------------
+               The one shape in the photograph you could pick out of a lineup:
+               a lattice arch springing from ground level either side and
+               carrying the whole rig over the arena. It is drawn as a real
+               curve rather than as anything periodic, so it has nothing in
+               common with a band and cannot alias into one.
+
+               ax is the offset from the centre of the frame in roof bays, and
+               the frame is 5.56 bays wide (measured: bays 19..24 land at
+               frame x 0.050, 0.235, 0.412, 0.588, 0.765, 0.950, which is
+               linear to within a pixel). The parabola is fitted so the crown
+               sits at uy 0.063 and the springings land at frame x 0.068 and
+               0.932 right on the bank roofs — i.e. the legs come down INSIDE
+               the picture, which is what makes it read as an arch and not as
+               a curved beam.
+
+               The distance to the curve is normalised by the local slope, so
+               the arch keeps a CONSTANT perpendicular depth of about 29 device
+               pixels all the way round instead of fattening out where it goes
+               vertical. 0.854 is the slope of the parabola expressed in screen
+               units — the ratio between one bay of frame x and one unit of h
+               is 6.74, and that conversion is the only thing standing between
+               a correct arch and a lozenge.
+
+               The webbing is phased on ARC LENGTH, not on ax, or the panels
+               bunch up at the crown and stretch at the legs — the cubic
+               correction is a two-term series for the true arc length of this
+               parabola and is accurate to 0.4% over the visible span.
+
+               And the two chords are held APART. At an offset of 0.78 with a
+               half-width of 0.44 they overlapped in the middle and the arch
+               came out as one solid ribbon 52 pixels across — the same failure
+               the transverse trusses had, and for the same reason. The section
+               is now a 12-pixel chord, 20 pixels of open lattice, and a
+               12-pixel chord, so you can see night sky through the middle of
+               the arch, which is the whole point of building it out of steel
+               rather than out of concrete. */
+            highp float ax = rigU - 22.0;
+            float archY = 0.905 - 0.0634 * ax * ax;
+            float aslope = 0.854 * ax;
+            float an = (h - archY) * inversesqrt(1.0 + aslope * aslope) / 0.0140;
+            float archBot = smoothstep(0.30 + 0.10, 0.30 - 0.10, abs(an + 0.85)) * archIn;
+            float archTop = smoothstep(0.22 + 0.10, 0.22 - 0.10, abs(an - 0.85)) * archIn;
+            highp float aPh = ax * (1.0 + 0.085 * ax * ax) * 4.6;
+            float azig = abs(fract(aPh) * 2.0 - 1.0) * 2.0 - 1.0;
+            float archWeb = smoothstep(0.28, 0.09, abs(an - azig * 0.58))
+                          * smoothstep(1.14, 0.92, abs(an)) * archIn;
+            float archPost = smoothstep(0.075, 0.026, abs(fract(aPh + 0.5) - 0.5))
+                           * smoothstep(1.14, 0.92, abs(an)) * archIn;
+            float archA = max(max(archBot, archTop), max(archWeb, archPost));
+            col = mix(col, steelMd * 0.78, archWeb * 0.84);
+            col = mix(col, steelMd * 0.90, archPost * 0.84);
+            col = mix(col, steelMd, archTop * 0.96);
+            col = mix(col, steelLt, archBot * 0.95);
+            // The hot underside of the bottom chord. A tube lit from below has
+            // one bright line on it and that line is most of what says "round".
+            col += uFlood * smoothstep(0.13, 0.02, abs(an + 1.08)) * archIn * hudS
+                 * (0.030 + lift * 0.040);
+
+            /* ---- the lamps themselves ------------------------------------
+               The only things in this block allowed anywhere near the bloom
+               cut-in, and they are a handful of device pixels each, so the
+               bright pass takes a rounding error rather than a pedestal. A
+               lens pointed at you is a small hard disc at close to the
+               brightest value this target holds; everything else about a
+               lantern is dark. The glare is three terms because that is what
+               a lens does with a source this bright — a tight core, a wide
+               veil, and the vertical spike off the aperture — and it is
+               attenuated over the arch, because a halo that paints straight
+               through the steel in front of it turns the arch into a decal. */
+            vec2 gq = fp - vec2(0.0, fsz.y * 0.62);
+            float gr = length(gq);
+            float lensA = smoothstep(1.0, 0.55,
+                                     length(vec2(gq.x / (fsz.x * 0.60), gq.y / (fsz.y * 0.34))))
+                        * hasFx * (1.0 - spk);
+            float glare = (exp(-gr * 11.0) * 0.55 + exp(-gr * 3.6) * 0.17
+                           + exp(-abs(gq.x) * 30.0 - abs(gq.y) * 6.0) * 0.11)
+                        * hasFx * (1.0 - spk);
+            float beamA = hasFx * (1.0 - spk)
+                        * exp(-gq.x * gq.x / (0.0022 + 0.012 * max(0.0, gq.y)))
+                        * smoothstep(0.0, 0.035, gq.y) * smoothstep(0.40, 0.12, gq.y);
+            float fFlick = (0.90 + 0.10 * sin(uTime * 6.1 + fixI * 2.3 + tieI * 1.7))
+                         * (1.0 + uUnison * 0.18);
+            float overSteel = 1.0 - archA * 0.80;
+            /* The lens is the ONE thing in this shader deliberately parked
+               just under the target's ceiling, and it has to be clamped there
+               rather than allowed to sum past it. At full meter plus a chant
+               the unclamped product reached 1.4, which does not photograph as
+               a brighter lamp — all three channels clip to 1.0, the lamp turns
+               pure white, it loses the tungsten-against-halide difference that
+               is half of why the two bois read as two buildings, and it beats
+               the note tokens, which is the one invariant that outranks all
+               art. Clamped, it lands at a peak channel of 0.80 (display ~197)
+               with its colour intact. */
+            vec3 lampC = bmAtLuma(mix(uFlood, vec3(1.0), 0.60), 0.76);
+            col += lampC * lensA * min(0.78 + lift * 0.24, 1.10) * fFlick * hudK * overSteel;
+            col += mix(uFlood, vec3(1.0), 0.30)
+                 * (glare * (0.22 + min(lift, 1.50) * 0.24) + beamA * 0.085)
+                 * fFlick * hudK * overSteel;
           }
 
-          /* ---- the far stand's roof mass --------------------------------
-             This is the wall between the top of the far bowl and the open sky,
-             and it used to be uHaze * 0.28, which for either boi is a written
-             luminance of 0.003 — LITERAL ZERO out of this chain. So the frame
-             had a black band under a black gap, the two ran together, and
-             there was no horizon to the building at all. It is a concrete
-             flank lit from below by twenty thousand people and the whole
-             floodlight rig, so it is now painted as one: warm (or cold) light
-             falling off as it climbs away from the bowl, with the pylons
-             notched dark into it.
+          /* ---- THE FAR BANK'S ROOF --------------------------------------
+             The band between the top of the far bowl and the open sky. It used
+             to be uHaze * 0.28, which for either boi is a written luminance of
+             0.003 — LITERAL ZERO out of this chain — so the frame had a black
+             band under a black gap, the two ran together, and the building had
+             no horizon at all. It was then rebuilt as a lit concrete flank.
+
+             IT IS NOT A FLANK, IT IS A ROOF, and that is what changed here.
+             The photograph is unambiguous: each seating bank carries its own
+             pitched sheet-metal roof over its own crowd — high at the outer
+             edge, falling toward the arena, in the bank's boi colour with
+             strong white stripes running down the slope — and it STOPS at the
+             arena edge. Nothing covers the ground the bois perform on. This
+             band is the far bank's roof seen across two hundred units, and it
+             is the roof the player actually reads: the near banks' own roofs
+             are off the side of a 66-degree portrait frame for all but the
+             last ten units of their length.
 
              The point of the level is RELATIVE, not absolute. The sky above it
              has to be the darkest thing in this part of the frame — that is
-             what makes it read as night — so the wall carries the boundary.
-             Measured, it goes from a median of 10 to the mid thirties against
-             a sky that drops from 50 to under ten, which is the separation the
-             review asked for stated as two numbers.
-
-             The falloff is deliberately shallow (0.72 at the top of the wall
-             against 1.0 at its foot). A steeper one is more physical, but it
-             takes the top of the wall back down to the sky's own value and
-             re-merges exactly the edge this exists to build. */
+             what makes it read as night — so the roof carries the boundary.
+             It runs at rather more than twice the old flank's value, because
+             painted steel catching the whole bowl's light is not raw concrete
+             catching a bounce, and because it now has to hold its own against
+             a lit rig sitting above it rather than against a dark canopy. */
           float mass = smoothstep(roofY - 0.006, roofY + 0.004, h)
                      * smoothstep(roofY + 0.088, roofY + 0.062, h);
           float wallUp = clamp((h - roofY) / 0.088, 0.0, 1.0);
-          float wallLit = 0.72 + 0.28 * pow(1.0 - wallUp, 1.5);
+          /* THE SHADING GRADIENT HANGS OFF A SMOOTH DATUM, NOT off roofY, and
+             this is the bay-seam trap all over again in a new place. roofY
+             steps by up to sixteen thousandths of h between neighbouring bays
+             — it is meant to, it is a stepped roof line — so a gradient
+             measured from it steps by 18% of its own range at every bay
+             boundary. With the old low-contrast concrete flank that was three
+             code values and invisible; with a roof sheet at more than twice
+             the level and a steeper fall across its slope it measured 6.2,
+             which is over the whole roof's worst-adjacent-column budget. The
+             MASK still uses roofY, because the roof line genuinely does step
+             and that step is a vertical offset of an edge rather than a value
+             step along a row (a fourteen-pixel notch, which averages out to
+             0.6 of a code value over the scan band). Only the shading is
+             detached, and deckTop is a constant, so it cannot step at all.
+
+             A sheet-metal roof falling toward the arena is brightest at its
+             LOW edge, where the whole lit bowl is shining up into it. */
+          float wallUpS = clamp((h - (deckTop - 0.002)) / 0.088, 0.0, 1.0);
+          float wallLit = 0.66 + 0.42 * pow(1.0 - wallUpS, 1.5);
           float pyl = bmBand(u * 132.0, 0.30, 0.12);
-          float wallGrime = 0.82 + 0.30 * bmNoiseA(vec2(u * 310.0, wallUp * 6.0));
+          float wallGrime = 0.86 + 0.24 * bmNoiseA(vec2(u * 310.0, wallUp * 6.0));
+          /* Corrugation. 1100 ribs around the ring is 2.4 device pixels each,
+             which is under Nyquist for a hard edge and exactly right for a
+             sinusoid — it is a TEXTURE, not a feature, and drawing it with a
+             band instead of a sine is how the old roof ribs became rendering
+             damage on a phone. Shallow amplitude for the same reason. */
+          float corr = 0.90 + 0.20 * sin(u * 6912.0);
+          /* THE WHITE STRIPES, which are the roofs' signature in the reference
+             and the only thing on this band that is not horizontal. They run
+             DOWN the slope, i.e. toward the arena, i.e. straight at the camera,
+             so on screen they are a regular vertical comb across the band: 38
+             of them over the frame at about 19 CSS pixels each. That is the
+             point of putting them here rather than on the near banks' facade,
+             which is off the side of a 66-degree portrait frame for all but the
+             last ten units of its length. A vertical comb on a horizontal band
+             is also the cheapest possible insurance against the band reading as
+             a ruled line, which is the failure this backdrop has been rebuilt
+             for twice.
+
+             The sheet takes torSeat, not torcida — the SHARP side split the
+             seating uses rather than the wide one the sky uses. A roof is
+             painted steel: it does not blend from red to blue across half the
+             frame, it changes at the joint between the two sectors, and the
+             stair core standing on that joint rises past this band and covers
+             the transition.
+
+             A COMB OF STRIPES IS THE ONE PLACE IN THIS FILE WHERE A LARGE
+             ADJACENT-COLUMN STEP IS CORRECT, and it is worth saying so because
+             the whole backdrop is policed for exactly that number. Measured
+             over its own band the stripe edge is a step of 31 of 255 between
+             neighbouring columns; over the rig above it the worst step is 2.0.
+             The difference is that one is a painted edge on a real surface and
+             the other would be a cell boundary leaking into a gradient. What
+             the stripe DOES need is an edge wide enough not to crawl (four
+             device pixels on a stripe thirty-seven wide) and a per-stripe value
+             jitter, because a comb of identical stripes is a machine-perfect
+             lattice and every one of those in this file has eventually had to
+             be rebuilt. */
+          highp float stU = u * 300.0 + 0.11;
+          float stripe = bmBand(stU, 0.34, 0.110)
+                       * (0.74 + 0.42 * bmHashA(vec2(floor(stU) * 0.613, 13.0)));
+          vec3 sheetHue = mix(uFlood, torSeat, 0.55);
           vec3 massC = uHaze * 3.2
-                     + mix(uFlood, torcida, 0.58) * wallLit * wallGrime * (0.255 + lift * 0.150);
+                     + bmAtLuma(sheetHue, 1.0) * wallLit * wallGrime * corr
+                       * (0.150 + lift * 0.098);
+          massC = mix(massC,
+                      uHaze * 2.0 + bmAtLuma(mix(sheetHue, vec3(1.0), 0.84), 1.0)
+                                    * wallLit * corr * (0.188 + lift * 0.104),
+                      stripe * 0.76);
           col = mix(col, massC, mass * 0.94);
           col = mix(col, massC * 0.42 + uHaze * 0.6, mass * pyl * 0.72);
           col += uFlood * mass * pyl * 0.030;
@@ -1614,9 +1781,30 @@ export class Arena {
           // Nobody sits in the gangway. The aisle band is the one the terraces
           // above already paint, so the painted seats stop exactly where the
           // carpet starts and the bright vertical seams stay legible.
+          /* THE NEAR ROWS GET THE PAINT AT FULL TIER TOO.
+             uDensity alone makes this a low-tier prop: at the top tier the
+             instances cover the bank everywhere except in front of the camera,
+             where the seat plan's on-screen pitch has opened up by a factor of
+             six (the arithmetic is in the seating-plan block) and the riser
+             shows between neighbours. The painted layer is the one thing here
+             that costs nothing to widen — this surface is already being shaded
+             for every pixel of both banks — so the front of the bank gets it at
+             more than twice the strength the back does, and the sliver of red
+             step between two near bodies is filled with a painted third body
+             instead of with concrete.
+
+             It is a level, not a switch: the ramp is 30 units of depth long, so
+             there is no line across the bank where the paint arrives. And it is
+             a SUM with the tier term rather than a max, which is what keeps the
+             bottom tier's near rows (already the worst case in the game) from
+             coming out thinner than its far ones. The 0.92 ceiling is there so
+             the concrete never disappears completely: a fully opaque painted
+             crowd loses the terrace shadow the bodies are supposed to be
+             sitting in, and the bank goes flat. */
+          float nearPaint = 1.0 - smoothstep(22.0, 52.0, vDepth);
           float paintA = max(person, towelA) * (1.0 - facade) * (1.0 - aisle * 0.88)
                        * smoothstep(0.004, 0.020, rake) * smoothstep(1.00, 0.955, rake)
-                       * (1.0 - 0.68 * uDensity);
+                       * clamp(1.0 - 0.68 * uDensity + nearPaint * 0.46, 0.0, 0.92);
           col = mix(col, pCol, paintA);
 
           /* The board along the rail. It is the one horizontal in the arena at
@@ -1627,11 +1815,48 @@ export class Arena {
           col = mix(col, uConcrete * 0.32, board * 0.80);
           col += tint * board * (0.20 + lift * 0.55) * bmBand(vW.z / 6.5 + 0.5, 0.62, 0.10);
 
-          // Facade: darker mass, with the lit gaps of the concourse behind it.
-          col = mix(col, uConcrete * 0.40, facade * 0.85);
-          float win = bmBand(vW.z / 4.2, 0.34, 0.08 + aa * 0.05)
-                    * bmBand((vW.y - 14.2) / 3.4, 0.42, 0.15);
-          col += mix(uFlood, tint, 0.35) * win * facade * (0.05 + lift * 0.07);
+          /* ---- THE BANK'S OWN ROOF --------------------------------------
+             The strip above the rake used to be a "facade": a dark concrete
+             wall with lit concourse windows behind it. It is not a wall. In
+             the reference the upper deck carries a pitched sheet-metal roof
+             over the crowd, high at the outer edge and falling toward the
+             arena, in the bank's boi colour with strong white stripes running
+             down the slope; the roof covers the PEOPLE and stops dead at the
+             arena edge, which is why the playing surface is under open sky.
+
+             It reuses this quad rather than adding one. The quad already runs
+             from (31, 13.2) out and up to (33.6, 21.5) along the whole arena,
+             so |x| across it is exactly the up-slope parameter a roof needs,
+             and nothing new is drawn. That matters more than it sounds:
+             measured through the real camera, |x| = 31 is off the side of a
+             66-degree portrait frame for all but the last ten units of the
+             bank's length, so this surface is a handful of pixels in the two
+             outer columns of the frame. It is worth being right and it is not
+             worth a single extra triangle. The roof the player actually READS
+             is the far bank's, painted on the backdrop cylinder.
+
+             Stripes run down the slope, so they are lines of constant z, so
+             they are a periodic band in vW.z \u2014 the one axis of this quad that
+             is not the slope. Ribs are the same thing four times finer, kept
+             as a sinusoid because at this depth a rib is under six pixels and
+             a hard band there is the moire the arena has already been burned
+             by twice. */
+          float fUp = clamp((abs(vW.x) - 31.0) / 2.6, 0.0, 1.0);
+          float sheetLit = 0.62 + 0.46 * pow(1.0 - fUp, 1.5);
+          float ribs = 0.90 + 0.20 * sin(vW.z * 11.4);
+          float sBand = bmBand(vW.z / 5.2 + 0.5, 0.32, 0.06 + aa * 0.06);
+          vec3 sheetC = mix(uFlood, tint, 0.55);
+          col = mix(col, bmAtLuma(sheetC, 1.0) * sheetLit * ribs * (0.118 + lift * 0.088),
+                    facade * 0.92);
+          col = mix(col, bmAtLuma(mix(sheetC, vec3(1.0), 0.84), 1.0) * sheetLit * ribs
+                         * (0.170 + lift * 0.110),
+                    facade * sBand * 0.82);
+          /* The eaves. The lit lower edge where the whole bowl shines up into
+             the underside of the sheet is the line that says "this thing is
+             over the crowd and it ends here", and without it the roof runs
+             into the top row of seating with no edge at all. */
+          col += mix(uFlood, tint, 0.30) * facade
+               * smoothstep(0.14, 0.0, fUp) * (0.045 + lift * 0.055);
 
           col *= 1.0 - vom * 0.78;
           col += mix(tint, uFlood, 0.5) * vom * 0.05;
@@ -2016,6 +2241,52 @@ export class Arena {
     const Z_NEAR = 15.4;
     const Z_FAR = -99.5;
 
+    /* ---- the near-camera infill --------------------------------------
+       "I want the crowd near the camera to be as packed as the crowd far from
+       the camera." It is worth writing down WHY the far crowd is packed and
+       the near crowd is not, because the answer decides what the fix is
+       allowed to be.
+
+       Work in units of (focal / depth) so the projection drops out. A body is
+       then a constant 0.26 wide and 0.92 tall whatever its distance. Stepping
+       one seat ALONG a row moves you (pitch*x/d, pitch*(y-6.4)/d); stepping one
+       row UP the rake moves you (0.626, 0.327). The area of that lattice cell
+       is pitch/d * |0.327x - 0.626y + 4.01|, and on this rake 0.327x - 0.626y
+       is 1.807 for EVERY row — the two terms in t cancel — so the cell is
+       simply 5.82 * pitch / d.
+
+       Coverage is therefore proportional to d / pitch and to nothing else.
+       That is the whole problem in one line: the seat plan is uniform in z, so
+       a seat twenty units away gets a sixth of the on-screen density of the
+       identical seat a hundred and twenty units away, and the missing five
+       sixths is the red riser the eye picks out.
+
+       Matching the far end exactly would need a 6-9x density ramp and tens of
+       thousands of instances, which is not on the table. But the deficit is
+       bounded and it is local: measured off the frame, the bank is already at
+       99.8% coverage by depth 45 and it only falls apart inside about 35. So
+       this INTERLEAVES one extra seat between two of the plan's own over a
+       window of depth, doubling the along-row density exactly where the rows
+       have come apart and nowhere else. Costs about a fifth more instances.
+
+       The window is in DEPTH and not in row, even though the top rows at these
+       depths are off the side of a portrait frame and their infill seats will
+       never be seen. Gating on the row as well would save two thirds of the
+       cost, but it would bake this canvas's aspect ratio into the seating
+       plan: the same building in a landscape window shows the bank from depth
+       5 outward, and the seats that are wasted here are the only ones on
+       screen there. A fifth of the instance budget is cheaper than a plan that
+       is only correct in portrait. */
+    const CAM_Z = 12.2;                 // the rig's eye, (0, 6.4, 12.2)
+    // Nothing of the bank clears the near edge of a portrait frame inside ~19
+    // units, so the ramp in is only there to stop a wide window finding a hard
+    // edge in the plan; the ramp out is sized off the measured coverage.
+    const sstep = (a, b, x) => {
+      const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
+      return u * u * (3 - 2 * u);
+    };
+    const infillAt = (d) => sstep(10.0, 16.0, d) * (1.0 - sstep(29.0, 44.0, d));
+
     /* ---- baked per-seat shading constants ----------------------------
        The art review's complaint about this crowd was one sentence long and
        it was correct: "every figure receives the same light. No ambient
@@ -2045,6 +2316,18 @@ export class Arena {
     };
 
     const seats = [];
+    /* The near-camera infill lives in its OWN list and is appended after the
+       shuffle, so it is the tail of the instance array rather than a fifth of
+       every prefix. That is the whole reason it can be afforded: the quality
+       tiers render a prefix, and a low tier drawing 2,600 instances out of a
+       plan that grew by a fifth would draw a fifth fewer of them in the far
+       bank — which is the half of the building the low tier is already
+       weakest in. Measured, that cost the bottom tier 5-11 points of far-bank
+       coverage for a near bank it does not have the budget to fill anyway.
+       Tail-loaded, low and med draw exactly the plan they drew before and the
+       extra seats are spent only once the renderer has asked for all of them.
+       Both lists are shuffled, so any prefix is still an even thinning. */
+    const infill = [];
     for (const s of [-1, 1]) {
       for (let r = 0; r < ROWS; r++) {
         const t = r / (ROWS - 1);
@@ -2078,9 +2361,13 @@ export class Arena {
         // running up the bank — obvious on the seated side, where nobody is
         // bouncing to break the pattern up.
         const stagger = (r % 2) * step * 0.5;
-        for (let z = Z_NEAR - stagger; z > Z_FAR; z -= step) {
-          const zz = z + (rand() - 0.5) * step * 0.7;
 
+        /* One person, at a given place along this row. Everything in here is a
+           property of the SEAT rather than of the row, so it has to be solved
+           per seat and not per row — which is why it is a function now: the
+           near-camera infill below puts two of them between places the plan
+           used to leave one. */
+        const seatAt = (zz, into) => {
           /* World distance to the nearest aisle. The period and the phase are
              the ones the stands shader paints its aisle carpet on — if the two
              ever drift apart, the bright end-of-block seats stop lining up
@@ -2112,7 +2399,7 @@ export class Arena {
           const ao = Math.min(1.42,
             packAO * (1 - deck * deck * 0.42) * (1 + open * open * 0.45) * patch);
 
-          seats.push([
+          into.push([
             s * (rowX + (rand() - 0.5) * 0.42),
             rowY + (rand() - 0.5) * 0.20,
             zz,
@@ -2121,6 +2408,29 @@ export class Arena {
             skyVis,
             crest,
           ]);
+        };
+
+        for (let z = Z_NEAR - stagger; z > Z_FAR; z -= step) {
+          /* The coin is tossed for every seat in the building, not just the
+             ones inside the window, so that the RNG stream — and with it every
+             position, every jitter and every per-person seed downstream — does
+             not depend on where the window happens to be. Retuning the ramp
+             then moves the near rows and leaves the rest of the Bumbódromo
+             exactly where it was, which is the only way to compare two
+             captures of the far bank. */
+          const twin = rand() < infillAt(CAM_Z - z) && z - step > Z_FAR;
+          // Halve the jitter where the spacing has halved, or the pair
+          // collapses onto one body and the infill buys nothing.
+          seatAt(z + (rand() - 0.5) * step * (twin ? 0.30 : 0.70), seats);
+          if (twin) {
+            /* Not at the exact half step. Alternate rows are already offset by
+               half a seat, so a fixed half-step twin would put every infill
+               seat in an even row on the same z as the base seats of the odd
+               rows either side of it and re-phase the whole near bank onto one
+               lattice — the diagonal striping the stagger exists to prevent. */
+            const off = 0.38 + rand() * 0.24;
+            seatAt(z - step * off + (rand() - 0.5) * step * 0.22, infill);
+          }
         }
       }
     }
@@ -2130,20 +2440,38 @@ export class Arena {
        plan — a low tier would show one side fully seated and the other bare.
        Shuffled, any prefix is an even thinning of the whole Bumbódromo.
        The baked shading terms travel INSIDE the seat tuple on purpose, so the
-       shuffle can never separate a person from their own occlusion. */
-    for (let i = seats.length - 1; i > 0; i--) {
-      const j = (rand() * (i + 1)) | 0;
-      const tmp = seats[i]; seats[i] = seats[j]; seats[j] = tmp;
-    }
+       shuffle can never separate a person from their own occlusion.
+       Both lists are shuffled, and then the near-camera infill is appended
+       whole: prefixes shorter than the base plan are an even thinning of the
+       building exactly as before, and longer ones are the whole building plus
+       an even thinning of the infill. */
+    const mix = (arr) => {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = (rand() * (i + 1)) | 0;
+        const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+      }
+    };
+    mix(seats);
+    mix(infill);
 
-    const total = seats.length;
+    /* The DENSITY REFERENCE is the base plan, not the full one. uDensity is
+       "how much of the bank is the renderer covering", and the answer at 2,600
+       instances did not change because the plan grew a tail of extra seats in
+       front of the camera — measuring against the larger number would quietly
+       fatten every billboard on the low tier and lean harder on the painted
+       bank for a deficit that is not there. High tier asks for everything and
+       clamps to 1. */
+    const nBase = seats.length;
+    const all = seats.concat(infill);
+    const total = all.length;
     this.maxCrowd = total;
+    this.baseCrowd = nBase;
     const aPos = new Float32Array(total * 3);
     const aSeed = new Float32Array(total * 3);
     const aOcc = new Float32Array(total * 3);
     const aSide = new Float32Array(total);
     for (let i = 0; i < total; i++) {
-      const [x, y, z, s, ao, skyVis, crest] = seats[i];
+      const [x, y, z, s, ao, skyVis, crest] = all[i];
       aPos[i * 3] = x; aPos[i * 3 + 1] = y; aPos[i * 3 + 2] = z;
       aSeed[i * 3] = rand(); aSeed[i * 3 + 1] = rand(); aSeed[i * 3 + 2] = rand();
       aOcc[i * 3] = ao; aOcc[i * 3 + 1] = skyVis; aOcc[i * 3 + 2] = crest;
@@ -2466,20 +2794,43 @@ export class Arena {
              not care which turn it is on. */
           vProp = vec4(hat, clothKind, pop, fract(uTime * 1.0472 + r1) * 6.2831);
 
+          /* The seat has to be in view space before its size is chosen: the
+             near-camera width below and the distance fade in vLit are both
+             functions of how far away this person is. */
+          vec4 mv = modelViewMatrix * vec4(wp, 1.0);
+          float depth = -mv.z;
+
           /* Scale spread runs from children on the rail to adults. It used to
              be 0.62..0.86, which is close enough to one height that the bank
              read as a fence.
 
              The uDensity term is the second half of the low-tier fix. When the
-             renderer is drawing 2,600 of 9,780 seats, each survivor covers
-             three seats' worth of bank, and a body sized for one seat leaves
-             the other two as a hole. Growing the footprint by the SQUARE ROOT
+             renderer is drawing 2,600 of 11,700 seats, each survivor covers
+             four seats' worth of bank, and a body sized for one seat leaves
+             the other three as a hole. Growing the footprint by the SQUARE ROOT
              of the thinning would cover it exactly, but that is 1.94x at the
              bottom tier and a Bumbódromo full of giants is a worse artefact
              than a sparse one. A fifth is as far as this can go before the
              heads start reading as too big against the terrace rows they are
              standing on; the painted bank underneath takes the rest. */
           float sc = (0.54 + aSeed.y * 0.34) * mix(1.28, 1.0, uDensity);
+
+          /* And the near-camera half of the packing fix. The seating plan puts
+             more bodies in the front of the bank (see the infill block in the
+             build); this makes each of them a little broader so that
+             neighbours actually touch instead of leaving a sliver of riser
+             between them. It is a WIDTH and not a scale on purpose: these are
+             the biggest, most-scrutinised figures on screen, and a body that
+             grows in both axes near the camera reads as a giant standing at
+             the rail. Widening alone reads as a shoulder turned toward you,
+             which is what half a packed terrace is doing anyway.
+
+             Twelve per cent is the whole budget. At the near band a person is
+             about fifteen device pixels across, so this is under two pixels —
+             invisible as a proportion, but it closes about a tenth of the gap
+             between bodies, and it is spent on the one part of the bank where
+             the gaps are wide enough to see. */
+          float nearW = 1.0 + 0.12 * (1.0 - smoothstep(20.0, 46.0, depth));
 
           /* Cloth does not fit in a person-shaped quad, so its carriers get a
              wider and TALLER one — and the fragment stage divides both back
@@ -2500,12 +2851,11 @@ export class Arena {
              away before any shading runs. */
           float wide = 1.0 + flag * 0.55;
           float tall = 1.0 + flag * 0.45;
-          vec4 mv = modelViewMatrix * vec4(wp, 1.0);
           /* vLit.x used to carry raise, which the fragment stage never read.
              It now carries the baked seat occlusion — the row-depth, deck and
              aisle term solved once at build time — so the whole AO costs zero
              extra varyings and zero per-frame work. */
-          vLit = vec4(aOcc.x, lamp, seated, smoothstep(18.0, 108.0, -mv.z));
+          vLit = vec4(aOcc.x, lamp, seated, smoothstep(18.0, 108.0, depth));
           vRow = aOcc.zy;
 
           /* A terrace of perfectly upright billboards reads as a barcode. A
@@ -2514,7 +2864,7 @@ export class Arena {
              rotation and looks the same at this size. */
           float lean = (fract(r2 + r3) - 0.5) * 0.14 + sin(uBeatPos * 3.1416 + r1 * 6.2831) * 0.05 * mine * drive;
           vec2 pxy = vec2(position.x + position.y * lean, position.y);
-          mv.xy += pxy * vec2(sc * 0.62 * (0.86 + r1 * 0.28) * wide,
+          mv.xy += pxy * vec2(sc * 0.62 * (0.86 + r1 * 0.28) * wide * nearW,
                               sc * 1.30 * (1.0 - seated * 0.16) * tall);
           gl_Position = projectionMatrix * mv;
         }
@@ -3355,15 +3705,18 @@ export class Arena {
     const want = Math.max(40, Math.min(this.maxCrowd, n | 0));
     this.crowdGeo.instanceCount = want;
     /* Tell the bank and the billboards how thin the crowd just got. The low
-       tier draws 2,600 of 9,780 seats, and measured off the frame that took
-       the crowd band from mean 51.6 / p50 30 to mean 28.9 / p50 7: visually a
-       packed wall becoming a scatter of countable figurines with black gaps
-       between them, which is the tier most phones get. Two things ride on
-       this number — the bank paints a static crowd of its own underneath (no
-       new draw call; that surface was already being shaded) and leans on it in
-       inverse proportion, and each surviving billboard grows a little so a
-       shuffled prefix still covers its share of the bank. */
-    const d = Math.max(0.08, Math.min(1, want / Math.max(1, this.maxCrowd)));
+       tier draws 2,600 seats, and measured off the frame that took the crowd
+       band from mean 51.6 / p50 30 to mean 28.9 / p50 7: visually a packed wall
+       becoming a scatter of countable figurines with black gaps between them,
+       which is the tier most phones get. Two things ride on this number — the
+       bank paints a static crowd of its own underneath (no new draw call; that
+       surface was already being shaded) and leans on it in inverse proportion,
+       and each surviving billboard grows a little so a shuffled prefix still
+       covers its share of the bank.
+       Measured against the BASE plan, not the full one: the near-camera infill
+       is a tail the lower tiers never reach, so counting it here would report a
+       thinning that has not happened. See _buildCrowd. */
+    const d = Math.max(0.08, Math.min(1, want / Math.max(1, this.baseCrowd || this.maxCrowd)));
     this.standsMat.uniforms.uDensity.value = d;
     this.crowdMat.uniforms.uDensity.value = d;
   }

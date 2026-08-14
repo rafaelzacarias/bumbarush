@@ -109,10 +109,31 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* A screen taller than the viewport has to be REACHABLE. The results card in
+     particular runs long on a short phone once the timing histogram and the
+     offset button are in it, and a browser's own chrome eats another 150px of
+     height on top of that.
+
+     `safe center` is the whole fix and it is not decoration: a centred flex
+     column that overflows pushes its first child off the TOP of the scroll
+     box, where no amount of overflow-y can scroll back to it — the overflow is
+     in the negative direction. `safe` drops the alignment to flex-start at
+     exactly the point the content stops fitting, so short screens stay centred
+     and long ones start at the top and scroll. The plain `center` above is the
+     fallback for engines that do not parse the keyword and would otherwise
+     throw the whole declaration away. */
+  justify-content: safe center;
+  overflow-y: auto;
+  /* Don't hand the scroll to the page (or to a pull-to-refresh) at the ends. */
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: calc(18px + var(--safe-t)) 18px calc(18px + var(--safe-b));
   background: radial-gradient(120% 80% at 50% 10%, #14101f 0%, #05040a 62%, #030208 100%);
   animation: fadeIn .28s ease both;
 }
+/* A flex ITEM cannot be shrunk below its content by default, which would let a
+   long card be clipped instead of scrolled. */
+.screen > * { flex-shrink: 0; }
 @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
 
 /* ---- Loading ---- */
@@ -486,16 +507,32 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   position: absolute; top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 12px); right: calc(var(--safe-r) + 12px);
   display: flex; align-items: flex-start; gap: 10px;
 }
+/* The top bar sits over the open sky, and the sky now has a lit steel rigging
+   grid crossing it — measured at worst case (full galera, live chant) the
+   render behind this text runs p99 139 and peaks near 200, where it used to be
+   a dark void. White type on that is marginal.
+
+   The fix is a tight dark HALO on the glyphs rather than a scrim over the
+   frame: a scrim would have to cover the top 150px to work, and that is
+   exactly where the arch crown is — it would dim the one piece of structure
+   this rebuild exists to show. A halo buys contrast only where a letter
+   actually is, and costs the scene nothing. */
 .hud-score { min-width: 90px; }
 .score-value {
   font-family: var(--hud-font); font-size: 30px; line-height: 1;
   font-variant-numeric: tabular-nums; letter-spacing: .02em;
-  text-shadow: 0 2px 10px rgba(0,0,0,.7);
+  text-shadow: 0 0 3px rgba(0,0,0,.95), 0 1px 2px rgba(0,0,0,.9), 0 2px 12px rgba(0,0,0,.8);
   will-change: contents;
 }
-.score-label { font-size: 8px; letter-spacing: .34em; opacity: .45; margin-top: 1px; }
+.score-label {
+  font-size: 8px; letter-spacing: .34em; opacity: .58; margin-top: 1px;
+  text-shadow: 0 0 3px rgba(0,0,0,.95), 0 1px 2px rgba(0,0,0,.85);
+}
 .hud-song { flex: 1; text-align: center; padding-top: 3px; }
-.song-title { font-family: var(--hud-font); font-size: 13px; letter-spacing: .18em; opacity: .62; }
+.song-title {
+  font-family: var(--hud-font); font-size: 13px; letter-spacing: .18em; opacity: .78;
+  text-shadow: 0 0 3px rgba(0,0,0,.95), 0 1px 2px rgba(0,0,0,.9), 0 2px 10px rgba(0,0,0,.75);
+}
 .song-progress { margin: 5px auto 0; width: 70%; height: 2px; background: rgba(255,255,255,.13); border-radius: 2px; overflow: hidden; }
 .song-progress > i { display: block; height: 100%; background: var(--side-1); transform: scaleX(0); transform-origin: left; will-change: transform; }
 .hud-pause {

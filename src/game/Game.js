@@ -9,7 +9,6 @@ import { ShockRings } from '../render/ShockRings.js';
 import { Arena } from '../render/Arena.js';
 import { ArenaFloor } from '../render/ArenaFloor.js';
 import { Ribbons } from '../render/Ribbons.js';
-import { Alegoria } from '../render/Alegoria.js';
 import { themeFor } from '../render/Themes.js';
 import { laneX, JUDGE_Z, BASE_SCROLL } from '../render/layout.js';
 
@@ -17,7 +16,7 @@ import { audio } from '../audio/AudioEngine.js';
 import { Conductor } from '../audio/Conductor.js';
 import { MusicDirector } from '../audio/MusicDirector.js';
 
-import { Judge, GRADE, GRADE_NAME, WINDOWS } from './Judge.js';
+import { Judge, GRADE, WINDOWS } from './Judge.js';
 import { Scoring } from './Scoring.js';
 import { Curinga, FX_LIST } from './Curinga.js';
 import { haptics } from './Haptics.js';
@@ -148,11 +147,10 @@ export class Game {
     /* ---- scene graph ---- */
     this.arena = new Arena(this.theme);
     // The building the crowd is sitting in, in the order you meet it looking
-    // down the bowl: the lit sand the bois parade on, the LED boards ringing
-    // the seating, and the alegorias massed at the far end.
+    // down the bowl: the lit sand the bois parade on, then the LED boards
+    // ringing the seating.
     this.arenaFloor = new ArenaFloor(this.theme);
     this.ribbons = new Ribbons(this.theme);
-    this.alegoria = new Alegoria(this.theme);
     this.highway = new Highway(this.theme, 4);
     this.notes = new Notes(this.theme);
     this.curingaGate = new CuringaGate(this.theme, 4);
@@ -163,7 +161,6 @@ export class Game {
     this.stage.scene.add(
       this.arena.group,
       this.arenaFloor.mesh,
-      this.alegoria.group,
       this.ribbons.group,
       this.highway.mesh,
       this.dust.points,
@@ -214,7 +211,6 @@ export class Game {
     const tier = preset.tier || 'high';
     this.arenaFloor.setQuality(tier);
     this.ribbons.setQuality(tier);
-    this.alegoria.setQuality(tier);
     this.hud.drawHz = preset.hudFps;
   }
 
@@ -264,7 +260,6 @@ export class Game {
     this.arena.setTheme(t);
     this.arenaFloor.setTheme(t);
     this.ribbons.setTheme(t);
-    this.alegoria.setTheme(t);
     this.highway.setTheme(t);
     this.notes.setTheme(t);
     this.sparks.setTheme(t);
@@ -543,9 +538,10 @@ export class Game {
     });
     this.stage.addShake(0.06);
 
-    // Name the mistake and show the bill. No early/late sub-label: there was no
-    // note to be early or late for, and "CEDO" here would teach the wrong fix.
-    this.hud.popup(lost ? `${PT_STRAY} -${lost}` : PT_STRAY, 'miss',
+    // Name the mistake. No early/late sub-label and no points figure: there was
+    // no note to be early or late for, and billing a number at someone who is
+    // already being told off just adds arithmetic to a moment that needs none.
+    this.hud.popup(PT_STRAY, 'miss',
       this._laneScreenX(lane), this._judgeScreenY() - 30);
     this.hud.setCombo(0, false);
     bus.emit('note:stray', lane, lost);
@@ -645,7 +641,11 @@ export class Game {
     });
 
     /* ---------- HUD ---------- */
-    const label = perfect ? PT_LABEL[0] : GRADE_NAME[grade];
+    // Every judgment the player reads is PT_LABEL. The grade enum has an
+    // English name table next to it for logs and QA output, and it used to be
+    // what got painted on the screen — which is how a Portuguese game ended up
+    // shouting GOOD at people in Parintins.
+    const label = PT_LABEL[grade];
     const cls = ['perfect', 'great', 'good', 'miss'][grade];
     const sx = this._laneScreenX(note.lane);
     const sy = this._judgeScreenY() - 52;
@@ -933,7 +933,6 @@ export class Game {
     this.arena.update(st, this.hype, beatPulse, beat, this.unison);
     this.arenaFloor.update(st, this.hype, beatPulse, this.curveAmp, this.curveTwist);
     this.ribbons.update(st, this.hype, beatPulse, beat, this.unison);
-    this.alegoria.update(st, this.hype, beatPulse, beat, this.unison, this.curveAmp, this.curveTwist);
 
     const comp = this.stage.post.compMat.uniforms;
     comp.uDesat.value = this.desat;

@@ -136,7 +136,10 @@ export class HUD {
       void stack.offsetWidth;      // force reflow so the animation restarts
       stack.classList.add('pop');
     }
-    this.el.comboWord.textContent = fever ? 'FEBRE!' : 'COMBO';
+    // The caption stays "COMBO" at every level. Fever used to relabel it
+    // "FEBRE!", which meant the one number the player tracks all run changed
+    // its name at the exact moment they were doing best. The `fever` class
+    // above still restyles it, so the state is visible without renaming it.
   }
 
   setProgress(p) {

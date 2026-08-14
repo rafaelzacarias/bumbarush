@@ -16,6 +16,7 @@
  */
 
 export const GRADE = { PERFECT: 0, GREAT: 1, GOOD: 2, MISS: 3 };
+/** Debug/QA only. Everything the player reads comes from PT_LABEL in Game.js. */
 export const GRADE_NAME = ['PERFECT', 'GREAT', 'GOOD', 'MISS'];
 
 export const WINDOWS = {

@@ -151,10 +151,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function describeDevice() {
   const bits = [];
   const p = game.perf;
-  bits.push(p.calibrated ? `tier ${p.tier} (${p.measuredMs.toFixed(1)}ms/f)` : `tier ${p.tier}`);
+  // The tier names are internal ('low' | 'med' | 'high'); this line is read by
+  // the player, so it says them in Portuguese.
+  const TIER_PT = { low: 'baixa', med: 'média', high: 'alta' };
+  const tier = TIER_PT[p.tier] || p.tier;
+  bits.push(p.calibrated ? `qualidade ${tier} (${p.measuredMs.toFixed(1)}ms/q)` : `qualidade ${tier}`);
   if (p.pinned) bits.push('fixa');
   if (navigator.hardwareConcurrency) bits.push(`${navigator.hardwareConcurrency} núcleos`);
-  bits.push(haptics.supported ? 'haptics ok' : 'sem haptics');
+  bits.push(haptics.supported ? 'vibração ok' : 'sem vibração');
   bits.push(`latência ${(audio.outputLatency * 1000).toFixed(0)}ms`);
   return bits.join(' · ');
 }
