@@ -131,6 +131,17 @@ html, body {
   background: radial-gradient(120% 80% at 50% 10%, #14101f 0%, #05040a 62%, #030208 100%);
   animation: fadeIn .28s ease both;
 }
+.screen, .song-list, .sheet-card {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.screen::-webkit-scrollbar,
+.song-list::-webkit-scrollbar,
+.sheet-card::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
 /* A flex ITEM cannot be shrunk below its content by default, which would let a
    long card be clipped instead of scrolled. */
 .screen > * { flex-shrink: 0; }
@@ -163,10 +174,10 @@ html, body {
 .load-status { font-size: 12px; opacity: .45; letter-spacing: .08em; min-height: 16px; }
 
 /* ---- Menu ---- */
-.menu { justify-content: center; gap: 4vh; }
+.menu { justify-content: center; gap: 4vh; overflow-x: hidden; }
 .songs { justify-content: center; gap: 3vh; }
 .menu-bg-glow {
-  position: absolute; inset: -20%;
+  position: absolute; inset: 0;
   background:
     radial-gradient(45% 40% at 22% 34%, rgba(255,45,62,.30), transparent 68%),
     radial-gradient(45% 40% at 78% 34%, rgba(46,168,255,.30), transparent 68%);
@@ -174,7 +185,7 @@ html, body {
   animation: breathe 7s ease-in-out infinite alternate;
   pointer-events: none;
 }
-@keyframes breathe { from { transform: scale(1) } to { transform: scale(1.09) } }
+@keyframes breathe { from { opacity: .82 } to { opacity: 1 } }
 
 .menu-head { text-align: center; position: relative; }
 .master-title {
@@ -183,22 +194,6 @@ html, body {
   line-height: 1;
   color: var(--paper);
   text-shadow: 0 2px 18px rgba(0,0,0,.65);
-}
-/* The wordmark is 19 characters wide. On a 390 px phone it cannot live on one
-   line at a readable size, so it stacks; it only goes horizontal once there is
-   genuinely room for it. */
-.menu-title {
-  font-family: var(--hud-font);
-  font-size: clamp(23px, 7.8vw, 38px);
-  font-weight: 800; letter-spacing: .03em;
-  margin-top: 10px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  line-height: .92;
-}
-.menu-title .brand-x { font-size: .48em; opacity: .45; margin: .04em 0; }
-@media (min-width: 560px) {
-  .menu-title { flex-direction: row; gap: .26em; align-items: baseline; font-size: clamp(29px, 4vw, 45px); }
-  .menu-title .brand-x { font-size: .68em; margin: 0; }
 }
 .menu-tag { margin-top: 14px; font-size: 12.5px; opacity: .6; letter-spacing: .04em; }
 
@@ -247,6 +242,27 @@ html, body {
 .side-caprichoso h2, .side-caprichoso .side-emblem { color: #56bcff; }
 
 .menu-foot { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; position: relative; }
+.menu > .menu-foot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(420px, 94vw);
+}
+.menu > .menu-foot .ghost-btn { width: 100%; }
+@media (orientation: portrait) {
+  .menu .side-card {
+    min-height: 112px;
+    padding: 22px 12px 24px;
+  }
+  .menu > .menu-foot {
+    gap: 16px;
+    width: min(520px, 94vw);
+  }
+  .menu > .menu-foot .ghost-btn {
+    min-height: 60px;
+    padding: 16px 28px;
+    font-size: 18px;
+  }
+}
 .menu-note { font-size: 10.5px; opacity: .35; text-align: center; min-height: 14px; padding: 0 12px; }
 
 /* ---- song select -------------------------------------------------------
@@ -796,7 +812,7 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
    grotesk that needed .3em to breathe; a marker face already has the width and
    the wobble built in, and the wide tracking made it look spaced out rather
    than hand-lettered. */
-.master-title, .menu-title,
+.master-title,
 .load-sub, .load-status,
 .menu-tag, .menu-note,
 .side-card h2, .side-card .side-band,
