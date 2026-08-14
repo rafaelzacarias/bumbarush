@@ -658,9 +658,10 @@ const chart = {
   percKit: PERC_KIT,
   notes,
 };
-// The vocal line is written by hand through tools/melody.mjs, not transcribed,
-// so it is the one part of the chart this tool cannot rebuild. Carry it across
-// or every re-run silently throws the lyrics away.
+// Vocal timing is authored separately from the percussion transcription, so
+// it is the one part of the chart this tool cannot rebuild. Carry both the
+// timed-line format and legacy pitched melody across every chart regeneration.
+if (prev.lyrics) chart.lyrics = prev.lyrics;
 if (prev.melody) chart.melody = prev.melody;
 
 fs.mkdirSync(path.dirname(args.out), { recursive: true });

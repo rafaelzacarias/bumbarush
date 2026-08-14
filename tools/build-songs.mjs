@@ -131,6 +131,13 @@ for (const s of wanted) {
   // the two would disagree about where the song is.
   const chartPath = path.join(ROOT, 'public/charts', `${s.id}.json`);
   const hardPath = path.join(ROOT, 'public/charts', `${s.id}-hard.json`);
+  const lyricPath = s.lyrics ? path.resolve(ROOT, s.lyrics) : null;
+  const lyrics = lyricPath
+    ? JSON.parse(fs.readFileSync(lyricPath, 'utf8'))
+    : null;
+  if (lyrics && !Array.isArray(lyrics)) {
+    throw new Error(`lyrics must be an array: ${path.relative(ROOT, lyricPath)}`);
+  }
   fs.mkdirSync(path.dirname(chartPath), { recursive: true });
   for (const [out, diff] of [[chartPath, 'normal'], [hardPath, 'hard']]) {
     // The chart tool preserves the metadata it finds in its own output file, so
@@ -147,6 +154,7 @@ for (const s of wanted) {
     }
     fs.writeFileSync(out, JSON.stringify({
       ...prev,
+      ...(lyrics ? { lyrics } : {}),
       id: s.id,
       title: s.title,
       subtitle: s.subtitle || '',

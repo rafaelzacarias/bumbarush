@@ -15,8 +15,8 @@ import { clamp } from '../core/MathUtils.js';
  *     compositor job rather than a style recalculation of the whole bar.
  *   • `pointer-events: none` throughout: the bar sits over the lane touch
  *     strip and must never eat a tap.
- *   • Hidden entirely when a chart has no vocal line, so the Garantido side
- *     costs nothing at all.
+ *   • Hidden entirely when a chart has no vocal line, so custom or legacy
+ *     charts without lyrics cost nothing at all.
  */
 export class LyricBar {
   constructor(root = document) {

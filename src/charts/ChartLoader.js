@@ -210,6 +210,44 @@ export function parseChart(json, src = 'inline') {
       : lyricLines[i].endTime + 2.2;
   }
 
+  /* Timed lyric files use seconds from the shipped master, not chart beats.
+     LRC catalogues usually timestamp lines rather than individual words, so
+     divide each line's sounding window across its words. A hand-authored file
+     can override that estimate with an explicit `words` array. */
+  const timedLyrics = (json.lyrics || []).map((entry) => ({
+    time: Math.max(0, +entry.time || 0),
+    text: typeof entry.text === 'string' ? entry.text.trim() : '',
+    words: Array.isArray(entry.words) ? entry.words : null,
+  })).filter((entry) => entry.text).sort((a, b) => a.time - b.time);
+
+  if (timedLyrics.length) {
+    lyricLines.length = 0;
+    for (let i = 0; i < timedLyrics.length; i++) {
+      const entry = timedLyrics[i];
+      const nextTime = timedLyrics[i + 1]?.time ?? entry.time + 3.2;
+      const tokens = entry.text.match(/\S+\s*/gu) || [];
+      const span = Math.min(Math.max(0.7, tokens.length * 0.38), Math.max(0.2, nextTime - entry.time - 0.08));
+      const syllables = entry.words?.length
+        ? entry.words.map((word, wordIdx) => ({
+            time: Math.max(entry.time, +word.time || entry.time),
+            endTime: Math.max(entry.time, +(entry.words[wordIdx + 1]?.time ?? nextTime)),
+            text: String(word.text || ''),
+          })).filter((word) => word.text)
+        : tokens.map((text, wordIdx) => ({
+            time: entry.time + span * wordIdx / tokens.length,
+            endTime: entry.time + span * (wordIdx + 1) / tokens.length,
+            text,
+          }));
+      if (!syllables.length) continue;
+      lyricLines.push({
+        startTime: entry.time,
+        endTime: syllables[syllables.length - 1].endTime,
+        holdUntil: Math.min(nextTime, syllables[syllables.length - 1].endTime + 2.2),
+        syllables,
+      });
+    }
+  }
+
   /* ---- curinga cues ---- */
   const curinga = (json.curinga || []).map((c, i) => {
     const beat = +c.b || 0;
