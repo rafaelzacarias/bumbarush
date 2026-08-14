@@ -39,6 +39,19 @@ export const THEMES = {
     flood: c(0xffd9a8),
     concrete: c(0x2b2024),
     haze: c(0x2c0a13),
+    /* The building itself, as the photographs of the real Bumbódromo show it.
+       `roof` is the tensile canopy and its steel picking up the floods from
+       below — warm off-white here, because it is lit by Garantido's tungsten
+       rig and nothing else; it is a REFLECTANCE, so it must stay well under
+       the bloom cut-in or the whole top of the frame blooms.
+       `floor` is the arena apron, the pale sand ellipse the bois parade on. It
+       is the brightest large surface in the room and it is what stops the
+       stands from meeting a black void at the bottom of the bowl.
+       `led` is the sponsor ribbon boards that ring the bowl at two levels —
+       the one element in the room allowed to be a pure emitter. */
+    roof: c(0xb8a496),
+    floor: c(0xcbb9a6),
+    led: c(0xff3a2c),
     ringShape: 0.0,       // 0 = soft bass ring, 1 = geometric blade
     dustSpeed: 1.0,
     dustSize: 1.35,
@@ -69,6 +82,12 @@ export const THEMES = {
     flood: c(0xd6e8ff),
     concrete: c(0x1b2230),
     haze: c(0x08192f),
+    /* Same three surfaces under metal halide: the canopy goes cold, the apron
+       reads as blue-white sand rather than warm sand, and the ribbon boards
+       run cyan. See the Garantido block for what each one is for. */
+    roof: c(0x9aa8bd),
+    floor: c(0xa9bccf),
+    led: c(0x2ea0ff),
     ringShape: 1.0,
     dustSpeed: 1.45,
     dustSize: 0.95,

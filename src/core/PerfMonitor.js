@@ -18,6 +18,7 @@ const TIERS = ['low', 'med', 'high'];
  */
 export const TIER_PRESETS = {
   low: {
+    tier: 'low',
     pixelRatioCap: 1.0,
     particleScale: 0.35,
     crowdCount: 2600,
@@ -26,6 +27,7 @@ export const TIER_PRESETS = {
     hudFps: 20,
   },
   med: {
+    tier: 'med',
     pixelRatioCap: 1.5,
     particleScale: 0.65,
     crowdCount: 6000,
@@ -34,6 +36,7 @@ export const TIER_PRESETS = {
     hudFps: 30,
   },
   high: {
+    tier: 'high',
     pixelRatioCap: 2.0,
     particleScale: 1.0,
     crowdCount: 99999,   // clamped to the full seating plan

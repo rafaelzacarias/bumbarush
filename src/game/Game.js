@@ -7,6 +7,9 @@ import { CuringaGate } from '../render/CuringaGate.js';
 import { Sparks, AmbientDust } from '../render/Particles.js';
 import { ShockRings } from '../render/ShockRings.js';
 import { Arena } from '../render/Arena.js';
+import { ArenaFloor } from '../render/ArenaFloor.js';
+import { Ribbons } from '../render/Ribbons.js';
+import { Alegoria } from '../render/Alegoria.js';
 import { themeFor } from '../render/Themes.js';
 import { laneX, JUDGE_Z, BASE_SCROLL } from '../render/layout.js';
 
@@ -144,6 +147,12 @@ export class Game {
 
     /* ---- scene graph ---- */
     this.arena = new Arena(this.theme);
+    // The building the crowd is sitting in, in the order you meet it looking
+    // down the bowl: the lit sand the bois parade on, the LED boards ringing
+    // the seating, and the alegorias massed at the far end.
+    this.arenaFloor = new ArenaFloor(this.theme);
+    this.ribbons = new Ribbons(this.theme);
+    this.alegoria = new Alegoria(this.theme);
     this.highway = new Highway(this.theme, 4);
     this.notes = new Notes(this.theme);
     this.curingaGate = new CuringaGate(this.theme, 4);
@@ -153,6 +162,9 @@ export class Game {
 
     this.stage.scene.add(
       this.arena.group,
+      this.arenaFloor.mesh,
+      this.alegoria.group,
+      this.ribbons.group,
       this.highway.mesh,
       this.dust.points,
       this.curingaGate.mesh,
@@ -199,6 +211,10 @@ export class Game {
     this.sparks.setBudget(preset.particleScale);
     this.dust.setBudget(preset.embers);
     this.arena.setCrowdBudget(preset.crowdCount);
+    const tier = preset.tier || 'high';
+    this.arenaFloor.setQuality(tier);
+    this.ribbons.setQuality(tier);
+    this.alegoria.setQuality(tier);
     this.hud.drawHz = preset.hudFps;
   }
 
@@ -246,6 +262,9 @@ export class Game {
     root.setProperty('--side-deep', t.css.deep);
 
     this.arena.setTheme(t);
+    this.arenaFloor.setTheme(t);
+    this.ribbons.setTheme(t);
+    this.alegoria.setTheme(t);
     this.highway.setTheme(t);
     this.notes.setTheme(t);
     this.sparks.setTheme(t);
@@ -912,6 +931,9 @@ export class Game {
     // of one either.
     this.unison = damp(this.unison, this.curinga.chantUntil > st ? 1 : 0, 7, dt);
     this.arena.update(st, this.hype, beatPulse, beat, this.unison);
+    this.arenaFloor.update(st, this.hype, beatPulse, this.curveAmp, this.curveTwist);
+    this.ribbons.update(st, this.hype, beatPulse, beat, this.unison);
+    this.alegoria.update(st, this.hype, beatPulse, beat, this.unison, this.curveAmp, this.curveTwist);
 
     const comp = this.stage.post.compMat.uniforms;
     comp.uDesat.value = this.desat;

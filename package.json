@@ -13,6 +13,7 @@
     "songs:force": "node tools/build-songs.mjs --force-stems --force-midi"
   },
   "dependencies": {
+    "glslang-validator-prebuilt-predownloaded": "^0.0.2",
     "three": "^0.169.0"
   },
   "devDependencies": {
