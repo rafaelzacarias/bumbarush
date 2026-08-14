@@ -69,11 +69,6 @@ async function boot() {
       charts[s.id] = await loadChart(new URL(s.chart, document.baseURI).href);
       step(0.78 + ((i + 1) / songs.length) * 0.1, `lendo ${s.title.toLowerCase()}…`);
     }
-    for (const el of document.querySelectorAll('[data-song-count]')) {
-      const n = songs.filter((s) => s.side === el.dataset.songCount).length;
-      el.textContent = n === 1 ? '1 toada' : `${n} toadas`;
-    }
-
     step(0.9, 'aquecendo os shaders…');
     game.setSide('garantido');
     await warmup();

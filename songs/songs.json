@@ -5,7 +5,7 @@
     "source": "songs/garantido/Perrecheologia-source.mp3",
     "title": "PERRECHEOLOGIA",
     "subtitle": "Boi Garantido · Batucada",
-    "credits": "",
+    "credits": "Bruno Bulcão / Nazira Marques / Jaércio Curuatá / Alessandra Reis",
     "lyrics": "songs/lyrics/garantido-perrecheologia.json",
     "scrollBase": 0.95
   },
@@ -15,7 +15,7 @@
     "source": "songs/garantido/Treme Terra.mp3",
     "title": "TREME TERRA",
     "subtitle": "Boi Garantido · Batucada",
-    "credits": "",
+    "credits": "Domingos Barbugian / Gaspar Medeiros / Cíntia Mesquita",
     "lyrics": "songs/lyrics/garantido-treme-terra.json",
     "scrollBase": 0.95
   },
@@ -25,7 +25,7 @@
     "source": "songs/garantido/Vermelho-source.mp3",
     "title": "VERMELHO",
     "subtitle": "Boi Garantido · Batucada",
-    "credits": "",
+    "credits": "Chico da Silva",
     "lyrics": "songs/lyrics/garantido-vermelho.json",
     "scrollBase": 0.95
   },
@@ -35,7 +35,7 @@
     "source": "songs/garantido/Perreché da Puraca.mp3",
     "title": "PERRECHÉ DA PURACA",
     "subtitle": "Boi Garantido · Batucada",
-    "credits": "",
+    "credits": "Bruno Bulcão / Jaércio Curuatá",
     "lyrics": "songs/lyrics/garantido-perreche-da-puraca.json",
     "scrollBase": 0.95
   },
@@ -45,7 +45,7 @@
     "source": "songs/garantido/A Deusa das Águas.mp3",
     "title": "A DEUSA DAS ÁGUAS",
     "subtitle": "Boi Garantido · Batucada",
-    "credits": "",
+    "credits": "Rodrigo Barros / Naferson Cruz / Inaldo Medeiros / Fernando Feitoza",
     "lyrics": "songs/lyrics/garantido-deusa-das-aguas.json",
     "scrollBase": 0.95
   },
@@ -65,7 +65,7 @@
     "source": "songs/caprichoso/Até o Tucupi de Amor.mp3",
     "title": "ATÉ O TUCUPI DE AMOR",
     "subtitle": "Boi Preto · Marujada de Guerra",
-    "credits": "",
+    "credits": "Saullo Vianna / Adriano Aguiar / Celso Sabino",
     "lyrics": "songs/lyrics/caprichoso-ate-o-tucupi.json",
     "scrollBase": 0.92
   },
@@ -75,7 +75,7 @@
     "source": "songs/caprichoso/Yurupari.mp3",
     "title": "YURUPARI",
     "subtitle": "Boi Preto · Marujada de Guerra",
-    "credits": "",
+    "credits": "Ronaldo Barbosa / Ronaldo Barbosa Jr.",
     "lyrics": "songs/lyrics/caprichoso-yurupari.json",
     "scrollBase": 0.92,
     "bpm": 75
@@ -86,7 +86,7 @@
     "source": "songs/caprichoso/Rei do Quilombo.mp3",
     "title": "REI DO QUILOMBO",
     "subtitle": "Boi Preto · Marujada de Guerra",
-    "credits": "",
+    "credits": "Uendel Pinheiro / Saullo Vianna / Adriano Aguiar",
     "lyrics": "songs/lyrics/caprichoso-rei-do-quilombo.json",
     "scrollBase": 0.92
   },
@@ -96,7 +96,7 @@
     "source": "songs/caprichoso/Brinquedo Que Canta Seu Chão.mp3",
     "title": "BRINQUEDO QUE CANTA SEU CHÃO",
     "subtitle": "Boi Preto · Marujada de Guerra",
-    "credits": "",
+    "credits": "Adriano Aguiar",
     "lyrics": "songs/lyrics/caprichoso-brinquedo-que-canta.json",
     "scrollBase": 0.92
   }
