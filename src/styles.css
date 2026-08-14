@@ -778,6 +778,10 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   color: rgba(255,255,255,.28);
   text-shadow: 0 1px 6px rgba(0,0,0,.8);
 }
+@media (max-width: 560px) {
+  .lyric-cur { font-size: clamp(17px, 5vw, 21px); }
+  .lyric-next { font-size: clamp(11px, 3vw, 14px); }
+}
 
 /* Debug */
 .debug {
