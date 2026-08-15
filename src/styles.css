@@ -505,7 +505,7 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 /* ---- Results ---- */
 .results { background: radial-gradient(110% 70% at 50% 0%, var(--side-deep) 0%, #06050c 60%); }
 .res-card {
-  width: min(440px, 92vw); display: grid; gap: 9px; text-align: center;
+  width: min(440px, 100%); display: grid; gap: 9px; text-align: center;
   animation: sheetIn .3s cubic-bezier(.2,.9,.3,1.1) both;
 }
 .res-rank {
@@ -548,6 +548,17 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .res-hint { font-size: 11px; line-height: 1.45; opacity: .62; text-align: center; }
 .res-hint b { color: var(--gold); }
 .res-calib { justify-self: center; font-size: 13px; padding: 8px 14px; }
+
+.res-share { display: grid; justify-items: center; gap: 5px; margin-top: 8px; }
+.res-share-btn {
+  width: min(360px, 100%); min-height: 52px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  color: #130c00; background: var(--gold);
+  box-shadow: 0 0 24px rgba(255,206,77,.25);
+}
+.res-share-btn:disabled { opacity: .56; }
+.share-icon { font-family: var(--ui-font); font-size: 23px; line-height: 1; }
+.res-share-status { min-height: 14px; font-size: 9.5px; opacity: .58; }
 
 .res-actions { display: flex; gap: 16px; justify-content: center; margin-top: 16px; }
 
@@ -853,7 +864,7 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .ghost-btn, .solid-btn,
 .sheet-card h3, .row, .howto-grid > div, .howto-grid b, .howto-note,
 .cal-read, .cal-help,
-.res-card h3, .res-rank, .res-song b, .res-song span, .res-score,
+.res-card h3, .res-rank, .res-song b, .res-song span, .res-score, .res-share-status,
 .res-grid b, .res-grid span, .res-line, .res-line b,
 .res-timing-head, .res-timing-head b, .res-hint,
 .score-value, .score-label, .song-title, .combo-number, .combo-word,

@@ -7,6 +7,7 @@ import { bus } from './core/EventBus.js';
 import { clamp } from './core/MathUtils.js';
 import { installQA } from './dev/qa.js';
 import { applyTranslations, language, locale, setLanguage, t } from './core/I18n.js';
+import { shareResultStory } from './ui/ResultShare.js';
 
 const $ = (id) => document.getElementById(id);
 applyTranslations();
@@ -38,6 +39,7 @@ let currentSide = 'garantido';
 // RECOMEÇAR and DE NOVO replay THIS object rather than looking the song up
 // again, so a run can never change difficulty out from under the player.
 let currentChart = null;
+let lastShareResult = null;
 
 async function boot() {
   const fill = $('load-fill');
@@ -492,6 +494,28 @@ $('btn-quit').addEventListener('click', () => {
 
 bus.on('game:finish', ({ failed, scoring, chart }) => {
   const r = scoring.rank();
+  lastShareResult = chart ? {
+    side: chart.side,
+    failed,
+    rank: failed ? 'F' : r.rank,
+    title: failed ? t('results.failed') : r.title,
+    score: scoring.score,
+    songTitle: chart.title,
+    vocals: chart.vocals || '',
+    difficulty: chart.difficulty,
+    accuracy: scoring.accuracy * 100,
+    maxCombo: scoring.maxCombo,
+    perfect: scoring.counts[0],
+    great: scoring.counts[1],
+    good: scoring.counts[2],
+    miss: scoring.counts[3],
+    galera: scoring.galera,
+    curingas: scoring.curingaHits,
+    strays: scoring.strays ?? 0,
+  } : null;
+  $('btn-share-result').disabled = !lastShareResult;
+  $('share-result-status').textContent = '';
+  $('share-result-label').textContent = t('share.button');
   $('res-rank').textContent = failed ? 'F' : r.rank;
   $('res-title').textContent = failed ? t('results.failed') : r.title;
   $('res-song').innerHTML = chart
@@ -516,6 +540,28 @@ bus.on('game:finish', ({ failed, scoring, chart }) => {
   $('res-diff').textContent = t(chart?.difficulty === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
   drawTimingReport(scoring);
   setTimeout(() => show('results'), failed ? 250 : 900);
+});
+
+$('btn-share-result').addEventListener('click', async () => {
+  if (!lastShareResult) return;
+  const button = $('btn-share-result');
+  const label = $('share-result-label');
+  const status = $('share-result-status');
+  button.disabled = true;
+  label.textContent = t('share.creating');
+  status.textContent = '';
+
+  try {
+    const result = await shareResultStory(lastShareResult);
+    if (result.action === 'cancelled') return;
+    status.textContent = t(result.action === 'shared' ? 'share.shared' : 'share.downloaded');
+  } catch (error) {
+    console.error('[share]', error);
+    status.textContent = t('share.failed');
+  } finally {
+    label.textContent = t('share.button');
+    button.disabled = false;
+  }
 });
 
 /**
