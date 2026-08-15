@@ -22,6 +22,7 @@ import { Curinga, FX_LIST } from './Curinga.js';
 import { haptics } from './Haptics.js';
 
 import { TouchInput } from '../input/TouchInput.js';
+import { GamepadInput } from '../input/GamepadInput.js';
 import { HUD } from '../ui/HUD.js';
 import { LyricBar } from '../ui/LyricBar.js';
 
@@ -141,6 +142,8 @@ export class Game {
     this.hud = new HUD(document);
     this.lyrics = new LyricBar(document);
     this.input = new TouchInput(document.getElementById('lane-touch'), 4);
+    this.gamepad = new GamepadInput(4);
+    this.gamepad.onActuatorChange = (actuator) => haptics.setGamepadActuator(actuator);
 
     this.perf = new PerfMonitor((preset) => this._applyQuality(preset));
 
@@ -276,6 +279,10 @@ export class Game {
     this.input.onDown = (lane, time, frac, id) => this._onDown(lane, time, frac, id);
     this.input.onSwipe = (lane, dir, time, id) => this._onSwipe(lane, dir, time, id);
     this.input.onUp = (lane, time, id) => this._onUp(lane, time, id);
+    this.gamepad.onDown = (lane, time, frac, id) => this._onDown(lane, time, frac, id);
+    this.gamepad.onSwipe = (lane, dir, time, id) => this._onSwipe(lane, dir, time, id);
+    this.gamepad.onUp = (lane, time, id) => this._onUp(lane, time, id);
+    this.gamepad.onCuringa = (fx, time) => this.fireCuringa(fx, time);
   }
 
   _bindPads() {
@@ -284,30 +291,34 @@ export class Game {
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (this.state !== 'playing') return;
-        const t = this.conductor.timeAt(e.timeStamp || performance.now());
-        const res = this.curinga.fire(fx, t);
-        this.hud.firePad(fx);
-        if (res.locked) return;
-        haptics.curinga(res.mult);
-        if (res.onCue) {
-          this.hud.banner(res.mult >= 4 ? `CURINGA ×${res.mult}!` : `NA DEIXA ×${res.mult}`);
-          this.hud.flash(0.55);
-          this.stage.addShake(0.35);
-          this.stage.addDolly(0.9);
-          this.chroma = 1;
-          for (let i = 0; i < this.chart.lanes; i++) {
-            this.rings.fire(laneX(i, this.chart.lanes), 0.25, JUDGE_Z, this.songTime, {
-              radius: 3.4, life: 0.62, thickness: 0.22, color: this.theme.accent,
-            });
-          }
-          this.sparks.burst(0, 0.5, JUDGE_Z, 60, this.songTime, {
-            color: this.theme.accent, speed: 11, life: 1.0, size: 15, grav: 7, spread: 2.4,
-          });
-        } else {
-          this.hud.popup('FORA DA DEIXA', 'miss', window.innerWidth * 0.5, window.innerHeight * 0.42);
-        }
+        this.fireCuringa(fx, e.timeStamp || performance.now());
       }, { passive: false });
+    }
+  }
+
+  fireCuringa(fx, inputTime = performance.now()) {
+    if (this.state !== 'playing') return;
+    const t = this.conductor.timeAt(inputTime);
+    const res = this.curinga.fire(fx, t);
+    this.hud.firePad(fx);
+    if (res.locked) return;
+    haptics.curinga(res.mult);
+    if (res.onCue) {
+      this.hud.banner(res.mult >= 4 ? `CURINGA ×${res.mult}!` : `NA DEIXA ×${res.mult}`);
+      this.hud.flash(0.55);
+      this.stage.addShake(0.35);
+      this.stage.addDolly(0.9);
+      this.chroma = 1;
+      for (let i = 0; i < this.chart.lanes; i++) {
+        this.rings.fire(laneX(i, this.chart.lanes), 0.25, JUDGE_Z, this.songTime, {
+          radius: 3.4, life: 0.62, thickness: 0.22, color: this.theme.accent,
+        });
+      }
+      this.sparks.burst(0, 0.5, JUDGE_Z, 60, this.songTime, {
+        color: this.theme.accent, speed: 11, life: 1.0, size: 15, grav: 7, spread: 2.4,
+      });
+    } else {
+      this.hud.popup('FORA DA DEIXA', 'miss', window.innerWidth * 0.5, window.innerHeight * 0.42);
     }
   }
 
@@ -739,6 +750,7 @@ export class Game {
     audio.startSong(this.conductor.ctxTimeOf(0), 0);
     this.music.start();
     this.input.enable();
+    this.gamepad.enable();
     this.state = 'playing';
     this._countIn = 99;
     this._lastFrame = performance.now();
@@ -751,6 +763,7 @@ export class Game {
     this.state = 'paused';
     this.input.releaseAll();
     this.input.disable();
+    this.gamepad.disable();
     haptics.killAll();
     this.music.stop();
     this.conductor.stop();
@@ -778,6 +791,7 @@ export class Game {
     this.conductor.resync();
     this.music.start();
     this.input.enable();
+    this.gamepad.enable();
     this.state = 'playing';
     this._lastFrame = performance.now();
     bus.emit('game:resume');
@@ -786,6 +800,7 @@ export class Game {
   stop() {
     this.state = 'idle';
     this.input.disable();
+    this.gamepad.disable();
     haptics.killAll();
     this.music.stop();
     this.conductor.stop();
@@ -826,6 +841,7 @@ export class Game {
     if (this.state === 'finished') return;
     this.state = 'finished';
     this.input.disable();
+    this.gamepad.disable();
     haptics.killAll();
     this.music.stop();
     this.conductor.stop();

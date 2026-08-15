@@ -100,6 +100,23 @@ html, body {
 
 .hidden { display: none !important; }
 
+body.gamepad-active button:focus,
+body.gamepad-active input:focus,
+body.gamepad-active select:focus {
+  outline: 3px solid var(--gold);
+  outline-offset: 4px;
+  box-shadow: 0 0 24px rgba(255, 206, 77, .6);
+}
+
+.gamepad-status {
+  margin-top: 12px;
+  color: var(--gold);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+  opacity: .8;
+}
+
 /* ============================ SCREENS ============================ */
 .screen {
   position: absolute;
