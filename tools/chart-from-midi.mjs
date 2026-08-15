@@ -617,6 +617,7 @@ const chart = {
   id: prev.id || 'chart',
   title: prev.title || 'SEM TÍTULO',
   subtitle: prev.subtitle || '',
+  vocals: prev.vocals || '',
   credits: prev.credits || '',
   side: prev.side || 'caprichoso',
   // Which variant this file is. The index in public/songs.json points at both,

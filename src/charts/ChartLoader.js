@@ -301,6 +301,7 @@ export function parseChart(json, src = 'inline') {
     audioV: json.audioV || '',
     title: json.title || 'SEM TÍTULO',
     subtitle: json.subtitle || '',
+    vocals: json.vocals || '',
     credits: json.credits || '',
     side: json.side === 'caprichoso' ? 'caprichoso' : 'garantido',
     // Which variant of this toada this file is. Charts written before the hard

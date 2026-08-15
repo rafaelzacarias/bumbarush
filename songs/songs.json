@@ -5,6 +5,7 @@
     "source": "songs/garantido/Perrecheologia-source.mp3",
     "title": "PERRECHEOLOGIA",
     "subtitle": "Boi Garantido · Batucada",
+    "vocals": "David Assayag / Israel Paulain",
     "credits": "Bruno Bulcão / Nazira Marques / Jaércio Curuatá / Alessandra Reis",
     "lyrics": "songs/lyrics/garantido-perrecheologia.json",
     "scrollBase": 0.95
@@ -15,6 +16,7 @@
     "source": "songs/garantido/Treme Terra.mp3",
     "title": "TREME TERRA",
     "subtitle": "Boi Garantido · Batucada",
+    "vocals": "Israel Paulain",
     "credits": "Domingos Barbugian / Gaspar Medeiros / Cíntia Mesquita",
     "lyrics": "songs/lyrics/garantido-treme-terra.json",
     "scrollBase": 0.95
@@ -25,6 +27,7 @@
     "source": "songs/garantido/Vermelho-source.mp3",
     "title": "VERMELHO",
     "subtitle": "Boi Garantido · Batucada",
+    "vocals": "David Assayag",
     "credits": "Chico da Silva",
     "lyrics": "songs/lyrics/garantido-vermelho.json",
     "scrollBase": 0.95
@@ -35,6 +38,7 @@
     "source": "songs/garantido/Perreché da Puraca.mp3",
     "title": "PERRECHÉ DA PURACA",
     "subtitle": "Boi Garantido · Batucada",
+    "vocals": "David Assayag",
     "credits": "Bruno Bulcão / Jaércio Curuatá",
     "lyrics": "songs/lyrics/garantido-perreche-da-puraca.json",
     "scrollBase": 0.95
@@ -45,6 +49,7 @@
     "source": "songs/garantido/A Deusa das Águas.mp3",
     "title": "A DEUSA DAS ÁGUAS",
     "subtitle": "Boi Garantido · Batucada",
+    "vocals": "David Assayag",
     "credits": "Rodrigo Barros / Naferson Cruz / Inaldo Medeiros / Fernando Feitoza",
     "lyrics": "songs/lyrics/garantido-deusa-das-aguas.json",
     "scrollBase": 0.95
@@ -55,6 +60,7 @@
     "source": "songs/garantido/Kamara.mp3",
     "title": "KAMARA",
     "subtitle": "Boi Garantido · Batucada",
+    "vocals": "David Assayag",
     "credits": "Paulo Lindoso / Geandro Matos / Jorge Renato",
     "lyrics": "songs/lyrics/garantido-kamara.json",
     "scrollBase": 0.95
@@ -65,6 +71,7 @@
     "source": "songs/garantido/Miscigenação.mp3",
     "title": "MISCIGENAÇÃO",
     "subtitle": "Boi Garantido · Batucada",
+    "vocals": "Sebastião Júnior",
     "credits": "Eneas Dias / Arisson Mendonça",
     "lyrics": "songs/lyrics/garantido-miscigenacao.json",
     "scrollBase": 0.95
@@ -75,6 +82,7 @@
     "source": "songs/garantido/O BAIÁ.mp3",
     "title": "O-BAIÁ",
     "subtitle": "Boi Garantido · Batucada",
+    "vocals": "David Assayag",
     "credits": "Eneas Dias / Adriano Aguiar",
     "lyrics": "songs/lyrics/garantido-o-baia.json",
     "scrollBase": 0.95
@@ -85,6 +93,7 @@
     "source": "songs/garantido/Parintins Portal do Encantamento.mp3",
     "title": "PORTAL DO ENCANTAMENTO",
     "subtitle": "Boi Garantido · Batucada",
+    "vocals": "David Assayag",
     "credits": "João Kennedy / Gabriel Victor / Eneas Dias",
     "lyrics": "songs/lyrics/garantido-portal-do-encantamento.json",
     "scrollBase": 0.95
@@ -95,6 +104,7 @@
     "source": "songs/garantido/Perrecheiro.mp3",
     "title": "PERRECHEIRO",
     "subtitle": "Boi Garantido · Batucada",
+    "vocals": "David Assayag",
     "credits": "Bruno Bulcão / Jaércio Curuatá / Alessandra Reis",
     "lyrics": "songs/lyrics/garantido-perrecheiro.json",
     "scrollBase": 0.95
@@ -105,6 +115,7 @@
     "source": "songs/caprichoso/Málúù Dúdú – Boi Preto.mp3",
     "title": "MÁLÚÙ DÚDÚ",
     "subtitle": "Boi Preto · Marujada de Guerra",
+    "vocals": "Patrick Araújo",
     "credits": "Adriano Aguiar / Tomaz Miranda / Gean Souza — Caprichoso 2024",
     "lyrics": "songs/lyrics/caprichoso-malu-dudu.json",
     "scrollBase": 0.92
@@ -115,6 +126,7 @@
     "source": "songs/caprichoso/Até o Tucupi de Amor.mp3",
     "title": "ATÉ O TUCUPI DE AMOR",
     "subtitle": "Boi Preto · Marujada de Guerra",
+    "vocals": "Patrick Araújo",
     "credits": "Saullo Vianna / Adriano Aguiar / Celso Sabino",
     "lyrics": "songs/lyrics/caprichoso-ate-o-tucupi.json",
     "scrollBase": 0.92
@@ -125,6 +137,7 @@
     "source": "songs/caprichoso/Yurupari.mp3",
     "title": "YURUPARI",
     "subtitle": "Boi Preto · Marujada de Guerra",
+    "vocals": "Patrick Araújo",
     "credits": "Ronaldo Barbosa / Ronaldo Barbosa Jr.",
     "lyrics": "songs/lyrics/caprichoso-yurupari.json",
     "scrollBase": 0.92,
@@ -136,6 +149,7 @@
     "source": "songs/caprichoso/Rei do Quilombo.mp3",
     "title": "REI DO QUILOMBO",
     "subtitle": "Boi Preto · Marujada de Guerra",
+    "vocals": "Patrick Araújo",
     "credits": "Uendel Pinheiro / Saullo Vianna / Adriano Aguiar",
     "lyrics": "songs/lyrics/caprichoso-rei-do-quilombo.json",
     "scrollBase": 0.92
@@ -146,6 +160,7 @@
     "source": "songs/caprichoso/Brinquedo Que Canta Seu Chão.mp3",
     "title": "BRINQUEDO QUE CANTA SEU CHÃO",
     "subtitle": "Boi Preto · Marujada de Guerra",
+    "vocals": "Patrick Araújo",
     "credits": "Adriano Aguiar",
     "lyrics": "songs/lyrics/caprichoso-brinquedo-que-canta.json",
     "scrollBase": 0.92
@@ -156,6 +171,7 @@
     "source": "songs/caprichoso/Pode Avisar!.mp3",
     "title": "PODE AVISAR!",
     "subtitle": "Boi Preto · Marujada de Guerra",
+    "vocals": "Patrick Araújo / Edmundo Oran",
     "credits": "Adriano Aguiar / Erick Nakanome",
     "lyrics": "songs/lyrics/caprichoso-pode-avisar.json",
     "scrollBase": 0.92
@@ -166,6 +182,7 @@
     "source": "songs/caprichoso/Tocaia.mp3",
     "title": "TOCAIA",
     "subtitle": "Boi Preto · Marujada de Guerra",
+    "vocals": "David Assayag",
     "credits": "Waltinho / Lindolfo Moreira / Felipe Sicsu / Adriano Aguiar",
     "lyrics": "songs/lyrics/caprichoso-tocaia.json",
     "scrollBase": 0.92
@@ -176,6 +193,7 @@
     "source": "songs/caprichoso/Trilha do Curupira.mp3",
     "title": "TRILHA DO CURUPIRA",
     "subtitle": "Boi Preto · Marujada de Guerra",
+    "vocals": "Patrick Araújo",
     "credits": "Ronaldo Barbosa / Ronaldo Barbosa Jr.",
     "lyrics": "songs/lyrics/caprichoso-trilha-do-curupira.json",
     "scrollBase": 0.92
@@ -186,6 +204,7 @@
     "source": "songs/caprichoso/Viva a Cultura Popular.mp3",
     "title": "VIVA A CULTURA POPULAR!",
     "subtitle": "Boi Preto · Marujada de Guerra",
+    "vocals": "David Assayag",
     "credits": "Guto Kawakami / Geovane Bastos / Adriano Aguiar",
     "lyrics": "songs/lyrics/caprichoso-viva-cultura-popular.json",
     "scrollBase": 0.92
@@ -196,6 +215,7 @@
     "source": "songs/caprichoso/Waiá-Toré.mp3",
     "title": "WAIÁ-TORÉ",
     "subtitle": "Boi Preto · Marujada de Guerra",
+    "vocals": "Patrick Araújo",
     "credits": "Ronaldo Barbosa Jr.",
     "lyrics": "songs/lyrics/caprichoso-waia-tore.json",
     "scrollBase": 0.92

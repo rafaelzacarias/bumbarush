@@ -308,13 +308,17 @@ function showSongs(side) {
     b.innerHTML = `<span class="song-idx">${i + 1}</span>`
       + '<span class="song-main">'
       + `<span class="song-name"></span>`
+      + `<span class="song-vocals"></span>`
       + `<span class="song-sub"></span>`
       + `<span class="song-meta"></span>`
       + '</span>';
     // Titles and credits come from a manifest a human types into, so they go in
     // as text rather than as markup.
     b.querySelector('.song-name').textContent = s.title;
-    b.querySelector('.song-sub').textContent = s.credits || s.subtitle || '';
+    b.querySelector('.song-vocals').textContent = s.vocals ? `Voz: ${s.vocals}` : '';
+    b.querySelector('.song-sub').textContent = s.credits
+      ? `Composição: ${s.credits}`
+      : s.subtitle || '';
     fillMeta(b.querySelector('.song-meta'), s);
     b.addEventListener('click', () => launch(s.id));
     list.appendChild(b);
@@ -456,7 +460,9 @@ bus.on('game:finish', ({ failed, scoring, chart }) => {
   $('res-rank').textContent = failed ? 'F' : r.rank;
   $('res-title').textContent = failed ? 'A GALERA ESFRIOU' : r.title;
   $('res-song').innerHTML = chart
-    ? `<b>${chart.title}</b>${chart.credits ? `<span>${chart.credits}</span>` : ''}`
+    ? `<b>${chart.title}</b>`
+      + (chart.vocals ? `<span>Voz: ${chart.vocals}</span>` : '')
+      + (chart.credits ? `<span>Composição: ${chart.credits}</span>` : '')
     : '';
   $('res-score').textContent = scoring.score.toLocaleString('pt-BR');
   $('res-perfect').textContent = scoring.counts[0];
