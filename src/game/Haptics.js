@@ -25,12 +25,14 @@ const MIN_GAP_MS = 22;
 export class Haptics {
   constructor() {
     this.enabled = true;
-    this.supported = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+    this._phoneSupported = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+    this.supported = this._phoneSupported;
     this.side = 'garantido';
     this._last = 0;
     this._holdTimer = 0;
     this._holdCount = 0;
     this._iosSwitch = null;
+    this._gamepadActuator = null;
     this.calls = 0;
 
     if (!this.supported) this._setupIOSFallback();
@@ -58,6 +60,10 @@ export class Haptics {
   }
 
   setSide(side) { this.side = side; }
+  setGamepadActuator(actuator) {
+    this._gamepadActuator = actuator;
+    this.supported = this._phoneSupported || !!actuator || !!this._ios;
+  }
   setEnabled(on) {
     this.enabled = on;
     if (!on) this.stopHold();
@@ -69,11 +75,32 @@ export class Haptics {
     if (now - this._last < MIN_GAP_MS) return;
     this._last = now;
     this.calls++;
+    this._rumble(pattern);
     if (this._ios) {
       try { this._iosSwitch.checked = !this._iosSwitch.checked; this._iosSwitch.dispatchEvent(new Event('change')); } catch { /* noop */ }
       return;
     }
-    try { navigator.vibrate(pattern); } catch { /* blocked by permissions policy */ }
+    if (this._phoneSupported) {
+      try { navigator.vibrate(pattern); } catch { /* blocked by permissions policy */ }
+    }
+  }
+
+  _rumble(pattern) {
+    const actuator = this._gamepadActuator;
+    if (!actuator) return;
+    const values = Array.isArray(pattern) ? pattern : [pattern];
+    const duration = Math.min(250, values.reduce((sum, value) => sum + value, 0));
+    try {
+      if (typeof actuator.playEffect === 'function') {
+        actuator.playEffect('dual-rumble', {
+          duration,
+          strongMagnitude: this.side === 'garantido' ? 0.8 : 0.48,
+          weakMagnitude: this.side === 'garantido' ? 0.35 : 0.72,
+        }).catch?.(() => {});
+      } else {
+        actuator.pulse?.(0.7, duration);
+      }
+    } catch { /* optional browser capability */ }
   }
 
   /* ------------------------------------------------------------------ */
@@ -130,13 +157,13 @@ export class Haptics {
     if (this._holdCount > 0) return;
     clearTimeout(this._holdTimer);
     this._holdTimer = 0;
-    if (this.supported && !this._ios) { try { navigator.vibrate(0); } catch { /* noop */ } }
+    if (this._phoneSupported && !this._ios) { try { navigator.vibrate(0); } catch { /* noop */ } }
   }
 
   killAll() {
     this._holdCount = 0;
     clearTimeout(this._holdTimer);
-    if (this.supported && !this._ios) { try { navigator.vibrate(0); } catch { /* noop */ } }
+    if (this._phoneSupported && !this._ios) { try { navigator.vibrate(0); } catch { /* noop */ } }
   }
 }
 
