@@ -53,7 +53,7 @@ export class GamepadInput {
   }
 
   _findPad() {
-    const pad = [...(navigator.getGamepads?.() || [])].find(Boolean);
+    const pad = [...(navigator.getGamepads?.() || [])].find((candidate) => candidate?.connected !== false);
     if (pad) this._select(pad);
   }
 
@@ -61,7 +61,7 @@ export class GamepadInput {
     if (!pad) return;
     this.index = pad.index;
     this.name = pad.id || 'Controle';
-    this._buttons = pad.buttons.map((_, index) => buttonDown(pad, index));
+    this._buttons = pad.buttons.map(() => false);
     this.onActuatorChange?.(pad.vibrationActuator || pad.hapticActuators?.[0] || null);
     this.onConnectionChange?.({ id: this.name, mapping: pad.mapping });
   }
