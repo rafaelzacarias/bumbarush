@@ -50,6 +50,56 @@
     "scrollBase": 0.95
   },
   {
+    "id": "garantido-kamara",
+    "side": "garantido",
+    "source": "songs/garantido/Kamara.mp3",
+    "title": "KAMARA",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "Paulo Lindoso / Geandro Matos / Jorge Renato",
+    "lyrics": "songs/lyrics/garantido-kamara.json",
+    "scrollBase": 0.95
+  },
+  {
+    "id": "garantido-miscigenacao",
+    "side": "garantido",
+    "source": "songs/garantido/Miscigenação.mp3",
+    "title": "MISCIGENAÇÃO",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "Eneas Dias / Arisson Mendonça",
+    "lyrics": "songs/lyrics/garantido-miscigenacao.json",
+    "scrollBase": 0.95
+  },
+  {
+    "id": "garantido-o-baia",
+    "side": "garantido",
+    "source": "songs/garantido/O BAIÁ.mp3",
+    "title": "O-BAIÁ",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "Eneas Dias / Adriano Aguiar",
+    "lyrics": "songs/lyrics/garantido-o-baia.json",
+    "scrollBase": 0.95
+  },
+  {
+    "id": "garantido-portal-do-encantamento",
+    "side": "garantido",
+    "source": "songs/garantido/Parintins Portal do Encantamento.mp3",
+    "title": "PORTAL DO ENCANTAMENTO",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "João Kennedy / Gabriel Victor / Eneas Dias",
+    "lyrics": "songs/lyrics/garantido-portal-do-encantamento.json",
+    "scrollBase": 0.95
+  },
+  {
+    "id": "garantido-perrecheiro",
+    "side": "garantido",
+    "source": "songs/garantido/Perrecheiro.mp3",
+    "title": "PERRECHEIRO",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "Bruno Bulcão / Jaércio Curuatá / Alessandra Reis",
+    "lyrics": "songs/lyrics/garantido-perrecheiro.json",
+    "scrollBase": 0.95
+  },
+  {
     "id": "caprichoso-malu-dudu",
     "side": "caprichoso",
     "source": "songs/caprichoso/Málúù Dúdú – Boi Preto.mp3",
@@ -98,6 +148,56 @@
     "subtitle": "Boi Preto · Marujada de Guerra",
     "credits": "Adriano Aguiar",
     "lyrics": "songs/lyrics/caprichoso-brinquedo-que-canta.json",
+    "scrollBase": 0.92
+  },
+  {
+    "id": "caprichoso-pode-avisar",
+    "side": "caprichoso",
+    "source": "songs/caprichoso/Pode Avisar!.mp3",
+    "title": "PODE AVISAR!",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Adriano Aguiar / Erick Nakanome",
+    "lyrics": "songs/lyrics/caprichoso-pode-avisar.json",
+    "scrollBase": 0.92
+  },
+  {
+    "id": "caprichoso-tocaia",
+    "side": "caprichoso",
+    "source": "songs/caprichoso/Tocaia.mp3",
+    "title": "TOCAIA",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Waltinho / Lindolfo Moreira / Felipe Sicsu / Adriano Aguiar",
+    "lyrics": "songs/lyrics/caprichoso-tocaia.json",
+    "scrollBase": 0.92
+  },
+  {
+    "id": "caprichoso-trilha-do-curupira",
+    "side": "caprichoso",
+    "source": "songs/caprichoso/Trilha do Curupira.mp3",
+    "title": "TRILHA DO CURUPIRA",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Ronaldo Barbosa / Ronaldo Barbosa Jr.",
+    "lyrics": "songs/lyrics/caprichoso-trilha-do-curupira.json",
+    "scrollBase": 0.92
+  },
+  {
+    "id": "caprichoso-viva-cultura-popular",
+    "side": "caprichoso",
+    "source": "songs/caprichoso/Viva a Cultura Popular.mp3",
+    "title": "VIVA A CULTURA POPULAR!",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Guto Kawakami / Geovane Bastos / Adriano Aguiar",
+    "lyrics": "songs/lyrics/caprichoso-viva-cultura-popular.json",
+    "scrollBase": 0.92
+  },
+  {
+    "id": "caprichoso-waia-tore",
+    "side": "caprichoso",
+    "source": "songs/caprichoso/Waiá-Toré.mp3",
+    "title": "WAIÁ-TORÉ",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Ronaldo Barbosa Jr.",
+    "lyrics": "songs/lyrics/caprichoso-waia-tore.json",
     "scrollBase": 0.92
   }
 ]

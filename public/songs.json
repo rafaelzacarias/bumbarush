@@ -115,6 +115,121 @@
     }
   },
   {
+    "id": "garantido-kamara",
+    "side": "garantido",
+    "title": "KAMARA",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "Paulo Lindoso / Geandro Matos / Jorge Renato",
+    "bpm": 96,
+    "duration": 243.602,
+    "notes": 596,
+    "chart": "charts/garantido-kamara.json",
+    "charts": {
+      "normal": "charts/garantido-kamara.json",
+      "hard": "charts/garantido-kamara-hard.json"
+    },
+    "notesByDiff": {
+      "normal": 596,
+      "hard": 938
+    },
+    "audio": {
+      "drums": "audio/garantido-kamara-drums.mp3?v=5d9e2209",
+      "backing": "audio/garantido-kamara-nodrums.mp3?v=5d9e2209"
+    }
+  },
+  {
+    "id": "garantido-miscigenacao",
+    "side": "garantido",
+    "title": "MISCIGENAÇÃO",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "Eneas Dias / Arisson Mendonça",
+    "bpm": 95.6,
+    "duration": 218.882,
+    "notes": 518,
+    "chart": "charts/garantido-miscigenacao.json",
+    "charts": {
+      "normal": "charts/garantido-miscigenacao.json",
+      "hard": "charts/garantido-miscigenacao-hard.json"
+    },
+    "notesByDiff": {
+      "normal": 518,
+      "hard": 816
+    },
+    "audio": {
+      "drums": "audio/garantido-miscigenacao-drums.mp3?v=2149c821",
+      "backing": "audio/garantido-miscigenacao-nodrums.mp3?v=2149c821"
+    }
+  },
+  {
+    "id": "garantido-o-baia",
+    "side": "garantido",
+    "title": "O-BAIÁ",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "Eneas Dias / Adriano Aguiar",
+    "bpm": 98,
+    "duration": 211.624,
+    "notes": 396,
+    "chart": "charts/garantido-o-baia.json",
+    "charts": {
+      "normal": "charts/garantido-o-baia.json",
+      "hard": "charts/garantido-o-baia-hard.json"
+    },
+    "notesByDiff": {
+      "normal": 396,
+      "hard": 577
+    },
+    "audio": {
+      "drums": "audio/garantido-o-baia-drums.mp3?v=60c96366",
+      "backing": "audio/garantido-o-baia-nodrums.mp3?v=60c96366"
+    }
+  },
+  {
+    "id": "garantido-portal-do-encantamento",
+    "side": "garantido",
+    "title": "PORTAL DO ENCANTAMENTO",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "João Kennedy / Gabriel Victor / Eneas Dias",
+    "bpm": 97,
+    "duration": 227.488,
+    "notes": 539,
+    "chart": "charts/garantido-portal-do-encantamento.json",
+    "charts": {
+      "normal": "charts/garantido-portal-do-encantamento.json",
+      "hard": "charts/garantido-portal-do-encantamento-hard.json"
+    },
+    "notesByDiff": {
+      "normal": 539,
+      "hard": 843
+    },
+    "audio": {
+      "drums": "audio/garantido-portal-do-encantamento-drums.mp3?v=a435403f",
+      "backing": "audio/garantido-portal-do-encantamento-nodrums.mp3?v=a435403f"
+    }
+  },
+  {
+    "id": "garantido-perrecheiro",
+    "side": "garantido",
+    "title": "PERRECHEIRO",
+    "subtitle": "Boi Garantido · Batucada",
+    "credits": "Bruno Bulcão / Jaércio Curuatá / Alessandra Reis",
+    "bpm": 96,
+    "duration": 199.874,
+    "notes": 508,
+    "chart": "charts/garantido-perrecheiro.json",
+    "charts": {
+      "normal": "charts/garantido-perrecheiro.json",
+      "hard": "charts/garantido-perrecheiro-hard.json"
+    },
+    "notesByDiff": {
+      "normal": 508,
+      "hard": 825
+    },
+    "audio": {
+      "drums": "audio/garantido-perrecheiro-drums.mp3?v=9ea1ed85",
+      "backing": "audio/garantido-perrecheiro-nodrums.mp3?v=9ea1ed85"
+    }
+  },
+  {
     "id": "caprichoso-malu-dudu",
     "side": "caprichoso",
     "title": "MÁLÚÙ DÚDÚ",
@@ -227,6 +342,121 @@
     "audio": {
       "drums": "audio/caprichoso-brinquedo-que-canta-drums.mp3?v=98945aab",
       "backing": "audio/caprichoso-brinquedo-que-canta-nodrums.mp3?v=98945aab"
+    }
+  },
+  {
+    "id": "caprichoso-pode-avisar",
+    "side": "caprichoso",
+    "title": "PODE AVISAR!",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Adriano Aguiar / Erick Nakanome",
+    "bpm": 94,
+    "duration": 315.158,
+    "notes": 538,
+    "chart": "charts/caprichoso-pode-avisar.json",
+    "charts": {
+      "normal": "charts/caprichoso-pode-avisar.json",
+      "hard": "charts/caprichoso-pode-avisar-hard.json"
+    },
+    "notesByDiff": {
+      "normal": 538,
+      "hard": 872
+    },
+    "audio": {
+      "drums": "audio/caprichoso-pode-avisar-drums.mp3?v=d0509847",
+      "backing": "audio/caprichoso-pode-avisar-nodrums.mp3?v=d0509847"
+    }
+  },
+  {
+    "id": "caprichoso-tocaia",
+    "side": "caprichoso",
+    "title": "TOCAIA",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Waltinho / Lindolfo Moreira / Felipe Sicsu / Adriano Aguiar",
+    "bpm": 97,
+    "duration": 271.72,
+    "notes": 594,
+    "chart": "charts/caprichoso-tocaia.json",
+    "charts": {
+      "normal": "charts/caprichoso-tocaia.json",
+      "hard": "charts/caprichoso-tocaia-hard.json"
+    },
+    "notesByDiff": {
+      "normal": 594,
+      "hard": 956
+    },
+    "audio": {
+      "drums": "audio/caprichoso-tocaia-drums.mp3?v=6da89702",
+      "backing": "audio/caprichoso-tocaia-nodrums.mp3?v=6da89702"
+    }
+  },
+  {
+    "id": "caprichoso-trilha-do-curupira",
+    "side": "caprichoso",
+    "title": "TRILHA DO CURUPIRA",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Ronaldo Barbosa / Ronaldo Barbosa Jr.",
+    "bpm": 112.5,
+    "duration": 226.028,
+    "notes": 455,
+    "chart": "charts/caprichoso-trilha-do-curupira.json",
+    "charts": {
+      "normal": "charts/caprichoso-trilha-do-curupira.json",
+      "hard": "charts/caprichoso-trilha-do-curupira-hard.json"
+    },
+    "notesByDiff": {
+      "normal": 455,
+      "hard": 635
+    },
+    "audio": {
+      "drums": "audio/caprichoso-trilha-do-curupira-drums.mp3?v=0c41b52d",
+      "backing": "audio/caprichoso-trilha-do-curupira-nodrums.mp3?v=0c41b52d"
+    }
+  },
+  {
+    "id": "caprichoso-viva-cultura-popular",
+    "side": "caprichoso",
+    "title": "VIVA A CULTURA POPULAR!",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Guto Kawakami / Geovane Bastos / Adriano Aguiar",
+    "bpm": 96,
+    "duration": 204.849,
+    "notes": 436,
+    "chart": "charts/caprichoso-viva-cultura-popular.json",
+    "charts": {
+      "normal": "charts/caprichoso-viva-cultura-popular.json",
+      "hard": "charts/caprichoso-viva-cultura-popular-hard.json"
+    },
+    "notesByDiff": {
+      "normal": 436,
+      "hard": 748
+    },
+    "audio": {
+      "drums": "audio/caprichoso-viva-cultura-popular-drums.mp3?v=352fcae1",
+      "backing": "audio/caprichoso-viva-cultura-popular-nodrums.mp3?v=352fcae1"
+    }
+  },
+  {
+    "id": "caprichoso-waia-tore",
+    "side": "caprichoso",
+    "title": "WAIÁ-TORÉ",
+    "subtitle": "Boi Preto · Marujada de Guerra",
+    "credits": "Ronaldo Barbosa Jr.",
+    "bpm": 112.5,
+    "duration": 302.832,
+    "notes": 614,
+    "chart": "charts/caprichoso-waia-tore.json",
+    "charts": {
+      "normal": "charts/caprichoso-waia-tore.json",
+      "hard": "charts/caprichoso-waia-tore-hard.json"
+    },
+    "notesByDiff": {
+      "normal": 614,
+      "hard": 841
+    },
+    "audio": {
+      "drums": "audio/caprichoso-waia-tore-drums.mp3?v=63b1644e",
+      "backing": "audio/caprichoso-waia-tore-nodrums.mp3?v=63b1644e"
     }
   }
 ]
