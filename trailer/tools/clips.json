@@ -1,0 +1,59 @@
+[
+  {
+    "name": "01-cap-normal",
+    "song": "caprichoso-malu-dudu",
+    "difficulty": "normal",
+    "seek": 31.0,
+    "duration": 5.5,
+    "combo": 8,
+    "galera": 70
+  },
+  {
+    "name": "02-gar-normal",
+    "song": "garantido-treme-terra",
+    "difficulty": "normal",
+    "seek": 36.6,
+    "duration": 5.5,
+    "combo": 28,
+    "galera": 82
+  },
+  {
+    "name": "03-cap-hard",
+    "song": "caprichoso-brinquedo-que-canta",
+    "difficulty": "hard",
+    "seek": 81.4,
+    "duration": 5.5,
+    "combo": 64,
+    "galera": 94,
+    "chant": true
+  },
+  {
+    "name": "04-gar-finale",
+    "song": "garantido-perreche-da-puraca",
+    "difficulty": "hard",
+    "seek": 100.3,
+    "duration": 5.5,
+    "combo": 110,
+    "galera": 100,
+    "chant": true
+  },
+  {
+    "name": "05-gar-vermelho",
+    "song": "garantido-vermelho",
+    "difficulty": "normal",
+    "seek": 49.8,
+    "duration": 5.5,
+    "combo": 42,
+    "galera": 90
+  },
+  {
+    "name": "06-cap-yurupari",
+    "song": "caprichoso-yurupari",
+    "difficulty": "normal",
+    "seek": 104.9,
+    "duration": 5.5,
+    "combo": 52,
+    "galera": 92,
+    "chant": true
+  }
+]

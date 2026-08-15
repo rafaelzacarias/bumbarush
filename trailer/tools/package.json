@@ -1,0 +1,12 @@
+{
+  "name": "bumba-rush-trailer-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture": "node capture.mjs",
+    "overlays": "node make-overlays.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.48.2"
+  }
+}
