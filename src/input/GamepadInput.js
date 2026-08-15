@@ -35,6 +35,12 @@ export class GamepadInput {
     this._held = new Map();
     this._stick = { x: 0, y: 0 };
     this._raf = 0;
+    this._disposed = false;
+    this._frame = () => {
+      if (this._disposed) return;
+      this.poll();
+      this._raf = requestAnimationFrame(this._frame);
+    };
 
     this._connected = (event) => this._select(event.gamepad);
     this._disconnected = (event) => {
@@ -67,10 +73,7 @@ export class GamepadInput {
   }
 
   _loop() {
-    this._raf = requestAnimationFrame(() => {
-      this.poll();
-      this._loop();
-    });
+    this._raf = requestAnimationFrame(this._frame);
   }
 
   poll() {
@@ -188,6 +191,7 @@ export class GamepadInput {
 
   dispose() {
     this.disable();
+    this._disposed = true;
     cancelAnimationFrame(this._raf);
     window.removeEventListener('gamepadconnected', this._connected);
     window.removeEventListener('gamepaddisconnected', this._disconnected);
