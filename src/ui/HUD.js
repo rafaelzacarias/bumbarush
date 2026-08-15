@@ -1,5 +1,6 @@
 import { clamp, lerp } from '../core/MathUtils.js';
 import { FX_LIST } from '../game/Curinga.js';
+import { locale, t } from '../core/I18n.js';
 
 /**
  * ============================================================================
@@ -116,7 +117,7 @@ export class HUD {
     const s = v | 0;
     if (s === this._lastScore) return;
     this._lastScore = s;
-    this.el.score.textContent = s.toLocaleString('pt-BR');
+    this.el.score.textContent = s.toLocaleString(locale());
   }
 
   setCombo(n, fever) {
@@ -172,7 +173,7 @@ export class HUD {
     p.inner.textContent = text;
     if (lateness) {
       const u = document.createElement('u');
-      u.textContent = lateness < 0 ? 'CEDO' : 'TARDE';
+      u.textContent = t(lateness < 0 ? 'timing.early' : 'timing.late');
       p.inner.appendChild(u);
     }
     p.node.className = `popup p-${cls}`;

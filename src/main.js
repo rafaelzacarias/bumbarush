@@ -6,8 +6,11 @@ import { haptics } from './game/Haptics.js';
 import { bus } from './core/EventBus.js';
 import { clamp } from './core/MathUtils.js';
 import { installQA } from './dev/qa.js';
+import { applyTranslations, language, locale, setLanguage, t } from './core/I18n.js';
+import { shareResultStory } from './ui/ResultShare.js';
 
 const $ = (id) => document.getElementById(id);
+applyTranslations();
 const screens = ['loading', 'menu', 'songs', 'options', 'howto', 'calibrate', 'pause', 'results'];
 
 function show(id) {
@@ -37,6 +40,7 @@ let currentSide = 'garantido';
 // RECOMEÇAR and DE NOVO replay THIS object rather than looking the song up
 // again, so a run can never change difficulty out from under the player.
 let currentChart = null;
+let lastShareResult = null;
 
 async function boot() {
   const fill = $('load-fill');
@@ -47,19 +51,19 @@ async function boot() {
   };
 
   try {
-    step(0.04, 'montando o bumbódromo…');
+    step(0.04, t('loading.arena'));
     game = new Game();
     setupGamepadNavigation();
     game.applySettings();
     window.__BM__.qa = installQA(game, audio, settings);
     await frame();
 
-    step(0.12, 'afinando os surdos…');
+    step(0.12, t('loading.tuning'));
     await audio.init((p, name) => {
-      step(0.12 + p * 0.62, `sintetizando ${name}…`);
+      step(0.12 + p * 0.62, t('loading.synth', { name }));
     });
 
-    step(0.78, 'lendo as partituras…');
+    step(0.78, t('loading.charts'));
     const res = await fetch(new URL('songs.json', document.baseURI).href);
     if (!res.ok) throw new Error(`songs.json: ${res.status}`);
     songs = await res.json();
@@ -69,19 +73,19 @@ async function boot() {
       // menu needs every toada's metadata before the player has picked one,
       // and this is also what warmup() compiles the shaders against.
       charts[s.id] = await loadChart(new URL(s.chart, document.baseURI).href);
-      step(0.78 + ((i + 1) / songs.length) * 0.1, `lendo ${s.title.toLowerCase()}…`);
+      step(0.78 + ((i + 1) / songs.length) * 0.1, t('loading.song', { title: s.title.toLowerCase() }));
     }
-    step(0.9, 'aquecendo os shaders…');
+    step(0.9, t('loading.shaders'));
     game.setSide('garantido');
     await warmup();
 
-    step(0.96, 'medindo sua GPU…');
+    step(0.96, t('loading.gpu'));
     const ms = game.stage.benchmark(20);
     game.perf.calibrate(ms);
     game.applySettings();
     await frame();
 
-    step(1, 'pronto!');
+    step(1, t('loading.ready'));
     await wait(180);
     show('menu');
     $('menu-note').textContent = describeDevice();
@@ -96,7 +100,8 @@ async function boot() {
     }
   } catch (err) {
     console.error(err);
-    status.innerHTML = `<span style="color:#ff6b6b">falhou: ${err.message}</span>`;
+    status.style.color = '#ff6b6b';
+    status.textContent = t('loading.failed', { message: err.message });
   }
 }
 
@@ -148,15 +153,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function describeDevice() {
   const bits = [];
   const p = game.perf;
-  // The tier names are internal ('low' | 'med' | 'high'); this line is read by
-  // the player, so it says them in Portuguese.
-  const TIER_PT = { low: 'baixa', med: 'média', high: 'alta' };
-  const tier = TIER_PT[p.tier] || p.tier;
-  bits.push(p.calibrated ? `qualidade ${tier} (${p.measuredMs.toFixed(1)}ms/q)` : `qualidade ${tier}`);
-  if (p.pinned) bits.push('fixa');
-  if (navigator.hardwareConcurrency) bits.push(`${navigator.hardwareConcurrency} núcleos`);
-  bits.push(haptics.supported ? 'vibração ok' : 'sem vibração');
-  bits.push(`latência ${(audio.outputLatency * 1000).toFixed(0)}ms`);
+  const tier = t(`tier.${p.tier}`);
+  const quality = t('device.quality', { tier });
+  bits.push(p.calibrated ? `${quality} (${p.measuredMs.toFixed(1)}ms)` : quality);
+  if (p.pinned) bits.push(t('device.fixed'));
+  if (navigator.hardwareConcurrency) bits.push(t('device.cores', { count: navigator.hardwareConcurrency }));
+  bits.push(t(haptics.supported ? 'device.vibrationOk' : 'device.noVibration'));
+  bits.push(t('device.latency', { value: (audio.outputLatency * 1000).toFixed(0) }));
   return bits.join(' · ');
 }
 
@@ -233,12 +236,21 @@ function gamepadBack() {
 }
 
 function setupGamepadNavigation() {
-  game.gamepad.onConnectionChange = (info) => {
+  let connectedGamepad = null;
+  const renderGamepadStatus = () => {
     const status = $('gamepad-status');
-    status.textContent = info
-      ? `${info.id} conectado${info.mapping === 'standard' ? ' · mapeamento padrão' : ''}.`
-      : 'Conecte um controle USB ou Bluetooth.';
+    status.textContent = connectedGamepad
+      ? t('gamepad.connected', {
+        name: connectedGamepad.id,
+        standard: connectedGamepad.mapping === 'standard' ? t('gamepad.standard') : '',
+      })
+      : t('gamepad.connect');
   };
+  game.gamepad.onConnectionChange = (info) => {
+    connectedGamepad = info;
+    renderGamepadStatus();
+  };
+  window.addEventListener('bm:language', renderGamepadStatus);
   game.gamepad.onMenuAction = (action) => {
     document.body.classList.add('gamepad-active');
     if (action === 'options') {
@@ -269,6 +281,34 @@ function setupGamepadNavigation() {
 /* ========================================================================== */
 /* menu                                                                       */
 /* ========================================================================== */
+
+const langBtns = [...document.querySelectorAll('#lang-seg [data-lang]')];
+
+function syncLanguageControl() {
+  const selected = language();
+  for (const button of langBtns) {
+    button.setAttribute('aria-pressed', button.dataset.lang === selected ? 'true' : 'false');
+  }
+}
+
+for (const button of langBtns) {
+  button.addEventListener('click', () => setLanguage(button.dataset.lang));
+  button.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const step = event.key === 'ArrowRight' ? 1 : -1;
+    const next = langBtns[(langBtns.indexOf(button) + step + langBtns.length) % langBtns.length];
+    next?.focus();
+    if (next) setLanguage(next.dataset.lang);
+  });
+}
+
+window.addEventListener('bm:language', () => {
+  syncLanguageControl();
+  if (game) $('menu-note').textContent = describeDevice();
+  if (!$('songs').classList.contains('hidden')) showSongs(currentSide);
+});
+syncLanguageControl();
 
 for (const card of document.querySelectorAll('.side-card')) {
   card.addEventListener('pointerdown', () => {
@@ -327,14 +367,14 @@ function noteCount(s) {
  */
 function fillMeta(el, s) {
   if (!el) return;
-  el.textContent = [`${s.bpm} bpm`, fmtTime(s.duration), `${noteCount(s)} notas`].join(' · ');
+  el.textContent = [`${s.bpm} bpm`, fmtTime(s.duration), t('meta.notes', { count: noteCount(s) })].join(' · ');
   if (shownDiff() !== 'hard') return;
   const hard = diffOf(s) === 'hard';
   const tag = document.createElement('b');
   tag.className = hard ? 'meta-hard' : 'meta-nohard';
   // Saying so on the card is the whole point of the fallback: the player asked
   // for hard, and this row is the one place we can admit it is not on offer.
-  tag.textContent = hard ? ' · DIFÍCIL' : ' · só no normal';
+  tag.textContent = t(hard ? 'meta.hard' : 'meta.normalOnly');
   el.appendChild(tag);
 }
 
@@ -374,7 +414,7 @@ function syncDifficulty(side = currentSide) {
     b.setAttribute('aria-pressed', b.dataset.diff === shown ? 'true' : 'false');
     if (b.dataset.diff === 'hard') b.disabled = !offered;
   }
-  $('diff-note').textContent = offered ? '' : 'nenhuma toada deste boi tem versão difícil ainda';
+  $('diff-note').textContent = offered ? '' : t('difficulty.none');
 }
 
 /**
@@ -403,9 +443,9 @@ function showSongs(side) {
   const mine = songs.filter((s) => s.side === side);
   $('songs-boi').textContent = side === 'caprichoso' ? 'CAPRICHOSO' : 'GARANTIDO';
   $('songs-band').textContent = mine.length
-    ? 'Escolha a toada.'
-    : 'Nenhuma toada instalada para este boi.';
-  $('songs-note').textContent = '';
+    ? t('songs.choose')
+    : t('songs.empty');
+  setSongsNote();
   syncDifficulty(side);
   list.replaceChildren();
 
@@ -416,18 +456,28 @@ function showSongs(side) {
     b.innerHTML = `<span class="song-idx">${i + 1}</span>`
       + '<span class="song-main">'
       + `<span class="song-name"></span>`
+      + `<span class="song-vocals"></span>`
       + `<span class="song-sub"></span>`
       + `<span class="song-meta"></span>`
       + '</span>';
     // Titles and credits come from a manifest a human types into, so they go in
     // as text rather than as markup.
     b.querySelector('.song-name').textContent = s.title;
-    b.querySelector('.song-sub').textContent = s.credits || s.subtitle || '';
+    b.querySelector('.song-vocals').textContent = s.vocals ? t('songs.voice', { names: s.vocals }) : '';
+    b.querySelector('.song-sub').textContent = s.credits
+      ? t('songs.composition', { names: s.credits })
+      : s.subtitle || '';
     fillMeta(b.querySelector('.song-meta'), s);
     b.addEventListener('click', () => launch(s.id));
     list.appendChild(b);
   });
   show('songs');
+}
+
+function setSongsNote(text = '', error = false) {
+  const note = $('songs-note');
+  note.textContent = text;
+  note.style.color = error ? '#ff6b6b' : '';
 }
 
 async function launch(id) {
@@ -436,7 +486,7 @@ async function launch(id) {
 
   let chart;
   try {
-    if (diffOf(song) === 'hard') $('songs-note').textContent = 'carregando a partitura difícil…';
+    if (diffOf(song) === 'hard') setSongsNote(t('songs.loadingHard'));
     chart = await chartFor(id);
   } catch (err) {
     // Only a hard chart can land here — the normal ones were fetched at boot.
@@ -444,7 +494,7 @@ async function launch(id) {
     // list, rather than silently starting the difficulty they did not choose.
     console.error(err);
     showSongs(currentSide);
-    $('songs-note').innerHTML = '<span style="color:#ff6b6b">não consegui carregar a partitura difícil — verifique a conexão e tente de novo</span>';
+    setSongsNote(t('songs.hardLoadError'), true);
     return;
   }
   if (!chart) return;
@@ -454,7 +504,7 @@ async function launch(id) {
   game.setSide(chart.side);
   const running = await audio.resume();
   if (!running) {
-    $('songs-note').innerHTML = '<span style="color:#ff6b6b">o navegador bloqueou o áudio — toque na tela e tente de novo</span>';
+    setSongsNote(t('songs.audioBlocked'), true);
     return;
   }
   hideAll();
@@ -466,7 +516,7 @@ async function launch(id) {
     // a silent game.
     console.error(err);
     showSongs(currentSide);
-    $('songs-note').innerHTML = '<span style="color:#ff6b6b">não consegui carregar o áudio da toada — verifique a conexão e tente de novo</span>';
+    setSongsNote(t('songs.audioLoadError'), true);
   }
 }
 
@@ -561,12 +611,36 @@ $('btn-quit').addEventListener('click', () => {
 
 bus.on('game:finish', ({ failed, scoring, chart }) => {
   const r = scoring.rank();
+  lastShareResult = chart ? {
+    side: chart.side,
+    failed,
+    rank: failed ? 'F' : r.rank,
+    title: failed ? t('results.failed') : r.title,
+    score: scoring.score,
+    songTitle: chart.title,
+    vocals: chart.vocals || '',
+    difficulty: chart.difficulty,
+    accuracy: scoring.accuracy * 100,
+    maxCombo: scoring.maxCombo,
+    perfect: scoring.counts[0],
+    great: scoring.counts[1],
+    good: scoring.counts[2],
+    miss: scoring.counts[3],
+    galera: scoring.galera,
+    curingas: scoring.curingaHits,
+    strays: scoring.strays ?? 0,
+  } : null;
+  $('btn-share-result').disabled = !lastShareResult;
+  $('share-result-status').textContent = '';
+  $('share-result-label').textContent = t('share.button');
   $('res-rank').textContent = failed ? 'F' : r.rank;
-  $('res-title').textContent = failed ? 'A GALERA ESFRIOU' : r.title;
+  $('res-title').textContent = failed ? t('results.failed') : r.title;
   $('res-song').innerHTML = chart
-    ? `<b>${chart.title}</b>${chart.credits ? `<span>${chart.credits}</span>` : ''}`
+    ? `<b>${chart.title}</b>`
+      + (chart.vocals ? `<span>${t('songs.voice', { names: chart.vocals })}</span>` : '')
+      + (chart.credits ? `<span>${t('songs.composition', { names: chart.credits })}</span>` : '')
     : '';
-  $('res-score').textContent = scoring.score.toLocaleString('pt-BR');
+  $('res-score').textContent = scoring.score.toLocaleString(locale());
   $('res-perfect').textContent = scoring.counts[0];
   $('res-great').textContent = scoring.counts[1];
   $('res-good').textContent = scoring.counts[2];
@@ -580,9 +654,31 @@ bus.on('game:finish', ({ failed, scoring, chart }) => {
   $('res-stray').textContent = String(scoring.strays ?? 0);
   // Which chart was played. A score is only comparable against another score at
   // the same difficulty, so the number above never appears without this label.
-  $('res-diff').textContent = chart?.difficulty === 'hard' ? 'DIFÍCIL' : 'NORMAL';
+  $('res-diff').textContent = t(chart?.difficulty === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
   drawTimingReport(scoring);
   setTimeout(() => show('results'), failed ? 250 : 900);
+});
+
+$('btn-share-result').addEventListener('click', async () => {
+  if (!lastShareResult) return;
+  const button = $('btn-share-result');
+  const label = $('share-result-label');
+  const status = $('share-result-status');
+  button.disabled = true;
+  label.textContent = t('share.creating');
+  status.textContent = '';
+
+  try {
+    const result = await shareResultStory(lastShareResult);
+    if (result.action === 'cancelled') return;
+    status.textContent = t(result.action === 'shared' ? 'share.shared' : 'share.downloaded');
+  } catch (error) {
+    console.error('[share]', error);
+    status.textContent = t('share.failed');
+  } finally {
+    label.textContent = t('share.button');
+    button.disabled = false;
+  }
 });
 
 /**
@@ -661,31 +757,32 @@ function drawTimingReport(scoring) {
   c.fillStyle = 'rgba(255,255,255,.42)';
   c.font = '9px system-ui, sans-serif';
   c.textAlign = 'left';
-  c.fillText('CEDO', 2, H - 3);
+  c.fillText(t('timing.early'), 2, H - 3);
   c.textAlign = 'right';
-  c.fillText('TARDE', W - 2, H - 3);
+  c.fillText(t('timing.late'), W - 2, H - 3);
   c.textAlign = 'center';
   c.fillText('0', toX(0), H - 3);
 
-  const dir = med > 0 ? 'atrasado' : 'adiantado';
+  const dir = t(med > 0 ? 'timing.behind' : 'timing.ahead');
   if (Math.abs(med) >= 12) {
-    $('res-hint').innerHTML =
-      `Você bate <b>${Math.abs(med).toFixed(0)} ms ${dir}</b> na média. ` +
-      `Isso normalmente é o aparelho, não você.`;
+    $('res-hint').innerHTML = t('timing.hint', {
+      amount: Math.abs(med).toFixed(0),
+      direction: dir,
+    });
     const next = clamp(Math.round(settings.get('audioOffsetMs') + med), -300, 300);
     btn.hidden = false;
-    btn.textContent = `AJUSTAR OFFSET P/ ${next > 0 ? '+' : ''}${next} ms`;
+    btn.textContent = t('timing.adjust', { value: `${next > 0 ? '+' : ''}${next}` });
     btn.onclick = () => {
       settings.set('audioOffsetMs', next);
       $('opt-offset').value = next;
       $('opt-offset-val').textContent = `${next > 0 ? '+' : ''}${next} ms`;
       game.applySettings();
-      btn.textContent = 'OFFSET APLICADO ✓';
+      btn.textContent = t('timing.applied');
       btn.disabled = true;
     };
     btn.disabled = false;
   } else {
-    $('res-hint').innerHTML = `Tempo centrado (mediana <b>${med.toFixed(0)} ms</b>). Tá no ponto.`;
+    $('res-hint').innerHTML = t('timing.centered', { amount: med.toFixed(0) });
   }
 }
 

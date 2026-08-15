@@ -1,5 +1,6 @@
 import { GRADE } from './Judge.js';
 import { clamp } from '../core/MathUtils.js';
+import { t } from '../core/I18n.js';
 
 /**
  * SCORING + GALERA METER
@@ -218,12 +219,12 @@ export class Scoring {
   rank() {
     const acc = this.accuracy;
     const missRate = this.counts[GRADE.MISS] / Math.max(1, this.totalJudged);
-    if (acc >= 0.97 && missRate === 0) return { rank: 'SS', title: 'APOTEOSE' };
-    if (acc >= 0.94) return { rank: 'S', title: 'ARREPIOU A GALERA' };
-    if (acc >= 0.88) return { rank: 'A', title: 'BATUQUE FIRME' };
-    if (acc >= 0.78) return { rank: 'B', title: 'SEGUROU O REPIQUE' };
-    if (acc >= 0.65) return { rank: 'C', title: 'FALTOU LIGA' };
-    if (acc >= 0.5) return { rank: 'D', title: 'DESANDOU' };
-    return { rank: 'E', title: 'A GALERA ESFRIOU' };
+    if (acc >= 0.97 && missRate === 0) return { rank: 'SS', title: t('rank.apotheosis') };
+    if (acc >= 0.94) return { rank: 'S', title: t('rank.crowdRoared') };
+    if (acc >= 0.88) return { rank: 'A', title: t('rank.solidBeat') };
+    if (acc >= 0.78) return { rank: 'B', title: t('rank.heldRhythm') };
+    if (acc >= 0.65) return { rank: 'C', title: t('rank.loose') };
+    if (acc >= 0.5) return { rank: 'D', title: t('rank.fellApart') };
+    return { rank: 'E', title: t('rank.crowdCooled') };
   }
 }

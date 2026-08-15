@@ -25,20 +25,20 @@
     <div class="hud-top">
       <div class="hud-score">
         <div class="score-value" id="score-value">0</div>
-        <div class="score-label" id="score-label">PONTOS</div>
+        <div class="score-label" id="score-label" data-i18n="hud.points">PONTOS</div>
       </div>
       <div class="hud-song">
         <div class="song-title" id="song-title">—</div>
         <div class="song-progress"><i id="song-progress-fill"></i></div>
       </div>
-      <button class="hud-pause" id="btn-pause" aria-label="Pausar">
+      <button class="hud-pause" id="btn-pause" aria-label="Pausar" data-i18n-aria="hud.pause">
         <span></span><span></span>
       </button>
     </div>
 
     <div class="combo-stack" id="combo-stack">
       <div class="combo-number" id="combo-number">0</div>
-      <div class="combo-word" id="combo-word">COMBO</div>
+      <div class="combo-word" id="combo-word" data-i18n="hud.combo">COMBO</div>
     </div>
 
     <div class="judge-flash" id="judge-flash"></div>
@@ -52,16 +52,16 @@
 
     <!-- Curinga FX pads -->
     <div class="curinga-rail" id="curinga-rail">
-      <button class="curinga-pad" data-fx="apito" aria-label="Apito">
-        <span class="pad-glyph">◗</span><span class="pad-name">APITO</span>
+      <button class="curinga-pad" data-fx="apito" aria-label="Apito" data-i18n-aria="fx.whistle">
+        <span class="pad-glyph">◗</span><span class="pad-name" data-i18n="fx.whistle">APITO</span>
         <i class="pad-cue"></i><b class="pad-cd"></b>
       </button>
-      <button class="curinga-pad" data-fx="galera" aria-label="Galera">
-        <span class="pad-glyph">◆</span><span class="pad-name">GALERA</span>
+      <button class="curinga-pad" data-fx="galera" aria-label="Galera" data-i18n-aria="fx.crowd">
+        <span class="pad-glyph">◆</span><span class="pad-name" data-i18n="fx.crowd">GALERA</span>
         <i class="pad-cue"></i><b class="pad-cd"></b>
       </button>
-      <button class="curinga-pad" data-fx="riff" aria-label="Riff">
-        <span class="pad-glyph">⌁</span><span class="pad-name">RIFF</span>
+      <button class="curinga-pad" data-fx="riff" aria-label="Riff" data-i18n-aria="fx.riff">
+        <span class="pad-glyph">⌁</span><span class="pad-name" data-i18n="fx.riff">RIFF</span>
         <i class="pad-cue"></i><b class="pad-cd"></b>
       </button>
     </div>
@@ -75,7 +75,7 @@
       <div class="load-brand">Bumbá Rush</div>
       <div class="load-sub"><span class="brand-red">BATUCADA</span> × <span class="brand-blue">MARUJADA</span></div>
       <div class="load-bar"><i id="load-fill"></i></div>
-      <div class="load-status" id="load-status">acordando os surdos…</div>
+      <div class="load-status" id="load-status" data-i18n="loading.wakingDrums">acordando os surdos…</div>
     </div>
   </div>
 
@@ -84,7 +84,7 @@
     <div class="menu-bg-glow"></div>
     <header class="menu-head">
       <h1 class="song-head-title" id="songs-boi">GARANTIDO</h1>
-      <p class="menu-tag" id="songs-band">Escolha a toada.</p>
+      <p class="menu-tag" id="songs-band" data-i18n="songs.choose">Escolha a toada.</p>
     </header>
     <!-- Difficulty is a per-run decision, so it sits on top of the list it
          re-labels instead of in AJUSTES. Real buttons with aria-pressed rather
@@ -92,15 +92,15 @@
          is what the stylesheet paints, so the ARIA and the visuals cannot
          drift apart. -->
     <div class="diff-pick">
-      <div class="diff-seg" id="diff-seg" role="group" aria-label="Dificuldade">
-        <button class="diff-btn" id="diff-normal" data-diff="normal" aria-pressed="true">NORMAL</button>
-        <button class="diff-btn" id="diff-hard" data-diff="hard" aria-pressed="false">DIFÍCIL</button>
+      <div class="diff-seg" id="diff-seg" role="group" aria-label="Dificuldade" data-i18n-aria="difficulty.label">
+        <button class="diff-btn" id="diff-normal" data-diff="normal" aria-pressed="true" data-i18n="difficulty.normal">NORMAL</button>
+        <button class="diff-btn" id="diff-hard" data-diff="hard" aria-pressed="false" data-i18n="difficulty.hard">DIFÍCIL</button>
       </div>
       <p class="menu-note" id="diff-note"></p>
     </div>
     <div class="song-list" id="song-list"></div>
     <div class="menu-foot">
-      <button class="ghost-btn" id="btn-songs-back">‹ BOI CONTRÁRIO</button>
+      <button class="ghost-btn" id="btn-songs-back" data-i18n="songs.otherBoi">‹ BOI CONTRÁRIO</button>
     </div>
     <p class="menu-note" id="songs-note"></p>
   </div>
@@ -110,7 +110,7 @@
     <div class="menu-bg-glow"></div>
     <header class="menu-head">
       <h1 class="master-title">Bumbá Rush</h1>
-      <p class="menu-tag">Escolha seu boi (ou deixe ele te escolher)</p>
+      <p class="menu-tag" data-i18n="menu.prompt">Escolha seu boi (ou deixe ele te escolher)</p>
     </header>
 
     <div class="side-picker">
@@ -127,8 +127,16 @@
     </div>
 
     <div class="menu-foot">
-      <button class="ghost-btn" id="btn-howto">COMO JOGAR</button>
-      <button class="ghost-btn" id="btn-options">AJUSTES</button>
+      <button class="ghost-btn" id="btn-howto" data-i18n="menu.howTo">COMO JOGAR</button>
+      <button class="ghost-btn" id="btn-options" data-i18n="menu.settings">AJUSTES</button>
+    </div>
+    <div class="lang-pick">
+      <span class="lang-label" data-i18n="language.label">IDIOMA</span>
+      <div class="lang-seg" id="lang-seg" role="group" aria-label="Idioma" data-i18n-aria="language.label">
+        <button class="lang-btn" data-lang="pt" aria-pressed="true" aria-label="Português (Brasil)" data-i18n-aria="language.portuguese"><span class="lang-flag" aria-hidden="true">🇧🇷</span><span>PT</span></button>
+        <button class="lang-btn" data-lang="es" aria-pressed="false" aria-label="Espanhol (Espanha)" data-i18n-aria="language.spanish"><span class="lang-flag" aria-hidden="true">🇪🇸</span><span>ES</span></button>
+        <button class="lang-btn" data-lang="en" aria-pressed="false" aria-label="Inglês (Estados Unidos)" data-i18n-aria="language.english"><span class="lang-flag" aria-hidden="true">🇺🇸</span><span>EN</span></button>
+      </div>
     </div>
     <div class="menu-note" id="menu-note"></div>
   </div>
@@ -136,85 +144,85 @@
   <!-- ============ OPTIONS ============ -->
   <div id="options" class="screen sheet hidden">
     <div class="sheet-card">
-      <h3>AJUSTES</h3>
+      <h3 data-i18n="options.title">AJUSTES</h3>
       <label class="row">
-        <span>Offset de áudio <b id="opt-offset-val">0 ms</b></span>
+        <span><span data-i18n="options.audioOffset">Offset de áudio</span> <b id="opt-offset-val">0 ms</b></span>
         <input type="range" id="opt-offset" min="-150" max="150" step="1" value="0" />
       </label>
       <label class="row">
-        <span>Velocidade da pista <b id="opt-speed-val">1.0×</b></span>
+        <span><span data-i18n="options.trackSpeed">Velocidade da pista</span> <b id="opt-speed-val">1.0×</b></span>
         <input type="range" id="opt-speed" min="0.6" max="2.0" step="0.05" value="1" />
       </label>
       <label class="row">
-        <span>Volume geral <b id="opt-vol-val">85%</b></span>
+        <span><span data-i18n="options.masterVolume">Volume geral</span> <b id="opt-vol-val">85%</b></span>
         <input type="range" id="opt-vol" min="0" max="1" step="0.01" value="0.85" />
       </label>
       <label class="row">
-        <span>Tamanho das teclas <b id="opt-keys-val">125%</b></span>
+        <span><span data-i18n="options.keySize">Tamanho das teclas</span> <b id="opt-keys-val">125%</b></span>
         <input type="range" id="opt-keys" min="1" max="1.6" step="0.05" value="1.25" />
       </label>
       <label class="row toggle">
-        <span>Vibração (haptics)</span>
+        <span data-i18n="options.haptics">Vibração (haptics)</span>
         <input type="checkbox" id="opt-haptics" checked />
       </label>
       <label class="row toggle">
-        <span>Tremor de tela</span>
+        <span data-i18n="options.screenShake">Tremor de tela</span>
         <input type="checkbox" id="opt-shake" checked />
       </label>
       <label class="row toggle">
-        <span>Bloom / brilho</span>
+        <span data-i18n="options.bloom">Bloom / brilho</span>
         <input type="checkbox" id="opt-bloom" checked />
       </label>
       <label class="row toggle">
-        <span>Ajuste de mira</span>
+        <span data-i18n="options.aimAssist">Ajuste de mira</span>
         <input type="checkbox" id="opt-assist" checked />
       </label>
       <label class="row select">
-        <span>Qualidade gráfica</span>
+        <span data-i18n="options.graphics">Qualidade gráfica</span>
         <select id="opt-quality">
-          <option value="auto">AUTOMÁTICA</option>
-          <option value="high">ALTA</option>
-          <option value="med">MÉDIA</option>
-          <option value="low">BAIXA</option>
+          <option value="auto" data-i18n="options.qualityAuto">AUTOMÁTICA</option>
+          <option value="high" data-i18n="options.qualityHigh">ALTA</option>
+          <option value="med" data-i18n="options.qualityMedium">MÉDIA</option>
+          <option value="low" data-i18n="options.qualityLow">BAIXA</option>
         </select>
       </label>
       <label class="row toggle">
-        <span>Painel de performance</span>
+        <span data-i18n="options.performance">Painel de performance</span>
         <input type="checkbox" id="opt-debug" />
       </label>
-      <button class="ghost-btn" id="btn-calibrate">CALIBRAR LATÊNCIA</button>
-      <button class="solid-btn" data-close-sheet>FECHAR</button>
+      <button class="ghost-btn" id="btn-calibrate" data-i18n="options.calibrate">CALIBRAR LATÊNCIA</button>
+      <button class="solid-btn" data-close-sheet data-i18n="common.close">FECHAR</button>
     </div>
   </div>
 
   <!-- ============ HOW TO ============ -->
   <div id="howto" class="screen sheet hidden">
     <div class="sheet-card">
-      <h3>COMO JOGAR</h3>
+      <h3 data-i18n="how.title">COMO JOGAR</h3>
       <div class="howto-grid">
-        <div><b class="ht-tap">TOQUE</b><span>Nota simples — bata na hora que cruzar a linha.</span></div>
-        <div><b class="ht-hold">SEGURE</b><span>Surdo longo — mantenha o dedo até o fim do rastro.</span></div>
-        <div><b class="ht-swipe">DESLIZE</b><span>Rolo de caixa — arraste na direção da seta.</span></div>
-        <div><b class="ht-cur">CURINGA</b><span>Apito, Galera e Riff nas deixas douradas: ×2 e ×4.</span></div>
-        <div><b class="ht-key">TECLADO</b><span>No computador: <b>1 2 3 4</b> (ou D F J K) para as quatro pistas. Segure Shift ou Alt para deslizar.</span></div>
-        <div><b class="ht-pad">CONTROLE</b><span>Direcional ou □ △ ○ × nas pistas; analógico direito para deslizar; L1/R1/L2 nos Curingas; Options pausa.</span></div>
+        <div><b class="ht-tap" data-i18n="how.tap">TOQUE</b><span data-i18n="how.tapHelp">Nota simples — bata na hora que cruzar a linha.</span></div>
+        <div><b class="ht-hold" data-i18n="how.hold">SEGURE</b><span data-i18n="how.holdHelp">Surdo longo — mantenha o dedo até o fim do rastro.</span></div>
+        <div><b class="ht-swipe" data-i18n="how.swipe">DESLIZE</b><span data-i18n="how.swipeHelp">Rolo de caixa — arraste na direção da seta.</span></div>
+        <div><b class="ht-cur" data-i18n="how.wildcard">CURINGA</b><span data-i18n="how.wildcardHelp">Apito, Galera e Riff nas deixas douradas: ×2 e ×4.</span></div>
+        <div><b class="ht-key" data-i18n="how.keyboard">TECLADO</b><span data-i18n-html="how.keyboardHelp">No computador: <b>1 2 3 4</b> (ou D F J K) para as quatro pistas. Segure Shift ou Alt para deslizar.</span></div>
+        <div><b class="ht-pad" data-i18n="how.controller">CONTROLE</b><span data-i18n="how.controllerHelp">Direcional ou □ △ ○ × nas pistas; analógico direito para deslizar; L1/R1/L2 nos Curingas; Options pausa.</span></div>
       </div>
-      <p class="gamepad-status" id="gamepad-status">Conecte um controle USB ou Bluetooth.</p>
-      <p class="howto-note">A <b>Galera</b> substitui a barra de vida. Errou, a galera esfria e a percussão abafa. Acertou, o Bumbódromo explode.</p>
-      <button class="solid-btn" data-close-sheet>ENTENDI</button>
+      <p class="gamepad-status" id="gamepad-status" data-i18n="gamepad.connect">Conecte um controle USB ou Bluetooth.</p>
+      <p class="howto-note" data-i18n-html="how.note">A <b>Galera</b> substitui a barra de vida. Errou, a galera esfria e a percussão abafa. Acertou, o Bumbódromo explode.</p>
+      <button class="solid-btn" data-close-sheet data-i18n="how.understood">ENTENDI</button>
     </div>
   </div>
 
   <!-- ============ CALIBRATION ============ -->
   <div id="calibrate" class="screen sheet hidden">
     <div class="sheet-card">
-      <h3>CALIBRAR LATÊNCIA</h3>
-      <p class="cal-help">Toque em qualquer lugar no ritmo do surdo. 12 batidas.</p>
+      <h3 data-i18n="calibration.title">CALIBRAR LATÊNCIA</h3>
+      <p class="cal-help" data-i18n="calibration.help">Toque em qualquer lugar no ritmo do surdo. 12 batidas.</p>
       <div class="cal-dot" id="cal-dot"></div>
-      <div class="cal-read"><b id="cal-count">0</b>/12 &nbsp;·&nbsp; média <b id="cal-avg">—</b></div>
+      <div class="cal-read"><b id="cal-count">0</b>/12 &nbsp;·&nbsp; <span data-i18n="calibration.average">média</span> <b id="cal-avg">—</b></div>
       <div class="cal-actions">
-        <button class="solid-btn" id="cal-apply" disabled>APLICAR</button>
-        <button class="ghost-btn" data-close-sheet>CANCELAR</button>
+        <button class="solid-btn" id="cal-apply" disabled data-i18n="common.apply">APLICAR</button>
+        <button class="ghost-btn" data-close-sheet data-i18n="common.cancel">CANCELAR</button>
       </div>
       <div class="cal-tap" id="cal-tap"></div>
     </div>
@@ -223,10 +231,10 @@
   <!-- ============ PAUSE ============ -->
   <div id="pause" class="screen sheet hidden">
     <div class="sheet-card">
-      <h3>PAUSADO</h3>
-      <button class="solid-btn" id="btn-resume">CONTINUAR</button>
-      <button class="ghost-btn" id="btn-restart">RECOMEÇAR</button>
-      <button class="ghost-btn" id="btn-quit">SAIR PRO MENU</button>
+      <h3 data-i18n="pause.title">PAUSADO</h3>
+      <button class="solid-btn" id="btn-resume" data-i18n="pause.continue">CONTINUAR</button>
+      <button class="ghost-btn" id="btn-restart" data-i18n="pause.restart">RECOMEÇAR</button>
+      <button class="ghost-btn" id="btn-quit" data-i18n="pause.exit">SAIR PRO MENU</button>
     </div>
   </div>
 
@@ -238,37 +246,45 @@
       <div class="res-song" id="res-song"></div>
       <div class="res-score" id="res-score">0</div>
       <div class="res-grid">
-        <div><b id="res-perfect">0</b><span>PERFEITO</span></div>
-        <div><b id="res-great">0</b><span>BOM</span></div>
-        <div><b id="res-good">0</b><span>QUASE</span></div>
-        <div><b id="res-miss">0</b><span>ERROU</span></div>
+        <div><b id="res-perfect">0</b><span data-i18n="results.perfect">PERFEITO</span></div>
+        <div><b id="res-great">0</b><span data-i18n="results.great">BOM</span></div>
+        <div><b id="res-good">0</b><span data-i18n="results.good">QUASE</span></div>
+        <div><b id="res-miss">0</b><span data-i18n="results.miss">ERROU</span></div>
       </div>
-      <div class="res-line"><span>COMBO MÁXIMO</span><b id="res-combo">0</b></div>
-      <div class="res-line"><span>PRECISÃO</span><b id="res-acc">0%</b></div>
-      <div class="res-line"><span>GALERA FINAL</span><b id="res-galera">0%</b></div>
-      <div class="res-line"><span>CURINGAS NA DEIXA</span><b id="res-curinga">0</b></div>
-      <div class="res-line"><span>TOQUES ERRADOS</span><b id="res-stray">0</b></div>
-      <div class="res-line"><span>DIFICULDADE</span><b id="res-diff">NORMAL</b></div>
+      <div class="res-line"><span data-i18n="results.maxCombo">COMBO MÁXIMO</span><b id="res-combo">0</b></div>
+      <div class="res-line"><span data-i18n="results.accuracy">PRECISÃO</span><b id="res-acc">0%</b></div>
+      <div class="res-line"><span data-i18n="results.finalCrowd">GALERA FINAL</span><b id="res-galera">0%</b></div>
+      <div class="res-line"><span data-i18n="results.wildcards">CURINGAS NA DEIXA</span><b id="res-curinga">0</b></div>
+      <div class="res-line"><span data-i18n="results.strays">TOQUES ERRADOS</span><b id="res-stray">0</b></div>
+      <div class="res-line"><span data-i18n="results.difficulty">DIFICULDADE</span><b id="res-diff">NORMAL</b></div>
 
       <div class="res-timing" id="res-timing">
         <div class="res-timing-head">
-          <span>PRECISÃO DE TEMPO</span>
+          <span data-i18n="results.timing">PRECISÃO DE TEMPO</span>
           <b id="res-spread">—</b>
         </div>
         <canvas id="res-hist" width="720" height="150"></canvas>
         <div class="res-hint" id="res-hint"></div>
-        <button class="ghost-btn res-calib" id="res-calib" hidden>APLICAR OFFSET</button>
+        <button class="ghost-btn res-calib" id="res-calib" hidden data-i18n="results.applyOffset">APLICAR OFFSET</button>
+      </div>
+
+      <div class="res-share">
+        <button class="solid-btn res-share-btn" id="btn-share-result" disabled>
+          <span class="share-icon" aria-hidden="true">↗</span>
+          <span id="share-result-label" data-i18n="share.button">COMPARTILHAR RESULTADO</span>
+        </button>
+        <div class="res-share-status" id="share-result-status" aria-live="polite"></div>
       </div>
 
       <div class="res-actions">
-        <button class="solid-btn" id="btn-again">DE NOVO</button>
-        <button class="ghost-btn" id="btn-menu">MENU</button>
+        <button class="solid-btn" id="btn-again" data-i18n="results.again">DE NOVO</button>
+        <button class="ghost-btn" id="btn-menu" data-i18n="results.menu">MENU</button>
       </div>
     </div>
   </div>
 
   <div id="debug" class="debug hidden"></div>
-  <div id="rotate-hint" class="rotate-hint hidden">Gire o aparelho para a vertical 📱</div>
+  <div id="rotate-hint" class="rotate-hint hidden" data-i18n="rotate">Gire o aparelho para a vertical 📱</div>
 </div>
 
 <script type="module" src="./src/main.js"></script>

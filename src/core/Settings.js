@@ -24,10 +24,12 @@ const DEFAULTS = {
      players who ever touch it. Songs that ship no hard chart fall back to
      their normal one, so this is a wish, never a guarantee. */
   difficulty: 'normal', // 'normal' | 'hard'
+  language: 'pt',       // 'pt' | 'es' | 'en'
 };
 
 export const QUALITY_TIERS = ['auto', 'low', 'med', 'high'];
 export const DIFFICULTIES = ['normal', 'hard'];
+export const LANGUAGES = ['pt', 'es', 'en'];
 
 export const KEY_SCALE_MIN = 1.0;
 export const KEY_SCALE_MAX = 1.6;
@@ -52,6 +54,7 @@ class SettingsStore {
     // Same reasoning: an unknown difficulty would be looked up in the song
     // manifest's chart table and quietly resolve to no chart at all.
     if (!DIFFICULTIES.includes(this.data.difficulty)) this.data.difficulty = 'normal';
+    if (!LANGUAGES.includes(this.data.language)) this.data.language = 'pt';
   }
 
   save() {

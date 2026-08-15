@@ -30,8 +30,9 @@ import { PerfMonitor } from '../core/PerfMonitor.js';
 import { settings } from '../core/Settings.js';
 import { clamp, damp, lerp } from '../core/MathUtils.js';
 import { bus } from '../core/EventBus.js';
+import { t } from '../core/I18n.js';
 
-const PT_LABEL = ['PERFEITO', 'BOM', 'QUASE', 'ERROU'];
+const GRADE_KEYS = ['game.perfect', 'game.great', 'game.good', 'game.miss'];
 
 /**
  * A press that hit nothing has to say a DIFFERENT WORD from PT_LABEL[3].
@@ -42,8 +43,6 @@ const PT_LABEL = ['PERFEITO', 'BOM', 'QUASE', 'ERROU'];
  * the other means "you are playing things that are not there". "FORA!" is what
  * gets shouted at a stroke that is outside the pattern.
  */
-const PT_STRAY = 'FORA!';
-
 /**
  * The stray ring is dark on purpose. Every other ring in the game is bright
  * theme colour, and on garantido — whose primary is 0xff2637 — a bright red one
@@ -298,13 +297,13 @@ export class Game {
 
   fireCuringa(fx, inputTime = performance.now()) {
     if (this.state !== 'playing') return;
-    const t = this.conductor.timeAt(inputTime);
-    const res = this.curinga.fire(fx, t);
+    const songTime = this.conductor.timeAt(inputTime);
+    const res = this.curinga.fire(fx, songTime);
     this.hud.firePad(fx);
     if (res.locked) return;
     haptics.curinga(res.mult);
     if (res.onCue) {
-      this.hud.banner(res.mult >= 4 ? `CURINGA ×${res.mult}!` : `NA DEIXA ×${res.mult}`);
+      this.hud.banner(t(res.mult >= 4 ? 'game.wildcard' : 'game.onCue', { mult: res.mult }));
       this.hud.flash(0.55);
       this.stage.addShake(0.35);
       this.stage.addDolly(0.9);
@@ -318,7 +317,7 @@ export class Game {
         color: this.theme.accent, speed: 11, life: 1.0, size: 15, grav: 7, spread: 2.4,
       });
     } else {
-      this.hud.popup('FORA DA DEIXA', 'miss', window.innerWidth * 0.5, window.innerHeight * 0.42);
+      this.hud.popup(t('game.offCue'), 'miss', window.innerWidth * 0.5, window.innerHeight * 0.42);
     }
   }
 
@@ -459,7 +458,7 @@ export class Game {
       this.scoring.holdDropped();
       audio.duck(0.35, 0.2);
       haptics.miss();
-      this.hud.popup('SOLTOU!', 'miss', this._laneScreenX(lane), this._judgeScreenY() - 40);
+      this.hud.popup(t('game.released'), 'miss', this._laneScreenX(lane), this._judgeScreenY() - 40);
       this.hud.setCombo(0, false);
     }
   }
@@ -480,7 +479,7 @@ export class Game {
       radius: 3.0, life: 0.55, thickness: 0.24, color: this.theme.accent,
     });
     this.stage.addShake(0.28);
-    this.hud.popup('SEGUROU!', 'perfect', this._laneScreenX(note.lane), this._judgeScreenY() - 40);
+    this.hud.popup(t('game.held'), 'perfect', this._laneScreenX(note.lane), this._judgeScreenY() - 40);
   }
 
   /* ==================================================================== */
@@ -552,7 +551,7 @@ export class Game {
     // Name the mistake. No early/late sub-label and no points figure: there was
     // no note to be early or late for, and billing a number at someone who is
     // already being told off just adds arithmetic to a moment that needs none.
-    this.hud.popup(PT_STRAY, 'miss',
+    this.hud.popup(t('game.stray'), 'miss',
       this._laneScreenX(lane), this._judgeScreenY() - 30);
     this.hud.setCombo(0, false);
     bus.emit('note:stray', lane, lost);
@@ -652,11 +651,7 @@ export class Game {
     });
 
     /* ---------- HUD ---------- */
-    // Every judgment the player reads is PT_LABEL. The grade enum has an
-    // English name table next to it for logs and QA output, and it used to be
-    // what got painted on the screen — which is how a Portuguese game ended up
-    // shouting GOOD at people in Parintins.
-    const label = PT_LABEL[grade];
+    const label = t(GRADE_KEYS[grade]);
     const cls = ['perfect', 'great', 'good', 'miss'][grade];
     const sx = this._laneScreenX(note.lane);
     const sy = this._judgeScreenY() - 52;
@@ -666,7 +661,7 @@ export class Game {
     this.hud.popup(label, cls, sx, sy, lateness);
     this.hud.pushTiming(delta * 1000);
     if (this.scoring.combo > 0 && this.scoring.combo % 25 === 0) {
-      this.hud.banner(`${this.scoring.combo} SEGUIDAS!`);
+      this.hud.banner(t('game.streak', { count: this.scoring.combo }));
       haptics.fever();
     }
     this.hud.flash(perfect ? (note.big ? 0.5 : 0.28) : 0.12);
@@ -684,7 +679,7 @@ export class Game {
     audio.openDrums(0, 0.09);
     audio.duck(0.42, 0.24);
     haptics.miss();
-    this.hud.popup(PT_LABEL[3], 'miss', this._laneScreenX(note.lane), this._judgeScreenY() - 30);
+    this.hud.popup(t(GRADE_KEYS[3]), 'miss', this._laneScreenX(note.lane), this._judgeScreenY() - 30);
     this.hud.setCombo(0, false);
     this.stage.addShake(0.06);
   }
@@ -733,7 +728,7 @@ export class Game {
     const ok = await audio.loadSong(`${chart.id}:${chart.audioV}`, {
       backing: `audio/${chart.id}-nodrums.mp3${v}`,
       drums: `audio/${chart.id}-drums.mp3${v}`,
-    }, () => this.hud.banner('CARREGANDO'));
+    }, () => this.hud.banner(t('game.loading')));
     if (!ok) {
       this.hud.hide();
       throw new Error(`missing audio stems for ${chart.id}`);
@@ -1059,7 +1054,7 @@ export class Game {
       const res = this.curinga.fire(fx, st);
       this.hud.firePad(fx);
       if (!res.onCue) continue;
-      this.hud.banner(res.mult >= 4 ? `CURINGA ×${res.mult}!` : `NA DEIXA ×${res.mult}`);
+      this.hud.banner(t(res.mult >= 4 ? 'game.wildcard' : 'game.onCue', { mult: res.mult }));
       this.stage.addShake(0.32);
       this.chroma = 1;
       this.sparks.burst(0, 0.5, JUDGE_Z, 60, st, {

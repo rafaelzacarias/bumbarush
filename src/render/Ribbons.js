@@ -11,7 +11,7 @@ import { THEMES } from './Themes.js';
  *    1. boards — five long thin quads carrying TWO scrolling LED strips, one
  *       per bank: the front edge of the seating down both banks, the ring
  *       board across the far end, and the crest run along the top of each bank
- *    2. signs  — two illuminated panels above the far stands
+ *    2. signs  — two freestanding illuminated letter runs above the far stands
  *
  *  Every photograph of the real Bumbódromo has these in it and the game had
  *  none of them. They matter for three reasons. They are the only pure
@@ -75,7 +75,7 @@ import { THEMES } from './Themes.js';
  *      the roof rig's lamp row at 0.291..0.316. The signage therefore lives in
  *      the 60 px between the crowd and the roof, at uy 0.284..0.324.
  *    - the COMBO counter owns frame x 0.45..0.57 at exactly that height. Two
- *      sign panels with a gap between them (world |x| < 5.2, frame x 0.426 to
+ *      sign runs with a gap between them (world |x| < 5.2, frame x 0.426 to
  *      0.574) is a better answer than a screen-space hole punched through the
  *      middle of the boi's name — the HUD then sits in a dark window in the
  *      signage instead of on top of it. The screen guard is still there for
@@ -336,14 +336,13 @@ const RUNS = [
 ];
 const LOW_TIER_RUNS = 3;
 
-/* The sign panels, in the 60 px of frame between the top of the far crowd and
- * the roof rig. z = -99.0 puts them in front of the crest masts, whose tops
- * cross this height between x 13 and x 25 — the sign is mounted on the front
- * of the towers, so it draws over them. The outer edge stops at x 19.0
- * (frame 0.780) because the button stack owns everything past 0.785, and the
- * inner edge at 5.2 (frame 0.577) because the COMBO counter owns 0.45..0.57. */
+/* The freestanding signs sit in open sky above the far curtain/crowd line and
+ * below the central roof truss. z = -99.0 keeps them on the front of the far
+ * support structure. The outer edge stops at x 19.0 because the button stack
+ * owns the right edge; the inner edge at 5.2 leaves the COMBO counter a dark
+ * central window. */
 const SIGN_Z = -99.0;
-const SIGN_Y = 13.6;
+const SIGN_Y = 21.6;
 const SIGN_H = 5.4;
 const SIGN_X0 = 5.2;
 const SIGN_X1 = 19.0;
@@ -519,9 +518,8 @@ const WIPE = 0.15;
  *              on the signage it paints it in the boi's own ink, because the
  *              signage runs the opposite polarity (see _paintPanel).
  *   G  MOTIF   the stars, hearts and bulls.
- *   B  LAMP    the light box's own frame. Only the signage uses it, and it is
- *              the one thing in the module written over the bright pass cut,
- *              so the bloom builds the sign a halo out of its own keyline.
+ *   B  SUPPORT the signage's sparse rails and uprights. The boards reuse this
+ *              channel for the unlit surround around each glyph.
  *
  * Drawing the actual colours into the canvas instead would mean re-painting
  * both textures on every theme change for no gain, would put the ink's value
@@ -532,12 +530,11 @@ const INK_MOTIF = '#00ff00';
 const INK_LAMP = '#0000ff';
 
 
-/* A bold, slightly condensed system stack. This project bundles Permanent
- * Marker for the HUD, but a marker face is wrong for an LED board and a
- * webfont that has not finished loading when the canvas is painted would bake
- * the fallback in permanently — a CanvasTexture is drawn once, at
- * construction, and never repainted per frame. Nothing here is fetched. */
-const BOARD_FONT = '800 %PXpx "Arial Narrow", "Helvetica Neue", Helvetica, Arial, sans-serif';
+/* The arena lettering uses the same painted face as the HUD and menus. The
+ * constructor repaints both textures after document.fonts confirms the bundled
+ * face is ready, so an early CanvasTexture paint can never bake in a fallback
+ * for the rest of the session. */
+const BOARD_FONT = '400 %PXpx "Permanent Marker", "Arial Narrow", sans-serif';
 
 /* The boi's own epithet, which is what the real signage actually carries. Not
  * in Themes.js, and Themes.js is not ours to edit.
@@ -689,11 +686,11 @@ function boardPalettes(theme) {
   return key === RIGHT_BOI ? { A: fest, B: mine } : { A: mine, B: fest };
 }
 
-/* Which member of a palette feeds which uniform. This is where the two
- * polarities live: a board is a bright coloured field with near-white type on
- * it, and the signage is a white light box with the boi's ink cut out of it. */
+/* Which member of a palette feeds which uniform. Boards are bright coloured
+ * fields with near-white type. Signage is freestanding bright type on slim
+ * steel supports, with no plate behind it. */
 const boardRoles = (p) => ({ field: p.field, ink: p.glyph, motif: p.neon, hot: p.hot, lamp: p.glyph });
-const signRoles = (p) => ({ field: p.plate, ink: p.sink, motif: p.emb, hot: p.key, lamp: p.key });
+const signRoles = (p) => ({ field: p.plate, ink: p.glyph, motif: p.neon, hot: p.key, lamp: p.sink });
 
 /**
  * The lit air the whole module veils toward with distance. It belongs to the
@@ -836,6 +833,16 @@ export class Ribbons {
 
     this._buildBoards(theme);
     this._buildSigns(theme);
+
+    if (document.fonts?.load) {
+      document.fonts.load('16px "Permanent Marker"').then(() => {
+        this._paintRibbon(this.theme);
+        this._paintSign(this.theme);
+        this.ribTex.needsUpdate = true;
+        this.signTex.needsUpdate = true;
+        this.boardMat.uniforms.uUScale.value = this._uScale;
+      });
+    }
   }
 
   _canvas(w, h) {
@@ -990,7 +997,7 @@ export class Ribbons {
   }
 
   /* ------------------------------------------------------------------ */
-  /** The two panels above the far stands. */
+  /** The two freestanding letter runs above the far stands. */
   _paintSign(theme) {
     const ctx = this.signCanvas.getContext('2d');
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1016,29 +1023,47 @@ export class Ribbons {
       small: MOTTO[key] || (THEMES[key] || {}).band || '',
       flank: key === 'garantido' ? 'heart' : 'star',
     });
-    this._paintPanel(ctx, 0, panelFor(leftKey));
-    this._paintPanel(ctx, SIGN_PANEL_W, panelFor(rightKey));
+    const mottoLayout = this._mottoLayout(ctx, SIGN_PANEL_W - 60);
+    this._paintPanel(ctx, 0, panelFor(leftKey), mottoLayout);
+    this._paintPanel(ctx, SIGN_PANEL_W, panelFor(rightKey), mottoLayout);
   }
 
-  _paintPanel(ctx, x0, spec) {
+  _mottoLayout(ctx, inner) {
+    let size = 100;
+    ctx.font = font(size);
+    size *= SIGN_SMALL_CAP / capOf(ctx, size);
+
+    const measure = () => {
+      ctx.font = font(size);
+      const track = size * 0.03;
+      const widest = Math.max(...Object.values(MOTTO).map((text) => runWidth(ctx, text, track)));
+      return { track, widest, fit: inner / widest };
+    };
+
+    let layout = measure();
+    if (layout.fit < SIGN_CONDENSE_FLOOR) {
+      size *= layout.fit / SIGN_CONDENSE_FLOOR;
+      layout = measure();
+    }
+    return { size, track: layout.track, sx: Math.min(1, inner / layout.widest) };
+  }
+
+  _paintPanel(ctx, x0, spec, mottoLayout) {
     const top = SIGN_PANEL_TOP;
     const cx = x0 + SIGN_PANEL_W * 0.5;
     const inner = SIGN_PANEL_W - 60;
 
-    /* The light box's own frame, in the LAMP channel, and the reason this
-       sign now reads as a thing that emits. It is written at 0.85 — over the
-       bright pass cut — so the bloom pyramid spreads it into a real optical
-       halo around the panel, which is a great deal more convincing than any
-       glow that could be painted here and costs nothing but the eight per cent
-       of the panel's area the frame occupies.
-
-       ONE rule, not the two the first pass drew. 512 texture px arrive as 145
-       screen px, so a 5 px outer stroke lands at 1.4 and a 2 px inner keyline
-       at 0.6 — not a second line, just a grey haze around the border eating
-       the margin the type needs. */
-    ctx.strokeStyle = INK_LAMP;
-    ctx.lineWidth = 7;
-    ctx.strokeRect(x0 + 10, top + 10, SIGN_PANEL_W - 20, SIGN_PANEL_H - 20);
+     /* Freestanding letters in the real Bumbódromo hang from a sparse steel
+       rail, not a luminous rectangular box. The blue mask channel is reused
+       for those supports: one top rail, one lower tie and four uprights. The
+       shader gives them dim steel while every untouched pixel stays fully
+       transparent, so the crowd and night remain visible between letters. */
+     ctx.fillStyle = INK_LAMP;
+     ctx.fillRect(x0 + 18, top + 25, SIGN_PANEL_W - 36, 5);
+     ctx.fillRect(x0 + 18, top + 158, SIGN_PANEL_W - 36, 4);
+     for (const x of [34, 180, 332, 478]) {
+      ctx.fillRect(x0 + x - 2, top - 4, 4, SIGN_PANEL_H + 8);
+     }
 
     /* Both lines are set the way the ribbon is: fixed cap height, then
        condensed to fit. Unlike the ribbon this condense is NOT undone in world
@@ -1091,29 +1116,14 @@ export class Ribbons {
        axis a 17 px letter has left after the minification takes its edges, and
        the ink has all of it: display luminance 16-20 against a plate at 168.
        The size hierarchy between the two lines does the rest. */
-    let px2 = 100;
-    ctx.font = font(px2);
-    px2 *= SIGN_SMALL_CAP / capOf(ctx, px2);
-    ctx.font = font(px2);
-    let track2 = px2 * 0.03;
-    let sw = runWidth(ctx, spec.small, track2);
-
-    /* A LONG line buys its width out of its HEIGHT, not out of its letters.
-       Condensing is the cheaper-looking option right up until the letters get
-       narrow enough that the minification eats their stems, and a 22-character
-       motto at the full cap height needs a 0.42 condense — about 5.9 screen px
-       per character, which is a texture rather than a sentence. Below the floor
-       the type shrinks instead, so the line stays SET rather than squeezed, and
-       the size hierarchy against the name above it survives either way. This is
-       the same trade the big line already makes a few lines up. */
-    const fit = inner / sw;
-    if (fit < SIGN_CONDENSE_FLOOR) {
-      px2 *= fit / SIGN_CONDENSE_FLOOR;
-      ctx.font = font(px2);
-      track2 = px2 * 0.03;
-      sw = runWidth(ctx, spec.small, track2);
-    }
-    const sx2 = Math.min(1, inner / sw, sx * SIGN_SMALL_LOOSE);
+     /* One shared type layout for both mottos. The longer Garantido phrase sets
+       the size and condense once; Caprichoso uses those exact metrics instead
+       of independently arriving at a different-looking face. */
+     const px2 = mottoLayout.size;
+     const track2 = mottoLayout.track;
+     const sx2 = mottoLayout.sx;
+     ctx.font = font(px2);
+     const sw = runWidth(ctx, spec.small, track2);
     ctx.setTransform(sx2, 0, 0, 1, cx * (1 - sx2), 0);
     ctx.fillStyle = INK_TYPE;
     drawTracked(ctx, spec.small, cx - sw * 0.5, top + SIGN_SMALL_BASE, track2);
@@ -1200,23 +1210,20 @@ export class Ribbons {
     const pos = [];
     const uvs = [];
     const meta = [];
-    /* Left panel takes the left half of the texture, right panel the right,
+    /* Left sign takes the left half of the texture, right sign the right,
        and u grows with world x on both so the lettering reads the right way.
        WHICH panel carries the boi's name is decided in the canvas, by the
        bank each one stands over — see _paintSign.
 
-       Intensity 0.95 rather than 1: the signage is the one thing of ours that
+      Intensity 0.95 rather than 1: the signage is the one thing of ours that
        is read rather than glanced at, so it carries the tallest ink in the
        module, and at full gain its lettering measured 224 with its own bloom on
        it — level with the note tokens, from sixteen metres above the horizon.
        It has no business being that. The boards keep 1.0; they need it.
 
-       The quads are SIGN_HALO bigger than the panels on every edge and the
-       texture is extrapolated back out to match, so the panel still lands
-       exactly where it was measured and the margin is free for the glow. The
-       texture clamps, and the fragment kills everything outside the panel
-       rectangle anyway, so the left panel's margin cannot sample the right
-       panel's keyline across the middle of the texture. */
+      The quads retain the old safety margin, but the fragment now survives
+      only where lettering, emblems or supports exist. The empty area never
+      writes colour or depth, so the arena remains visible through it. */
     const SIGN_I = 0.95;
     const M = SIGN_HALO;
     const spanA = (SIGN_X1 - SIGN_X0) + 2 * M;
@@ -1257,9 +1264,7 @@ export class Ribbons {
       pal: { A: bankPalette(THEMES[LEFT_BOI]), B: bankPalette(THEMES[RIGHT_BOI]) },
       // The panels address their texture directly, so no pass scaling.
       uScale: 1,
-      // No frame to carve out of the quad: the panel's border is painted into
-      // the canvas, so the lit slab has to cover the whole thing. The soft
-      // edges land outside 0..1 and never bite.
+      // The sign texture addresses the whole authored letter/support area.
       vLit: new THREE.Vector2(-0.1, 1.1),
       /* The signage veils a third as hard as the boards did and half as hard
          as it used to. The loaded air in a stadium sits LOW: the ribbon runs
@@ -1483,7 +1488,7 @@ export class Ribbons {
           vec4 t = mix(tA, tB, smoothstep(${(0.5 - WIPE).toFixed(3)}, ${(0.5 + WIPE).toFixed(3)}, bank));
           float glyphM = t.r;                     // the lettering
           float motifM = t.g;                     // stars, hearts, bulls
-          float lampM = t.b;                      // the light box's own frame
+          float lampM = t.b;                      // signage support bars / board shade
 
           /* ---- the panel rectangle and its halo ------------------------
              Only the signage uses this. The quad is SIGN_HALO bigger than the
@@ -1557,14 +1562,19 @@ export class Ribbons {
           // The unlit cells around every letter. See SHADE.
           float shade = 1.0 - lampM * ${SHADE.toFixed(3)} * board * nearFade;
 
-          vec3 field = mix(fieldC, hotC, drive) * (${BEZEL.toFixed(3)} + ${(1 - BEZEL).toFixed(3)} * lit) * grid * buzz * shade;
+           vec3 field = mix(fieldC, hotC, drive) * (${BEZEL.toFixed(3)} + ${(1 - BEZEL).toFixed(3)} * lit) * grid * buzz * shade;
 
           vec3 inkCol = (inkC * glyphM + motifC * motifM) / max(1e-3, glyphM + motifM);
           vec3 col = mix(field, inkCol, mask * nearFade);
 
-          // The light box's frame, over everything, and the only thing here
-          // written past the bright pass. The bloom makes the halo out of it.
-          col = mix(col, lampC, lampM * onPanel * uSign);
+           /* Freestanding signage: bright boi lettering and emblems over dim
+             steel supports. No field and no rectangular plate survive this
+             branch; alpha below is zero anywhere the three masks are empty. */
+           float signInkM = min(1.0, glyphM + motifM) * onPanel;
+           float supportM = lampM * onPanel;
+           vec3 supportC = mix(uAir * 0.72, lampC, 0.28);
+           vec3 signCol = mix(supportC, inkCol, signInkM);
+           col = mix(col, signCol, uSign);
 
           /* ---- aerial perspective -------------------------------------
              The same distance the stands, the crowd and the far bowl all
@@ -1585,7 +1595,8 @@ export class Ribbons {
           // ink. uAir at two fifths is the room with the lights off in it.
           col = mix(col, uAir * 0.40, ui * 0.80);
 
-          float a = mix(edge, mix(glow * ${HALO_ALPHA.toFixed(3)}, 1.0, onPanel), uSign);
+          float signA = max(signInkM, supportM * 0.72);
+          float a = mix(edge, signA, uSign);
           // Compact support is only compact if the tail is actually cut off.
           // Every surviving fragment of this material writes depth.
           if (a < 0.03) discard;
