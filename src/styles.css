@@ -190,6 +190,84 @@ body.gamepad-active select:focus {
 }
 .load-status { font-size: 12px; opacity: .45; letter-spacing: .08em; min-height: 16px; }
 
+/* ---- Song launch -------------------------------------------------------- */
+.song-loading {
+  overflow: hidden;
+  background:
+    radial-gradient(65% 42% at 50% 42%, var(--side-glow), transparent 72%),
+    linear-gradient(180deg, var(--side-deep), #05040a 58%, #020207);
+}
+.song-loading::before,
+.song-loading::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+}
+.song-loading::before {
+  opacity: .22;
+  background: repeating-linear-gradient(90deg, transparent 0 47px, rgba(255,255,255,.12) 48px 49px);
+  mask-image: linear-gradient(to bottom, #000, transparent 58%);
+}
+.song-loading::after {
+  background: radial-gradient(circle at 50% 44%, transparent 0 20%, rgba(2,2,7,.86) 78%);
+}
+.song-load-rig {
+  position: absolute; inset: 0; overflow: hidden; opacity: .32;
+  perspective: 520px; transform-style: preserve-3d;
+}
+.song-load-rig i {
+  position: absolute; left: 50%; top: 44%; width: 130vw; height: 2px;
+  transform-origin: 0 50%; background: linear-gradient(90deg, var(--side-1), rgba(255,255,255,.6), transparent 72%);
+  box-shadow: 0 0 14px var(--side-glow);
+}
+.song-load-rig i:nth-child(1) { transform: rotate(-68deg); }
+.song-load-rig i:nth-child(2) { transform: rotate(-34deg); }
+.song-load-rig i:nth-child(3) { transform: rotate(0deg); }
+.song-load-rig i:nth-child(4) { transform: rotate(34deg); }
+.song-load-rig i:nth-child(5) { transform: rotate(68deg); }
+.song-load-inner {
+  position: relative; z-index: 1; width: min(520px, 90vw);
+  display: grid; justify-items: center; text-align: center;
+}
+.song-load-kicker { color: var(--gold); font-size: 12px; opacity: .82; }
+.song-load-emblem {
+  margin-top: 22px; color: var(--side-1); font: 800 clamp(100px, 32vw, 160px)/.85 var(--ui-font);
+  filter: drop-shadow(0 0 30px var(--side-glow));
+  animation: songLoadPulse 1.05s ease-in-out infinite alternate;
+}
+.song-load-beat { position: absolute; top: 70px; width: 210px; height: 210px; pointer-events: none; }
+.song-load-beat i {
+  position: absolute; inset: 0; border: 2px solid var(--side-1); border-radius: 50%; opacity: 0;
+  animation: songLoadRing 2.1s ease-out infinite;
+}
+.song-load-beat i:nth-child(2) { animation-delay: .7s; }
+.song-load-beat i:nth-child(3) { animation-delay: 1.4s; }
+.song-load-title {
+  max-width: 100%; margin-top: 28px; color: var(--paper);
+  font: 400 clamp(27px, 8vw, 48px)/1.04 var(--hud-font);
+  overflow-wrap: anywhere; text-shadow: 0 4px 20px #000;
+}
+.song-load-meta {
+  display: flex; gap: 10px; align-items: center; margin-top: 12px;
+  color: var(--side-2); font-size: 11px; opacity: .8;
+}
+.song-load-meta b { color: #fff; opacity: .4; }
+.song-load-progress {
+  width: 100%; height: 5px; margin-top: 40px; overflow: hidden; border-radius: 5px;
+  background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+}
+.song-load-progress > i {
+  display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left;
+  background: linear-gradient(90deg, var(--side-1), var(--side-2), var(--gold));
+  box-shadow: 0 0 18px var(--side-glow); transition: transform .24s ease-out;
+}
+.song-load-status { margin-top: 14px; min-height: 18px; font-size: 11px; opacity: .62; }
+.song-load-count { margin-top: 5px; color: var(--gold); font: 400 15px/1 var(--hud-font); opacity: .82; }
+@keyframes songLoadPulse { from { transform: scale(.94); opacity: .74 } to { transform: scale(1.04); opacity: 1 } }
+@keyframes songLoadRing { 0% { transform: scale(.36); opacity: .7 } 75%, 100% { transform: scale(1.28); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) {
+  .song-load-emblem, .song-load-beat i { animation: none; }
+  .song-load-beat i:first-child { transform: scale(.9); opacity: .32; }
+}
+
 /* ---- Menu ---- */
 .menu { justify-content: center; gap: 4vh; overflow-x: hidden; }
 .songs { justify-content: center; gap: 3vh; }
@@ -873,7 +951,7 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
    the wobble built in, and the wide tracking made it look spaced out rather
    than hand-lettered. */
 .master-title,
-.load-sub, .load-status,
+.load-sub, .load-status, .song-load-kicker, .song-load-meta, .song-load-status, .song-load-count,
 .menu-tag, .menu-note, .lang-label, .lang-btn,
 .side-card h2, .side-card .side-band,
 .song-head-title,

@@ -461,26 +461,42 @@ export class AudioEngine {
    */
   async loadSong(key, urls, onProgress = () => {}) {
     if (!this.ctx) return false;
-    if (this._songKey === key && this._songBufs) return true;
+    if (this._songKey === key && this._songBufs) {
+      onProgress(1);
+      return true;
+    }
     this.stopSong();
     this._songBufs = null;
     this._songKey = '';
     try {
-      const grab = async (url, slot) => {
+      let fetched = 0;
+      let decoded = 0;
+      let reported = 0;
+      const report = (value) => {
+        reported = Math.max(reported, value);
+        onProgress(reported);
+      };
+      report(0);
+      const grab = async (url) => {
         const res = await fetch(url, { cache: 'force-cache' });
         if (!res.ok) throw new Error(`${url}: ${res.status}`);
         const bytes = await res.arrayBuffer();
-        onProgress(slot);
+        fetched++;
+        report(0.12 + (fetched / 2) * 0.38);
         // decodeAudioData is the only decoder that honours the encoder's
         // gapless padding, which is what keeps the two stems phase-locked.
-        return await this.ctx.decodeAudioData(bytes);
+        const buffer = await this.ctx.decodeAudioData(bytes);
+        decoded++;
+        report(0.5 + (decoded / 2) * 0.46);
+        return buffer;
       };
       const [backing, drums] = await Promise.all([
-        grab(urls.backing, 0.5),
-        grab(urls.drums, 1),
+        grab(urls.backing),
+        grab(urls.drums),
       ]);
       this._songBufs = { backing, drums };
       this._songKey = key;
+      report(1);
       return true;
     } catch {
       this._songBufs = null;

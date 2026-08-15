@@ -79,6 +79,27 @@
     </div>
   </div>
 
+  <!-- ============ SONG LAUNCH ============ -->
+  <div id="song-loading" class="screen song-loading hidden" aria-live="polite" aria-busy="true">
+    <div class="song-load-rig" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="song-load-inner">
+      <div class="song-load-kicker" id="song-load-kicker" data-i18n="songLoading.kicker">ENTRANDO NO BUMBÓDROMO</div>
+      <div class="song-load-emblem" id="song-load-emblem" aria-hidden="true">♥</div>
+      <div class="song-load-beat" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h2 class="song-load-title" id="song-load-title">—</h2>
+      <div class="song-load-meta">
+        <span id="song-load-boi">GARANTIDO</span>
+        <b aria-hidden="true">·</b>
+        <span id="song-load-diff">NORMAL</span>
+      </div>
+      <div class="song-load-progress" role="progressbar" aria-label="Carregando toada" data-i18n-aria="songLoading.progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <i id="song-load-fill"></i>
+      </div>
+      <div class="song-load-status" id="song-load-status" data-i18n="songLoading.chart">PREPARANDO A PARTITURA…</div>
+      <div class="song-load-count" id="song-load-count">00%</div>
+    </div>
+  </div>
+
   <!-- ============ SONG SELECT ============ -->
   <div id="songs" class="screen songs hidden">
     <div class="menu-bg-glow"></div>

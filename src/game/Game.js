@@ -688,7 +688,8 @@ export class Game {
   /* lifecycle                                                            */
   /* ==================================================================== */
 
-  async play(chart) {
+  async play(chart, onLoadProgress = null) {
+    onLoadProgress?.(0.04, 'setup');
     this.chart = chart;
     this.setSide(chart.side);
     this._refreshScroll();
@@ -711,8 +712,10 @@ export class Game {
     this.hud.show();
     this.perf.reset();
     this.applySettings();
+    onLoadProgress?.(0.16, 'setup');
 
     await audio.resume();
+    onLoadProgress?.(0.22, 'audio');
 
     /* ---------- the record ----------
        Stems are named after the song id, which is also the chart's filename.
@@ -728,7 +731,10 @@ export class Game {
     const ok = await audio.loadSong(`${chart.id}:${chart.audioV}`, {
       backing: `audio/${chart.id}-nodrums.mp3${v}`,
       drums: `audio/${chart.id}-drums.mp3${v}`,
-    }, () => this.hud.banner(t('game.loading')));
+    }, (progress) => {
+      this.hud.banner(t('game.loading'));
+      onLoadProgress?.(0.22 + progress * 0.74, progress < 0.5 ? 'audio' : 'decode');
+    });
     if (!ok) {
       this.hud.hide();
       throw new Error(`missing audio stems for ${chart.id}`);
@@ -750,6 +756,7 @@ export class Game {
     this._countIn = 99;
     this._lastFrame = performance.now();
     this._startLoop();
+    onLoadProgress?.(1, 'ready');
     bus.emit('game:start', chart);
   }
 

@@ -11,7 +11,7 @@ import { shareResultStory } from './ui/ResultShare.js';
 
 const $ = (id) => document.getElementById(id);
 applyTranslations();
-const screens = ['loading', 'menu', 'songs', 'options', 'howto', 'calibrate', 'pause', 'results'];
+const screens = ['loading', 'song-loading', 'menu', 'songs', 'options', 'howto', 'calibrate', 'pause', 'results'];
 
 function show(id) {
   for (const s of screens) $(s).classList.toggle('hidden', s !== id);
@@ -480,14 +480,48 @@ function setSongsNote(text = '', error = false) {
   note.style.color = error ? '#ff6b6b' : '';
 }
 
+let launchInFlight = false;
+let songLoadProgress = 0;
+
+function updateSongLoading(value, key = null, reset = false) {
+  songLoadProgress = reset ? value : Math.max(songLoadProgress, value);
+  const progress = clamp(songLoadProgress, 0, 1);
+  const percent = Math.round(progress * 100);
+  $('song-load-fill').style.transform = `scaleX(${progress})`;
+  $('song-load-count').textContent = `${String(percent).padStart(2, '0')}%`;
+  const bar = $('song-loading').querySelector('[role="progressbar"]');
+  bar.setAttribute('aria-valuenow', String(percent));
+  if (key) $('song-load-status').textContent = t(key);
+}
+
+function beginSongLoading(song) {
+  game.setSide(song.side);
+  $('song-load-emblem').textContent = song.side === 'caprichoso' ? '★' : '♥';
+  $('song-load-title').textContent = song.title;
+  $('song-load-boi').textContent = song.side === 'caprichoso' ? 'CAPRICHOSO' : 'GARANTIDO';
+  $('song-load-diff').textContent = t(diffOf(song) === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
+  updateSongLoading(0.04, 'songLoading.chart', true);
+  show('song-loading');
+}
+
+function songLoadKey(phase) {
+  if (phase === 'ready') return 'songLoading.ready';
+  if (phase === 'decode') return 'songLoading.decode';
+  if (phase === 'audio') return 'songLoading.audio';
+  return 'songLoading.chart';
+}
+
 async function launch(id) {
   const song = songById(id);
-  if (!song || !charts[id]) return;
+  if (!song || !charts[id] || launchInFlight) return;
+  launchInFlight = true;
+  beginSongLoading(song);
+  await frame();
 
   let chart;
   try {
-    if (diffOf(song) === 'hard') setSongsNote(t('songs.loadingHard'));
     chart = await chartFor(id);
+    updateSongLoading(0.2, 'songLoading.audio');
   } catch (err) {
     // Only a hard chart can land here — the normal ones were fetched at boot.
     // Same treatment as a failed audio load: say what happened and stay on the
@@ -495,21 +529,30 @@ async function launch(id) {
     console.error(err);
     showSongs(currentSide);
     setSongsNote(t('songs.hardLoadError'), true);
+    launchInFlight = false;
     return;
   }
-  if (!chart) return;
+  if (!chart) {
+    launchInFlight = false;
+    return;
+  }
 
   currentChart = chart;
   currentSide = chart.side;
   game.setSide(chart.side);
   const running = await audio.resume();
   if (!running) {
+    showSongs(currentSide);
     setSongsNote(t('songs.audioBlocked'), true);
+    launchInFlight = false;
     return;
   }
-  hideAll();
   try {
-    await game.play(chart);
+    await game.play(chart, (progress, phase) => {
+      updateSongLoading(0.2 + progress * 0.8, songLoadKey(phase));
+    });
+    await frame();
+    hideAll();
   } catch (err) {
     // Almost always the song stems failing to fetch. There is no synthesised
     // fallback any more, so say so and stay on the list rather than starting
@@ -517,6 +560,8 @@ async function launch(id) {
     console.error(err);
     showSongs(currentSide);
     setSongsNote(t('songs.audioLoadError'), true);
+  } finally {
+    launchInFlight = false;
   }
 }
 
