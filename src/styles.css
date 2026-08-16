@@ -750,6 +750,149 @@ body.gamepad-active .menu .side-card:focus .side-card-content {
 .song-card .meta-hard { color: var(--gold); letter-spacing: .1em; }
 .song-card .meta-nohard { font-style: italic; }
 
+/* ---- Diagonal duel language: songs ------------------------------------- */
+.songs {
+  background: linear-gradient(137deg, #761027 0 49.7%, #2b0713 50.3%);
+  overflow-x: clip;
+}
+body[data-side="caprichoso"] .songs {
+  background: linear-gradient(137deg, #0a578f 0 49.7%, #052b52 50.3%);
+}
+.songs .menu-bg-glow {
+  inset: 0;
+  opacity: .11;
+  filter: none;
+  animation: none;
+  background: radial-gradient(circle, rgba(255,255,255,.72) 0 1px, transparent 1.5px) 0 0 / 17px 17px;
+  mix-blend-mode: overlay;
+}
+.songs > :not(.menu-bg-glow) { position: relative; z-index: 1; }
+.songs .song-head-title {
+  color: var(--paper);
+  font-size: clamp(34px, 9vw, 50px);
+  line-height: .95;
+  letter-spacing: 0;
+  -webkit-text-stroke: 5px #08060d;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 5px 0 #08060d);
+}
+.songs .menu-tag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 18px;
+  color: var(--gold);
+  font-size: 10px;
+  opacity: 1;
+  text-shadow: 0 2px 6px #08060d;
+}
+.songs .menu-tag::before,
+.songs .menu-tag::after {
+  content: "";
+  width: clamp(30px, 9vw, 62px);
+  height: 3px;
+  background: var(--gold);
+  box-shadow: 0 0 9px rgba(255,206,77,.5);
+}
+.songs .song-list,
+.songs .diff-pick { width: min(520px, 100%); }
+.songs .diff-seg {
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 7px;
+  background: rgba(5,4,10,.92);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 10px 30px rgba(0,0,0,.18);
+}
+.songs .diff-btn { border-radius: 4px; }
+.songs .song-list { gap: 9px; }
+.songs .song-card {
+  position: relative;
+  min-height: 82px;
+  border: 1px solid rgba(255,255,255,.15);
+  border-radius: 7px;
+  background: rgba(5,4,10,.94);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: inset 5px 0 0 var(--side-1), 0 8px 22px rgba(0,0,0,.2);
+}
+.songs .song-card::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 22px;
+  height: 3px;
+  background: var(--side-2);
+  opacity: .62;
+}
+.songs .song-card:focus-visible {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: inset 5px 0 0 var(--side-1), 0 0 0 2px var(--gold), 0 0 22px rgba(255,206,77,.32);
+}
+.songs .song-card .song-idx { color: var(--gold); opacity: .8; }
+.songs .song-card .song-name { color: var(--paper); }
+.songs .menu-foot .ghost-btn {
+  border-radius: 7px;
+  background: rgba(5,4,10,.92);
+  border-color: rgba(255,255,255,.2);
+}
+.songs > .menu-note { color: #fff; text-shadow: 0 2px 5px #000; opacity: .68; }
+
+/* ---- Diagonal duel language: settings ---------------------------------- */
+#options.sheet {
+  background: linear-gradient(137deg, rgba(182,13,48,.96) 0 49.7%, rgba(8,96,170,.96) 50.3%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+#options.sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: .1;
+  background: radial-gradient(circle, rgba(255,255,255,.72) 0 1px, transparent 1.5px) 0 0 / 17px 17px;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+#options .sheet-card {
+  position: relative;
+  z-index: 1;
+  width: min(430px, 100%);
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 8px;
+  background: linear-gradient(155deg, rgba(18,15,25,.98), rgba(5,4,10,.98));
+  box-shadow: 0 28px 70px rgba(0,0,0,.52), inset 5px 0 0 var(--gold);
+}
+#options .sheet-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: var(--paper);
+  letter-spacing: .03em;
+}
+#options .sheet-card h3::after {
+  content: "";
+  flex: 1;
+  height: 3px;
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(255,206,77,.42);
+}
+#options .row {
+  padding: 3px 0 10px;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+#options .row.select select { border-radius: 5px; background-color: rgba(255,255,255,.055); }
+#options .ghost-btn,
+#options .solid-btn { border-radius: 7px; }
+#options .ghost-btn { background: rgba(255,255,255,.035); }
+
+@media (min-width: 720px) and (orientation: landscape) {
+  .songs .song-list,
+  .songs .diff-pick { width: min(760px, calc(100vw - 36px)); }
+}
+
 .ghost-btn, .solid-btn {
   font-family: var(--hud-font); letter-spacing: .04em; font-size: 16px;
   padding: 14px 24px; border-radius: 14px; border: 1px solid rgba(255,255,255,.2);

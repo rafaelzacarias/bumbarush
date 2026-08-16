@@ -16,7 +16,7 @@ const DEFAULTS = {
      else pins the renderer there for good — which is the only way to get the
      full Bumbódromo on a phone, since the device profile scores every iPhone
      into the bottom tier regardless of how well it actually renders. */
-  qualityTier: 'auto',  // 'auto' | 'low' | 'med' | 'high'
+  qualityTier: 'high',  // 'auto' | 'low' | 'med' | 'high'
   /* Which chart to load for a run. It is a per-run choice made on the song
      select screen, not a preference buried in AJUSTES, but it is persisted
      anyway: someone who came here for the hard charts wants the next toada
@@ -51,7 +51,7 @@ class SettingsStore {
     this.data.volume = clamp(+this.data.volume ?? 0.85, 0, 1);
     this.data.keyScale = clamp(+this.data.keyScale || DEFAULTS.keyScale, KEY_SCALE_MIN, KEY_SCALE_MAX);
     // A tier name that no longer exists would pin the renderer to undefined
-    if (!QUALITY_TIERS.includes(this.data.qualityTier)) this.data.qualityTier = 'auto';
+    if (!QUALITY_TIERS.includes(this.data.qualityTier)) this.data.qualityTier = DEFAULTS.qualityTier;
     // Same reasoning: an unknown difficulty would be looked up in the song
     // manifest's chart table and quietly resolve to no chart at all.
     if (!DIFFICULTIES.includes(this.data.difficulty)) this.data.difficulty = 'normal';
