@@ -290,6 +290,14 @@ function setupGamepadNavigation() {
   };
 }
 
+const keyboardNavigationKeys = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+window.addEventListener('keydown', (event) => {
+  if (keyboardNavigationKeys.has(event.key)) document.body.classList.add('keyboard-active');
+});
+window.addEventListener('pointerdown', () => {
+  document.body.classList.remove('keyboard-active', 'gamepad-active');
+}, { passive: true });
+
 /* ========================================================================== */
 /* menu                                                                       */
 /* ========================================================================== */
