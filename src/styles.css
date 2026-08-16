@@ -806,34 +806,68 @@ body[data-side="caprichoso"] .songs {
   box-shadow: 0 10px 30px rgba(0,0,0,.18);
 }
 .songs .diff-btn { border-radius: 4px; }
-.songs .song-list { gap: 9px; }
+.songs .song-list { gap: 10px; }
 .songs .song-card {
   position: relative;
-  min-height: 82px;
-  border: 1px solid rgba(255,255,255,.15);
-  border-radius: 7px;
-  background: rgba(5,4,10,.94);
+  flex: 0 0 auto;
+  min-height: 88px;
+  gap: 14px;
+  padding: 12px 18px 12px 0;
+  border: 0;
+  border-radius: 2px;
+  background: linear-gradient(100deg, rgba(5,4,10,.97) 0 72%, rgba(5,4,10,.86) 100%);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  box-shadow: inset 5px 0 0 var(--side-1), 0 8px 22px rgba(0,0,0,.2);
+  box-shadow: 0 8px 20px rgba(0,0,0,.22), inset 0 -1px 0 rgba(255,255,255,.1);
+  clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 0 100%);
 }
 .songs .song-card::after {
   content: "";
   position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 22px;
-  height: 3px;
+  top: 0;
+  right: 0;
+  width: 13px;
+  height: 13px;
   background: var(--side-2);
-  opacity: .62;
+  opacity: .9;
+  clip-path: polygon(0 0, 100% 100%, 100% 0);
+  pointer-events: none;
+}
+.songs .song-card .song-idx {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  min-width: 56px;
+  margin-block: -12px;
+  color: #08060d;
+  opacity: 1;
+  background: linear-gradient(145deg, var(--side-2), var(--side-1));
+  clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%);
+  text-shadow: 0 1px 0 rgba(255,255,255,.2);
+}
+.songs .song-card .song-main {
+  padding-right: 4px;
+}
+.songs .song-card .song-name {
+  color: var(--paper);
+  font-size: 18px;
+  line-height: 1.08;
+}
+.songs .song-card .song-vocals,
+.songs .song-card .song-sub {
+  line-height: 1.25;
+  opacity: .68;
+}
+.songs .song-card .song-meta {
+  color: var(--gold);
+  opacity: .72;
 }
 .songs .song-card:focus-visible {
   outline: none;
-  border-color: var(--gold);
-  box-shadow: inset 5px 0 0 var(--side-1), 0 0 0 2px var(--gold), 0 0 22px rgba(255,206,77,.32);
+  box-shadow: 0 0 0 3px var(--gold), 0 0 24px rgba(255,206,77,.34);
 }
-.songs .song-card .song-idx { color: var(--gold); opacity: .8; }
-.songs .song-card .song-name { color: var(--paper); }
+.songs .song-card:hover { background: linear-gradient(100deg, rgba(12,10,18,.99) 0 72%, rgba(5,4,10,.9) 100%); }
 .songs .menu-foot .ghost-btn {
   border-radius: 7px;
   background: rgba(5,4,10,.92);
