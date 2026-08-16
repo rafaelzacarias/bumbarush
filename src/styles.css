@@ -383,6 +383,16 @@ body.gamepad-active select:focus {
   }
 }
 .menu-note { font-size: 10.5px; opacity: .35; text-align: center; min-height: 14px; padding: 0 12px; }
+.app-version {
+  position: absolute;
+  right: calc(var(--safe-r) + 10px);
+  bottom: calc(var(--safe-b) + 8px);
+  color: #fff;
+  font: 400 9px/1 var(--ui-font);
+  letter-spacing: .04em;
+  opacity: .28;
+  pointer-events: none;
+}
 
 /* ---- song select -------------------------------------------------------
    Same glass as the boi cards but laid out as a list, because the choice here

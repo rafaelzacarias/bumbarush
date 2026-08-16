@@ -30,7 +30,8 @@ function commonProperties() {
     quality_preference: settings.get('qualityTier'),
     install_mode: installMode(),
     input_mode: inputMode(),
-    app_version: '1.0.0',
+    app_version: __APP_VERSION__,
+    build_id: __BUILD_ID__,
   };
 }
 
