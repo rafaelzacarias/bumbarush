@@ -8,6 +8,7 @@ import { clamp } from './core/MathUtils.js';
 import { installQA } from './dev/qa.js';
 import { applyTranslations, language, locale, setLanguage, t } from './core/I18n.js';
 import { shareResultStory } from './ui/ResultShare.js';
+import { analytics } from './core/Analytics.js';
 
 const $ = (id) => document.getElementById(id);
 applyTranslations();
@@ -86,6 +87,16 @@ async function boot() {
     await frame();
 
     step(1, t('loading.ready'));
+    const gameLoadedProperties = {
+      song_count: songs.length,
+      quality_tier: game.perf.tier,
+      benchmark_ms: +ms.toFixed(1),
+      haptics_supported: haptics.supported,
+      audio_latency_ms: Math.round(audio.outputLatency * 1000),
+    };
+    void analytics.init().then((ready) => {
+      if (ready) setTimeout(() => analytics.capture('game_loaded', gameLoadedProperties), 1000);
+    });
     await wait(180);
     show('menu');
     $('menu-note').textContent = describeDevice();
@@ -303,10 +314,11 @@ for (const button of langBtns) {
   });
 }
 
-window.addEventListener('bm:language', () => {
+window.addEventListener('bm:language', (event) => {
   syncLanguageControl();
   if (game) $('menu-note').textContent = describeDevice();
   if (!$('songs').classList.contains('hidden')) showSongs(currentSide);
+  analytics.capture('language_changed', { language: event.detail.language });
 });
 syncLanguageControl();
 
@@ -319,6 +331,7 @@ for (const card of document.querySelectorAll('.side-card')) {
   card.addEventListener('click', () => {
     currentSide = card.dataset.side;
     game.setSide(currentSide);
+    analytics.capture('boi_selected', { side: currentSide });
     showSongs(currentSide);
   });
 }
@@ -397,6 +410,7 @@ for (const b of diffBtns) {
 function setDifficulty(d) {
   if (d !== 'normal' && d !== 'hard') return;
   settings.set('difficulty', d);
+  analytics.capture('difficulty_changed', { difficulty: d, side: currentSide });
   syncDifficulty();
   // Re-label the list in place. Seeing the note count jump from 482 to 831 is
   // the only honest preview of what the choice actually costs.
@@ -514,6 +528,12 @@ function songLoadKey(phase) {
 async function launch(id) {
   const song = songById(id);
   if (!song || !charts[id] || launchInFlight) return;
+  analytics.capture('song_selected', {
+    song_id: song.id,
+    side: song.side,
+    difficulty: diffOf(song),
+    hard_chart_cached: !!hardCharts[id],
+  });
   launchInFlight = true;
   beginSongLoading(song);
   await frame();
@@ -527,6 +547,11 @@ async function launch(id) {
     // Same treatment as a failed audio load: say what happened and stay on the
     // list, rather than silently starting the difficulty they did not choose.
     console.error(err);
+    analytics.capture('chart_load_failed', {
+      song_id: song.id,
+      side: song.side,
+      difficulty: diffOf(song),
+    });
     showSongs(currentSide);
     setSongsNote(t('songs.hardLoadError'), true);
     launchInFlight = false;
@@ -542,6 +567,7 @@ async function launch(id) {
   game.setSide(chart.side);
   const running = await audio.resume();
   if (!running) {
+    analytics.capture('audio_unlock_failed', { song_id: song.id, side: song.side });
     showSongs(currentSide);
     setSongsNote(t('songs.audioBlocked'), true);
     launchInFlight = false;
@@ -558,6 +584,11 @@ async function launch(id) {
     // fallback any more, so say so and stay on the list rather than starting
     // a silent game.
     console.error(err);
+    analytics.capture('audio_load_failed', {
+      song_id: song.id,
+      side: song.side,
+      difficulty: chart.difficulty,
+    });
     showSongs(currentSide);
     setSongsNote(t('songs.audioLoadError'), true);
   } finally {
@@ -625,6 +656,7 @@ bindSelect('opt-quality', 'qualityTier', (v) => {
   $('menu-note').textContent = describeDevice();
 });
 bindToggle('opt-debug', 'debug', (v) => $('debug').classList.toggle('hidden', !v));
+bindToggle('opt-analytics', 'analytics', (v) => analytics.setEnabled(v));
 
 /* ========================================================================== */
 /* pause                                                                      */
@@ -641,11 +673,13 @@ $('btn-resume').addEventListener('click', async () => {
 });
 $('btn-restart').addEventListener('click', async () => {
   if (!currentChart) return;
+  analytics.abandonRun('restart', currentChart);
   hideAll();
   game.stop();
   await game.play(currentChart);
 });
 $('btn-quit').addEventListener('click', () => {
+  analytics.abandonRun('quit_to_menu', currentChart);
   game.stop();
   show('menu');
 });
@@ -654,7 +688,10 @@ $('btn-quit').addEventListener('click', () => {
 /* results                                                                    */
 /* ========================================================================== */
 
-bus.on('game:finish', ({ failed, scoring, chart }) => {
+bus.on('game:start', (chart) => analytics.beginRun(chart));
+
+bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
+  analytics.completeRun({ failed, scoring, chart, perf });
   const r = scoring.rank();
   lastShareResult = chart ? {
     side: chart.side,
@@ -706,6 +743,12 @@ bus.on('game:finish', ({ failed, scoring, chart }) => {
 
 $('btn-share-result').addEventListener('click', async () => {
   if (!lastShareResult) return;
+  analytics.capture('share_requested', {
+    song_id: currentChart?.id || null,
+    side: lastShareResult.side,
+    difficulty: lastShareResult.difficulty,
+    rank: lastShareResult.rank,
+  });
   const button = $('btn-share-result');
   const label = $('share-result-label');
   const status = $('share-result-status');
@@ -715,10 +758,19 @@ $('btn-share-result').addEventListener('click', async () => {
 
   try {
     const result = await shareResultStory(lastShareResult);
+    analytics.capture('share_completed', {
+      song_id: currentChart?.id || null,
+      side: lastShareResult.side,
+      action: result.action,
+    });
     if (result.action === 'cancelled') return;
     status.textContent = t(result.action === 'shared' ? 'share.shared' : 'share.downloaded');
   } catch (error) {
     console.error('[share]', error);
+    analytics.capture('share_failed', {
+      song_id: currentChart?.id || null,
+      side: lastShareResult.side,
+    });
     status.textContent = t('share.failed');
   } finally {
     label.textContent = t('share.button');
@@ -942,6 +994,11 @@ $('cal-apply').addEventListener('click', () => {
   const med = median(cal.deltas);
   const next = clamp(Math.round(settings.get('audioOffsetMs') + med), -300, 300);
   settings.set('audioOffsetMs', next);
+  analytics.capture('calibration_completed', {
+    sample_count: cal.deltas.length,
+    measured_offset_ms: Math.round(med),
+    applied_offset_ms: next,
+  });
   $('opt-offset').value = next;
   $('opt-offset-val').textContent = `${next > 0 ? '+' : ''}${next} ms`;
   game.applySettings();

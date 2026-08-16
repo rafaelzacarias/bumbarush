@@ -1,0 +1,80 @@
+# Bumba Rush analytics
+
+Bumba Rush uses PostHog for anonymous product analytics. The integration is
+manual: autocapture, person profiles, session replay, surveys, pageviews, and
+GeoIP enrichment are disabled.
+
+## Configuration
+
+Copy `.env.example` to `.env.local` and set the public project token and region:
+
+```env
+VITE_POSTHOG_KEY=phc_your_project_token
+VITE_POSTHOG_HOST=https://us.i.posthog.com
+VITE_POSTHOG_ENABLE_DEV=false
+```
+
+The project token is public by design. Never put a PostHog personal or secret
+API key in a `VITE_*` variable.
+
+Analytics run only in production unless `VITE_POSTHOG_ENABLE_DEV=true`. Players
+can disable collection in **Ajustes > Metricas anonimas de uso**. The preference
+is stored locally and prevents PostHog from initializing on later loads.
+
+## Event schema
+
+| Event | Meaning | Important properties |
+| --- | --- | --- |
+| `game_loaded` | Boot completed | `song_count`, `quality_tier`, `benchmark_ms`, `haptics_supported`, `audio_latency_ms` |
+| `boi_selected` | Garantido or Caprichoso selected | `side` |
+| `song_selected` | A song card was pressed | `song_id`, `side`, `difficulty`, `hard_chart_cached` |
+| `run_started` | Audio/gameplay started | `run_id`, `song_id`, `side`, `difficulty`, `note_count`, `song_duration_s` |
+| `run_completed` | Run ended naturally or by crowd failure | score/rank/accuracy/combo/counts/timing/quality fields |
+| `run_abandoned` | Restarted or quit during play | `run_id`, `reason`, `elapsed_s` |
+| `share_requested` | Result share button pressed | song/side/difficulty/rank |
+| `share_completed` | Native share or download resolved | `action` |
+| `share_failed` | Story generation/share failed | song/side |
+| `calibration_completed` | Calibration applied | sample count and measured/applied offsets |
+| `chart_load_failed` | Hard chart could not load | song/side/difficulty |
+| `audio_unlock_failed` | Browser refused audio activation | song/side |
+| `audio_load_failed` | Song stems could not load/decode | song/side/difficulty |
+| `language_changed` | Language selection changed | `language` |
+| `difficulty_changed` | Difficulty selection changed | `difficulty`, `side` |
+
+Every event also includes language, difficulty preference, quality preference,
+install mode, input mode, and app version. Do not add names, emails, raw note
+history, lyrics, exact touch timestamps, or other personally identifying data.
+
+## First dashboard
+
+Create a dashboard named **Game health** with these insights:
+
+1. Unique users trend: `game_loaded`.
+2. Funnel: `game_loaded` -> `boi_selected` -> `song_selected` -> `run_started` -> `run_completed`.
+3. Completion rate: `run_completed`, formula `failed = false` versus all completions.
+4. Popular songs: `song_selected`, breakdown by `song_id`.
+5. Difficulty adoption: `run_started`, breakdown by `difficulty`.
+6. Boi split: `run_started`, breakdown by `side`.
+7. Average `accuracy_pct`, `score`, `max_combo`, and `timing_spread_ms` from `run_completed`.
+8. Load reliability: `chart_load_failed`, `audio_unlock_failed`, and `audio_load_failed`.
+9. Sharing funnel: `run_completed` -> `share_requested` -> `share_completed`.
+10. Return retention: users who did `run_started`, returning to `run_started` on day 1, 7, and 30.
+
+Useful filters are `install_mode`, `quality_tier`, `input_mode`, `language`,
+`side`, `song_id`, and `difficulty`.
+
+## Verification
+
+After deploying, open `https://bumbarush.com` in a real browser, select a boi,
+and start one run. In PostHog use **Activity > Live events** and look for:
+
+```text
+game_loaded
+boi_selected
+song_selected
+run_started
+```
+
+Automated browsers are intentionally filtered by the PostHog SDK unless their
+automation marker is removed, so normal headless Playwright runs should not
+pollute production analytics.

@@ -13,6 +13,7 @@
     "songs:force": "node tools/build-songs.mjs --force-stems --force-midi"
   },
   "dependencies": {
+    "posthog-js": "^1.417.1",
     "three": "^0.169.0"
   },
   "devDependencies": {

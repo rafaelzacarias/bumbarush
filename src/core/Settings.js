@@ -25,6 +25,7 @@ const DEFAULTS = {
      their normal one, so this is a wish, never a guarantee. */
   difficulty: 'normal', // 'normal' | 'hard'
   language: 'pt',       // 'pt' | 'es' | 'en'
+  analytics: true,      // anonymous product events; user can disable in AJUSTES
 };
 
 export const QUALITY_TIERS = ['auto', 'low', 'med', 'high'];

@@ -2,6 +2,9 @@ node_modules
 dist
 .DS_Store
 .venv-demucs
+.env
+.env.local
+.env.*.local
 
 # The playable stems under public/audio/ ARE committed — they are the game.
 # The song is the master recording now, not a synthesised impression of it, so
