@@ -697,11 +697,12 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   lastShareResult = chart ? {
     side: chart.side,
     failed,
-    rank: failed ? 'F' : r.rank,
+    rank: failed ? '9.0' : r.rank,
     title: failed ? t('results.failed') : r.title,
     score: scoring.score,
     songTitle: chart.title,
     vocals: chart.vocals || '',
+    credits: chart.credits || '',
     difficulty: chart.difficulty,
     accuracy: scoring.accuracy * 100,
     maxCombo: scoring.maxCombo,
@@ -716,7 +717,7 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   $('btn-share-result').disabled = !lastShareResult;
   $('share-result-status').textContent = '';
   $('share-result-label').textContent = t('share.button');
-  $('res-rank').textContent = failed ? 'F' : r.rank;
+  $('res-rank').textContent = failed ? '9.0' : r.rank;
   $('res-title').textContent = failed ? t('results.failed') : r.title;
   $('res-song').innerHTML = chart
     ? `<b>${chart.title}</b>`

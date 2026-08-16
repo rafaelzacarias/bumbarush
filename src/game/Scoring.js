@@ -219,12 +219,12 @@ export class Scoring {
   rank() {
     const acc = this.accuracy;
     const missRate = this.counts[GRADE.MISS] / Math.max(1, this.totalJudged);
-    if (acc >= 0.97 && missRate === 0) return { rank: 'SS', title: t('rank.apotheosis') };
-    if (acc >= 0.94) return { rank: 'S', title: t('rank.crowdRoared') };
-    if (acc >= 0.88) return { rank: 'A', title: t('rank.solidBeat') };
-    if (acc >= 0.78) return { rank: 'B', title: t('rank.heldRhythm') };
-    if (acc >= 0.65) return { rank: 'C', title: t('rank.loose') };
-    if (acc >= 0.5) return { rank: 'D', title: t('rank.fellApart') };
-    return { rank: 'E', title: t('rank.crowdCooled') };
+    if (acc >= 0.97 && missRate === 0) return { rank: '10.0', title: t('rank.madeHistory') };
+    if (acc >= 0.94) return { rank: '9.9', title: t('rank.crowdRoared') };
+    if (acc >= 0.88) return { rank: '9.8', title: t('rank.solidBeat') };
+    if (acc >= 0.78) return { rank: '9.7', title: t('rank.heldRhythm') };
+    if (acc >= 0.65) return { rank: '9.5', title: t('rank.loose') };
+    if (acc >= 0.5) return { rank: '9.3', title: t('rank.fellApart') };
+    return { rank: '9.0', title: t('rank.crowdCooled') };
   }
 }

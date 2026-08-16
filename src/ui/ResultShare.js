@@ -60,26 +60,6 @@ function roundedRect(ctx, x, y, width, height, radius) {
   ctx.closePath();
 }
 
-function wrapLines(ctx, text, maxWidth, maxLines = 2) {
-  const words = String(text).split(/\s+/).filter(Boolean);
-  const lines = [];
-  let current = '';
-  for (const word of words) {
-    const next = current ? `${current} ${word}` : word;
-    if (current && ctx.measureText(next).width > maxWidth) {
-      lines.push(current);
-      current = word;
-      if (lines.length === maxLines - 1) break;
-    } else {
-      current = next;
-    }
-  }
-  const used = lines.join(' ').split(/\s+/).filter(Boolean).length;
-  const rest = words.slice(used).join(' ');
-  if (rest) lines.push(rest);
-  return lines.slice(0, maxLines);
-}
-
 function drawBackground(ctx, palette) {
   const base = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
   base.addColorStop(0, '#05040a');
@@ -148,12 +128,9 @@ function drawBrand(ctx, palette) {
   ctx.fillText('BUMBÁ RUSH', 78, 105);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = palette.secondary;
-  font(ctx, 28);
-  ctx.fillText(t('share.cardResult'), WIDTH - 78, 96);
   ctx.fillStyle = '#ffffff82';
   font(ctx, 20, UI_FONT, 700);
-  ctx.fillText(t('share.cardEdition'), WIDTH - 78, 132);
+  ctx.fillText(t('share.cardEdition'), WIDTH - 78, 108);
 
   line(ctx, 78, 172, WIDTH - 78, 172, '#ffffff30', 2);
 }
@@ -177,14 +154,14 @@ function drawIdentity(ctx, palette) {
 }
 
 function drawRank(ctx, result, palette) {
-  const rank = result.failed ? 'F' : result.rank;
+  const rank = result.failed ? '9.0' : result.rank;
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.shadowColor = palette.primary;
   ctx.shadowBlur = 54;
   ctx.lineJoin = 'round';
-  font(ctx, rank.length > 1 ? 300 : 360);
+  fitText(ctx, rank, 760, 300, 170);
   ctx.lineWidth = 20;
   ctx.strokeStyle = '#05040a';
   ctx.strokeText(rank, WIDTH / 2, 500);
@@ -216,7 +193,7 @@ function drawSong(ctx, result, palette) {
   const x = 74;
   const y = 960;
   const width = WIDTH - x * 2;
-  const height = 182;
+  const height = 220;
 
   ctx.fillStyle = '#05040acc';
   roundedRect(ctx, x, y, width, height, 8);
@@ -236,11 +213,18 @@ function drawSong(ctx, result, palette) {
   const title = String(result.songTitle || '').toLocaleUpperCase(locale());
   ctx.fillStyle = '#f6f2ea';
   fitText(ctx, title, width - 230, 46, 24);
-  ctx.fillText(title, x + 42, y + 95);
+  ctx.fillText(title, x + 42, y + 92);
 
   ctx.fillStyle = '#ffffff72';
   font(ctx, 21, UI_FONT, 700);
-  ctx.fillText(result.vocals ? t('songs.voice', { names: result.vocals }) : palette.band, x + 42, y + 145);
+  ctx.fillText(result.vocals ? t('songs.voice', { names: result.vocals }) : palette.band, x + 42, y + 140);
+
+  if (result.credits) {
+    const composition = t('songs.composition', { names: result.credits });
+    ctx.fillStyle = '#ffffff58';
+    fitText(ctx, composition, width - 210, 18, 12, UI_FONT, 700);
+    ctx.fillText(composition, x + 42, y + 184);
+  }
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffce4d';
@@ -248,7 +232,7 @@ function drawSong(ctx, result, palette) {
   ctx.fillText(t(result.difficulty === 'hard' ? 'difficulty.hard' : 'difficulty.normal'), x + width - 34, y + 44);
   ctx.fillStyle = palette.primary;
   font(ctx, 66, UI_FONT, 800);
-  ctx.fillText(palette.emblem, x + width - 46, y + 124);
+  ctx.fillText(palette.emblem, x + width - 46, y + 150);
 }
 
 function drawStats(ctx, result, palette) {
@@ -259,7 +243,7 @@ function drawStats(ctx, result, palette) {
     [t('results.finalCrowd'), `${Math.round(result.galera || 0)}%`],
   ];
   const x = 74;
-  const y = 1204;
+  const y = 1238;
   const gap = 16;
   const cellWidth = (WIDTH - x * 2 - gap) / 2;
   const cellHeight = 132;
@@ -287,37 +271,17 @@ function drawStats(ctx, result, palette) {
   }
 }
 
-function drawChallenge(ctx, result, palette) {
-  const y = 1534;
-  line(ctx, 74, y, WIDTH - 74, y, '#ffffff2b', 2);
-
+function drawWebsite(ctx, palette) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffce4d';
-  font(ctx, 27);
-  ctx.fillText(t('share.cardChallengeKicker'), WIDTH / 2, y + 60);
-
-  ctx.fillStyle = '#f6f2ea';
-  const challenge = t('share.cardChallenge');
-  fitText(ctx, challenge, 880, 58, 36);
-  const lines = wrapLines(ctx, challenge, 880, 2);
-  const lineHeight = 58;
-  const startY = y + 126 - ((lines.length - 1) * lineHeight) / 2;
-  lines.forEach((value, index) => ctx.fillText(value, WIDTH / 2, startY + index * lineHeight));
-
-  ctx.fillStyle = `${palette.primary}35`;
-  roundedRect(ctx, 175, 1742, WIDTH - 350, 74, 8);
-  ctx.fill();
-  ctx.strokeStyle = palette.primary;
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  font(ctx, 29);
-  ctx.fillText('#BUMBÁRUSH  ·  #PARINTINS', WIDTH / 2, 1779);
-
-  ctx.fillStyle = '#ffffff68';
-  font(ctx, 19, UI_FONT, 700);
-  ctx.fillText(t('share.cardFooter'), WIDTH / 2, 1870);
+  line(ctx, 120, 1590, WIDTH - 120, 1590, '#ffffff24', 2);
+  ctx.save();
+  ctx.fillStyle = palette.secondary;
+  ctx.shadowColor = palette.primary;
+  ctx.shadowBlur = 24;
+  font(ctx, 58);
+  ctx.fillText('BUMBARUSH.COM', WIDTH / 2, 1692);
+  ctx.restore();
 }
 
 export async function createResultStory(result) {
@@ -334,7 +298,7 @@ export async function createResultStory(result) {
   drawRank(ctx, result, palette);
   drawSong(ctx, result, palette);
   drawStats(ctx, result, palette);
-  drawChallenge(ctx, result, palette);
+  drawWebsite(ctx, palette);
   return canvas;
 }
 

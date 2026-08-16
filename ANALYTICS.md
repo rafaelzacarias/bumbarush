@@ -29,7 +29,7 @@ is stored locally and prevents PostHog from initializing on later loads.
 | `boi_selected` | Garantido or Caprichoso selected | `side` |
 | `song_selected` | A song card was pressed | `song_id`, `side`, `difficulty`, `hard_chart_cached` |
 | `run_started` | Audio/gameplay started | `run_id`, `song_id`, `side`, `difficulty`, `note_count`, `song_duration_s` |
-| `run_completed` | Run ended naturally or by crowd failure | score/rank/accuracy/combo/counts/timing/quality fields |
+| `run_completed` | Run ended naturally or by crowd failure | `festival_score` (9.0–10.0), score/rank/accuracy/combo/counts/timing/quality fields |
 | `run_abandoned` | Restarted or quit during play | `run_id`, `reason`, `elapsed_s` |
 | `share_requested` | Result share button pressed | song/side/difficulty/rank |
 | `share_completed` | Native share or download resolved | `action` |
@@ -55,13 +55,28 @@ Create a dashboard named **Game health** with these insights:
 4. Popular songs: `song_selected`, breakdown by `song_id`.
 5. Difficulty adoption: `run_started`, breakdown by `difficulty`.
 6. Boi split: `run_started`, breakdown by `side`.
-7. Average `accuracy_pct`, `score`, `max_combo`, and `timing_spread_ms` from `run_completed`.
+7. Average `festival_score`, `accuracy_pct`, `score`, `max_combo`, and `timing_spread_ms` from `run_completed`.
 8. Load reliability: `chart_load_failed`, `audio_unlock_failed`, and `audio_load_failed`.
 9. Sharing funnel: `run_completed` -> `share_requested` -> `share_completed`.
 10. Return retention: users who did `run_started`, returning to `run_started` on day 1, 7, and 30.
 
 Useful filters are `install_mode`, `quality_tier`, `input_mode`, `language`,
 `side`, `song_id`, and `difficulty`.
+
+### Festival note mapping
+
+The visible result follows Parintins' official 9.0–10.0 judging range while
+preserving the game's existing performance thresholds:
+
+| Note | Requirement | Phrase (PT) |
+| --- | --- | --- |
+| `10.0` | At least 97% weighted accuracy and zero misses | FEZ HISTÓRIA |
+| `9.9` | At least 94% | ARREPIOU A GALERA |
+| `9.8` | At least 88% | BATUQUE FIRME |
+| `9.7` | At least 78% | SEGUROU O REPIQUE |
+| `9.5` | At least 65% | FALTOU LIGA |
+| `9.3` | At least 50% | DESANDOU |
+| `9.0` | Below 50%, or crowd failure | A GALERA ESFRIOU |
 
 ## Verification
 
