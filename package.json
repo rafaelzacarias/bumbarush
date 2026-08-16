@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Batucada vs Marujada de Guerra — 3D mobile percussion rhythm game (Parintins Festival Folclorico)",
+  "description": "Bumbá Rush: O Duelo de Parintins — jogo de ritmo 3D para mobile",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",

@@ -81,8 +81,9 @@ const smooth = (e0, e1, x) => { const t = clamp01((x - e0) / (e1 - e0)); return 
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 /**
- * The mark: a drum head split down the middle — Garantido red on the left,
- * Caprichoso blue on the right — with the rivalry "×" struck through it.
+ * The mark: a bold B/R monogram over the two boi colours. It uses stroked
+ * geometry instead of a font so the same shape remains readable at 32 px and
+ * the generator stays dependency-free.
  *
  * @param {number} size
  * @param {number} inset 0..1 padding for maskable icons' safe zone
@@ -130,33 +131,54 @@ function shade(x, y, aa) {
   const bgMask = smooth(px, -px, sq);
   let col = [...INK];
 
-  // side wash so the two bois read even at 48 px
-  const sideT = smooth(-0.16, 0.16, x);
+  // Full-field rivalry split: red/blue remains obvious at favicon scale.
+  const sideT = smooth(-0.06, 0.06, x);
   const wash = mix(RED, BLUE, sideT);
-  col = mix(col, wash.map((v) => v * 0.34), smooth(1.05, 0.28, d) * 0.85);
+  const field = smooth(1.08, 0.15, d);
+  col = mix(col, wash.map((v) => v * (0.48 + field * 0.30)), field * 0.94);
 
-  // drum head ring
-  const ringOuter = smooth(px, -px, d - 0.62);
-  const ringInner = smooth(px, -px, d - 0.46);
-  const ring = Math.max(0, ringOuter - ringInner);
-  const ringCol = mix(RED_HOT, BLUE_HOT, sideT);
-  col = mix(col, ringCol, ring);
+  // Dark centre keeps the cream monogram neutral across both saturated sides.
+  const plate = smooth(0.70 + px, 0.70 - px, d);
+  col = mix(col, [0.025, 0.018, 0.035], plate * 0.54);
 
-  // head interior, darker so the × reads
-  col = mix(col, [0.02, 0.015, 0.03], ringInner * 0.92);
-
-  // the × — two struck bars
-  const bar = (u, v) => {
-    const rot = 0.7071;
-    const a1 = (u * rot + v * rot);
-    return smooth(0.085 + px, 0.085 - px, Math.abs(a1)) * smooth(0.50 + px, 0.50 - px, Math.hypot(u, v));
+  const segment = (ax, ay, bx, by) => {
+    const vx = bx - ax, vy = by - ay;
+    const wx = x - ax, wy = y - ay;
+    const h = clamp01((wx * vx + wy * vy) / (vx * vx + vy * vy));
+    return Math.hypot(wx - vx * h, wy - vy * h);
   };
-  const cross = Math.max(bar(x, y), bar(x, -y));
-  col = mix(col, [1, 1, 1], cross * ringInner);
+  const stroke = 0.074;
+  const glyph = (...segments) => {
+    let dist = 9;
+    for (const s of segments) dist = Math.min(dist, segment(...s));
+    return smooth(stroke + px, stroke - px, dist);
+  };
 
-  // rim light
-  const rim = Math.max(0, smooth(px, -px, d - 0.635) - smooth(px, -px, d - 0.60));
-  col = mix(col, ringCol.map((v) => Math.min(1, v * 1.4)), rim * 0.8);
+  const B = glyph(
+    [-0.43, -0.38, -0.43, 0.38],
+    [-0.43, -0.35, -0.17, -0.35],
+    [-0.43, 0.00, -0.17, 0.00],
+    [-0.43, 0.35, -0.17, 0.35],
+    [-0.12, -0.31, -0.08, -0.06],
+    [-0.08, 0.06, -0.12, 0.31],
+  );
+  const R = glyph(
+    [0.06, -0.38, 0.06, 0.38],
+    [0.06, -0.35, 0.32, -0.35],
+    [0.06, 0.00, 0.32, 0.00],
+    [0.36, -0.31, 0.36, -0.06],
+    [0.18, 0.02, 0.43, 0.38],
+  );
+  const monogram = Math.max(B, R) * plate;
+  col = mix(col, [1.0, 0.95, 0.72], monogram);
+
+  // A short gold rush underline gives the mark a directional base at 16–32 px.
+  const rush = smooth(0.032 + px, 0.032 - px, segment(-0.45, 0.49, 0.45, 0.49));
+  col = mix(col, [1.0, 0.72, 0.12], rush * plate);
+
+  // Rounded-square keyline, brightened by each side's own colour.
+  const edge = Math.max(0, smooth(px, -px, sq + 0.035) - smooth(px, -px, sq - 0.005));
+  col = mix(col, mix(RED_HOT, BLUE_HOT, sideT), edge * 0.9);
 
   return [col[0], col[1], col[2], bgMask];
 }
@@ -165,6 +187,7 @@ function shade(x, y, aa) {
 
 mkdirSync(OUT, { recursive: true });
 const targets = [
+  ['favicon-32.png', 32, 0],
   ['icon-192.png', 192, 0],
   ['icon-512.png', 512, 0],
   ['icon-maskable-512.png', 512, 0.20], // 20% safe-zone padding per spec

@@ -20,7 +20,7 @@
  *  list at all.
  */
 
-const VERSION = 'bm-v33';
+const VERSION = 'bm-v34';
 const SHELL = `${VERSION}-shell`;
 // Deliberately NOT versioned. The stems are 16 MB across both bois and their
 // contents are immutable, so tying them to the shell version would throw them
@@ -31,6 +31,7 @@ const SHELL_URLS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './favicon-32.png',
   './icon-192.png',
   './songs.json',
   // The display face is part of the game's identity, not a nicety: precache it
