@@ -117,7 +117,11 @@ export class HUD {
     const s = v | 0;
     if (s === this._lastScore) return;
     this._lastScore = s;
-    this.el.score.textContent = s.toLocaleString(locale());
+    const formatted = s.toLocaleString(locale());
+    this.el.score.textContent = formatted;
+    this.el.score.dataset.size = formatted.length >= 7
+      ? 'compact'
+      : formatted.length >= 6 ? 'medium' : 'normal';
   }
 
   setCombo(n, fever) {
