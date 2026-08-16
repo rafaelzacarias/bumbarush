@@ -82,7 +82,7 @@
     "source": "songs/garantido/O BAIÁ.mp3",
     "title": "O-BAIÁ",
     "subtitle": "Boi Garantido · Batucada",
-    "vocals": "David Assayag",
+    "vocals": "Sebastião Júnior",
     "credits": "Eneas Dias / Adriano Aguiar",
     "lyrics": "songs/lyrics/garantido-o-baia.json",
     "scrollBase": 0.95
@@ -215,7 +215,7 @@
     "source": "songs/caprichoso/Waiá-Toré.mp3",
     "title": "WAIÁ-TORÉ",
     "subtitle": "Boi Preto · Marujada de Guerra",
-    "vocals": "Patrick Araújo",
+    "vocals": "David Assayag",
     "credits": "Ronaldo Barbosa Jr.",
     "lyrics": "songs/lyrics/caprichoso-waia-tore.json",
     "scrollBase": 0.92
