@@ -453,9 +453,13 @@ async function chartFor(id) {
 /* ========================================================================== */
 
 /** Build the toada list for one boi. */
+const toadaCollator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
+
 function showSongs(side) {
   const list = $('song-list');
-  const mine = songs.filter((s) => s.side === side);
+  const mine = songs
+    .filter((s) => s.side === side)
+    .sort((a, b) => toadaCollator.compare(a.title, b.title));
   $('songs-boi').textContent = side === 'caprichoso' ? 'CAPRICHOSO' : 'GARANTIDO';
   $('songs-band').textContent = mine.length
     ? t('songs.choose')
