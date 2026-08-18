@@ -21,7 +21,12 @@ export class Stage {
       canvas,
       antialias: false,          // bloom + the note SDFs give us edge softness
       alpha: false,
-      depth: true,
+      // The scene is drawn into post.sceneRT, which carries its own depth
+      // buffer; the only thing that ever reaches the default framebuffer is the
+      // composite's full-screen triangle. A depth attachment for the canvas is
+      // therefore a full-resolution surface that is allocated, cleared every
+      // frame and never read — real bandwidth on a phone, for nothing.
+      depth: false,
       stencil: false,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false,
@@ -76,15 +81,25 @@ export class Stage {
     this.resize();
   }
 
+  /**
+   * Neither of these forces a resize any more.
+   *
+   * `resize()` recomputes the backing-store scale from the new cap and does the
+   * work only if it actually moved, because reassigning canvas.width — even to
+   * the value it already holds — reallocates the drawing buffer, and
+   * post.setSize would rebuild the scene target and all four bloom octaves with
+   * it. That is a multi-frame stall, and it was being paid on every tier shift
+   * and every settings apply, including the ones where nothing changed: on a
+   * dpr-1 display all three tier caps resolve to the same 1.0.
+   */
   setQuality(preset) {
     this.pixelRatioCap = preset.pixelRatioCap;
     this.post.enabled = preset.bloom;
-    this.resize(true);
+    this.resize();
   }
 
   setBloomEnabled(on) {
     this.post.enabled = on;
-    this.resize(true);
   }
 
   resize(force = false) {

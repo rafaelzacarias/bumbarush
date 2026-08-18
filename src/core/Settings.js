@@ -12,11 +12,16 @@ const DEFAULTS = {
   bloom: true,
   assist: true,        // snap near-boundary taps to the intended lane
   debug: false,
-  /* 'auto' lets the performance director choose and keep choosing. Anything
-     else pins the renderer there for good — which is the only way to get the
-     full Bumbódromo on a phone, since the device profile scores every iPhone
-     into the bottom tier regardless of how well it actually renders. */
-  qualityTier: 'high',  // 'auto' | 'low' | 'med' | 'high'
+  /* 'auto' lets the performance director choose and keep choosing: it picks a
+     tier from a real on-device benchmark at boot, then holds the frame on a
+     fixed cadence — full rate, or an even half rate if the device cannot make
+     vsync — rather than letting it drift. Anything else pins the renderer
+     there for good, which is still available to anyone who would rather have
+     the full Bumbódromo at whatever rate their phone can manage. */
+  qualityTier: 'auto',  // 'auto' | 'low' | 'med' | 'high'
+  /* Bumped when a default changes in a way that has to reach players who never
+     opened AJUSTES. See _migrate. */
+  rev: 2,
   /* Which chart to load for a run. It is a per-run choice made on the song
      select screen, not a preference buried in AJUSTES, but it is persisted
      anyway: someone who came here for the hard charts wants the next toada
@@ -42,10 +47,12 @@ class SettingsStore {
   }
 
   _load() {
+    let stored = null;
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) Object.assign(this.data, JSON.parse(raw));
+      if (raw) { stored = JSON.parse(raw); Object.assign(this.data, stored); }
     } catch { /* storage blocked — run on defaults */ }
+    this._migrate(stored);
     this.data.audioOffsetMs = clamp(+this.data.audioOffsetMs || 0, -300, 300);
     this.data.scrollSpeed = clamp(+this.data.scrollSpeed || 1, 0.5, 2.5);
     this.data.volume = clamp(+this.data.volume ?? 0.85, 0, 1);
@@ -56,6 +63,24 @@ class SettingsStore {
     // manifest's chart table and quietly resolve to no chart at all.
     if (!DIFFICULTIES.includes(this.data.difficulty)) this.data.difficulty = 'normal';
     if (!LANGUAGES.includes(this.data.language)) this.data.language = 'pt';
+  }
+
+  /**
+   * Carry an existing install onto a changed default.
+   *
+   * The graphics setting used to default to ALTA, which pinned the renderer and
+   * switched the frame pacer's tier ladder off for every player who never
+   * opened AJUSTES — i.e. almost all of them. Only the untouched old default is
+   * moved: a stored 'med' or 'low' was a decision and stays one, and once the
+   * rev is written this never runs again, so choosing ALTA today sticks.
+   */
+  _migrate(stored) {
+    if (!stored || stored.rev >= 2) return;
+    if (stored.qualityTier === 'high' || stored.qualityTier === undefined) {
+      this.data.qualityTier = 'auto';
+    }
+    this.data.rev = 2;
+    this.save();
   }
 
   save() {

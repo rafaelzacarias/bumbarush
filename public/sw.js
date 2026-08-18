@@ -20,7 +20,7 @@
  *  list at all.
  */
 
-const VERSION = 'bm-v44';
+const VERSION = 'bm-v45';
 const SHELL = `${VERSION}-shell`;
 // Deliberately NOT versioned. The stems are 16 MB across both bois and their
 // contents are immutable, so tying them to the shell version would throw them

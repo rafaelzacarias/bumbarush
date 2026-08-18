@@ -82,6 +82,8 @@ async function boot() {
     await warmup();
 
     step(0.96, t('loading.gpu'));
+    const hz = await measureRefresh();
+    if (hz) game.perf.setRefreshHz(hz);
     const ms = game.stage.benchmark(20);
     game.perf.calibrate(ms);
     game.applySettings();
@@ -159,8 +161,33 @@ async function warmup() {
   }
 }
 
-const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+const frame = () => new Promise((r) => requestAnimationFrame(r));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Measure the panel's refresh period, in Hz.
+ *
+ * The pacer counts in whole vsyncs, so it has to know how long one is: a 120 Hz
+ * phone told it was 60 would aim at 120 fps, miss, and only reach 60 by the
+ * long road through the tier ladder. Measured here because the loading screen
+ * is the one moment the page is idle enough for rAF deltas to be the panel and
+ * nothing else. Median rather than mean — a single descheduled callback would
+ * otherwise halve the answer — and 0 if the read was too noisy to use, which
+ * leaves the pacer on its 60 Hz assumption and its runtime correction.
+ */
+async function measureRefresh(samples = 14) {
+  let prev = await frame();
+  const dts = [];
+  for (let i = 0; i < samples; i++) {
+    const now = await frame();
+    const dt = now - prev;
+    prev = now;
+    if (dt > 1 && dt < 60) dts.push(dt);
+  }
+  if (dts.length < 5) return 0;
+  dts.sort((a, b) => a - b);
+  return 1000 / dts[dts.length >> 1];
+}
 
 function describeDevice() {
   const bits = [];

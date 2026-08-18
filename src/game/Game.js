@@ -144,7 +144,10 @@ export class Game {
     this.gamepad = new GamepadInput(4);
     this.gamepad.onActuatorChange = (actuator) => haptics.setGamepadActuator(actuator);
 
-    this.perf = new PerfMonitor((preset) => this._applyQuality(preset));
+    this.perf = new PerfMonitor(
+      (preset) => this._applyQuality(preset),
+      () => this._applyPace(),
+    );
 
     /* ---- scene graph ---- */
     this.arena = new Arena(this.theme);
@@ -183,6 +186,14 @@ export class Game {
     this.desat = 0;
     this.chroma = 0;
     this._screenPt = { x: 0, y: 0, visible: true };
+    // Rebuilt in place every frame. A fresh literal per frame is a small object
+    // sixty times a second on top of everything else the loop touches, and a
+    // nursery collection landing on a downbeat is exactly the stutter this is
+    // all trying to avoid.
+    this._hudState = {
+      galera: 0, mult: 1, comboFrac: 0, fever: false, boost: false,
+      boostFrac: 0, boostMult: 1, pulse: 0, time: 0, color1: '#fff', color2: '#fff',
+    };
     this._lastFrame = 0;
     this._rafId = 0;
     this._holdAccum = new Float32Array(8);
@@ -213,7 +224,16 @@ export class Game {
     const tier = preset.tier || 'high';
     this.arenaFloor.setQuality(tier);
     this.ribbons.setQuality(tier);
-    this.hud.drawHz = preset.hudFps;
+    this._applyPace();
+  }
+
+  /**
+   * The pacer halved (or restored) the frame rate. Nothing about the scene
+   * changes with it; the Canvas2D gauges just stop redrawing more often than
+   * the frame they are composited into, which at half rate is pure waste.
+   */
+  _applyPace() {
+    this.hud.drawHz = Math.min(this.perf.preset.hudFps, this.perf.targetFps);
   }
 
   applySettings() {
@@ -322,13 +342,23 @@ export class Game {
   }
 
   _bindWindow() {
-    window.addEventListener('resize', () => {
+    /* Mobile browsers fire `resize` for every pixel of a collapsing URL bar, and
+       each one reallocates the scene target, four bloom octaves and the HUD
+       canvas. Taking them literally turns one scroll into a second of dropped
+       frames, so they are coalesced onto the trailing edge — the canvas is
+       stretched by CSS for a fifth of a second instead, which nobody sees. */
+    let resizeT = 0;
+    const relayout = () => {
+      resizeT = 0;
       this.stage.resize();
       this.hud.resize();
-    }, { passive: true });
-    window.addEventListener('orientationchange', () => {
-      setTimeout(() => { this.stage.resize(); this.hud.resize(); }, 220);
-    });
+    };
+    const schedule = (delay) => {
+      clearTimeout(resizeT);
+      resizeT = setTimeout(relayout, delay);
+    };
+    window.addEventListener('resize', () => schedule(180), { passive: true });
+    window.addEventListener('orientationchange', () => schedule(260));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'playing') this.pause();
     });
@@ -877,6 +907,15 @@ export class Game {
   }
 
   _tick(now) {
+    // FRAME PACING. `presentDue` is false on the vsyncs this cadence is not
+    // drawing, and returning here costs nothing at all: no clock read, no
+    // uniform writes, no draw. Half rate is therefore genuinely half the work
+    // rather than the same work spread unevenly, which is the whole reason a
+    // locked 30 reads better than a wobbling 45. Input is event-driven and
+    // timestamped off the pointer event, so judgment accuracy does not move
+    // with the frame rate.
+    if (!this.perf.presentDue(now)) return;
+
     const rawDt = now - this._lastFrame;
     this._lastFrame = now;
     const dt = Math.min(0.05, Math.max(0.0005, rawDt / 1000));
@@ -966,19 +1005,19 @@ export class Game {
       const cd = lock > st ? clamp((lock - st) / 1.15, 0, 1) : 0;
       this.hud.setPad(fx, this.curinga.cueState[fx], cd > 0, cd, this.curinga.cueHot[fx]);
     }
-    this.hud.update(dt, {
-      galera: gal,
-      mult: this.scoring.multiplier,
-      comboFrac: (this.scoring.combo % 25) / 25,
-      fever: this.scoring.fever,
-      boost: this.curinga.boostActive,
-      boostFrac: this.curinga.boostFrac?.(st) ?? 0,
-      boostMult: this.curinga.boostMult,
-      pulse: this.pulse,
-      time: st,
-      color1: this.theme.css.p,
-      color2: this.theme.css.s,
-    });
+    const hs = this._hudState;
+    hs.galera = gal;
+    hs.mult = this.scoring.multiplier;
+    hs.comboFrac = (this.scoring.combo % 25) / 25;
+    hs.fever = this.scoring.fever;
+    hs.boost = this.curinga.boostActive;
+    hs.boostFrac = this.curinga.boostFrac?.(st) ?? 0;
+    hs.boostMult = this.curinga.boostMult;
+    hs.pulse = this.pulse;
+    hs.time = st;
+    hs.color1 = this.theme.css.p;
+    hs.color2 = this.theme.css.s;
+    this.hud.update(dt, hs);
     this.lyrics.update(st);
 
     /* ---------------- draw ---------------- */
@@ -1103,10 +1142,13 @@ export class Game {
     const p = this.perf;
     const s = this.scoring;
     const jank = p.totalFrames ? ((p.longFrames / p.totalFrames) * 100).toFixed(1) : '0.0';
-    const cls = p.p95 > 19 ? 'bad' : p.p95 > 17 ? 'warn' : '';
+    // Judged against the cadence the pacer is actually holding, not a fixed
+    // 16.7: at half rate a 33 ms frame is on time, not a dropped one.
+    const target = p.frameIntervalMs;
+    const cls = p.p95 > target * 1.20 ? 'bad' : p.p95 > target * 1.06 ? 'warn' : '';
     this.debugEl.innerHTML =
       `<b class="${cls}">${p.fps.toFixed(0)} fps  p95 ${p.p95.toFixed(1)}ms</b>\n` +
-      `tier ${p.tier}  dpr ${this.stage.pixelRatio.toFixed(2)}  jank ${jank}%\n` +
+      `tier ${p.tier}  pace ${p.targetFps.toFixed(0)}${p.paced ? '½' : ''}/${p.refreshHz.toFixed(0)}Hz  dpr ${this.stage.pixelRatio.toFixed(2)}  jank ${jank}%\n` +
       `draws ${this.stage.renderer.info.render.calls}  tris ${(this.stage.renderer.info.render.triangles / 1000).toFixed(1)}k\n` +
       `sync ${this.conductor.syncErrorMs.toFixed(2)}ms  resync ${this.conductor.resyncCount}\n` +
       `outLat ${(audio.outputLatency * 1000).toFixed(1)}ms  off ${settings.get('audioOffsetMs')}ms  ${audio.onMediaChannel ? 'mídia' : 'campainha'}\n` +

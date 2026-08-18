@@ -116,6 +116,7 @@ export class AudioEngine {
     this._crowdSource = null;
     this._brightness = 1;      // 0..1 target for the percussion stem
     this._brightnessNow = 1;
+    this._crowdLevel = -1;     // last level pushed to crowdGain
     this._unlocked = false;
     this._latencyHint = 0;
     this._keeper = null;       // silent <audio> holding the media session open
@@ -625,11 +626,13 @@ export class AudioEngine {
     src.connect(this.crowdGain);
     src.start(0);
     this._crowdSource = src;
+    this._crowdLevel = level;
     this.crowdGain.gain.setTargetAtTime(level, this.now, 0.9);
   }
 
   stopCrowd() {
     if (!this._crowdSource) return;
+    this._crowdLevel = 0;
     this.crowdGain.gain.setTargetAtTime(0, this.now, 0.25);
     const s = this._crowdSource;
     this._crowdSource = null;
@@ -638,7 +641,14 @@ export class AudioEngine {
 
   setCrowdLevel(v) {
     if (!this.ready) return;
-    this.crowdGain.gain.setTargetAtTime(clamp(v, 0, 1), this.now, 0.25);
+    v = clamp(v, 0, 1);
+    // Driven straight off the galera meter, i.e. called every frame. The ramp
+    // it schedules is a quarter of a second long, so re-scheduling it for a
+    // change of half a percent buys nothing audible and costs an event on the
+    // audio thread sixty times a second.
+    if (Math.abs(v - this._crowdLevel) < 0.004) return;
+    this._crowdLevel = v;
+    this.crowdGain.gain.setTargetAtTime(v, this.now, 0.25);
   }
 
   /**

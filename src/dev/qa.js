@@ -56,11 +56,16 @@ export function installQA(game, audio, settings) {
   /** Isolate the CPU cost of one simulation+submit tick. */
   qa.tickCost = (iterations = 120) => {
     const t = [];
+    // _tick is gated by the frame pacer, and these timestamps are synthetic:
+    // leaving it armed would silently measure half the ticks it was asked for.
+    const pacing = game.perf.pacing;
+    game.perf.pacing = false;
     for (let i = 0; i < iterations; i++) {
       const a = performance.now();
       game._tick(a);
       t.push(performance.now() - a);
     }
+    game.perf.pacing = pacing;
     const s = t.slice(5).sort((x, y) => x - y);
     return {
       p50: +percentile(s, 0.5).toFixed(3),
@@ -84,6 +89,8 @@ export function installQA(game, audio, settings) {
     const gl = r.getContext();
     const px = new Uint8Array(4);
     const prevCap = game.stage.pixelRatioCap;
+    const pacing = game.perf.pacing;
+    game.perf.pacing = false;    // synthetic timestamps; see tickCost
     if (pixelRatio) { game.stage.pixelRatioCap = pixelRatio; game.stage.resize(true); }
 
     // gl.finish() is a no-op on several browser/driver combinations. readPixels
@@ -110,6 +117,7 @@ export function installQA(game, audio, settings) {
       triangles: r.info.render.triangles,
     };
     if (pixelRatio) { game.stage.pixelRatioCap = prevCap; game.stage.resize(true); }
+    game.perf.pacing = pacing;
     return result;
   };
 

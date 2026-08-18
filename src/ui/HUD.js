@@ -261,10 +261,17 @@ export class HUD {
       if (this._timingAge[i] < 99) this._timingAge[i] += dt;
     }
 
+    /* Both the tolerance and the carry-over matter once the draw rate and the
+       frame rate are the same number, which is exactly what happens when the
+       pacer halves the loop to 30. An exact >= against a dt landing a
+       microsecond short beats against the cadence and drops the gauges to 15,
+       and zeroing the accumulator rather than paying the step down throws the
+       remainder away, which does the same thing to a 20 Hz HUD on a 30 fps
+       frame. Both read as the meter stuttering while the game does not. */
     this._drawAcc += dt;
     const step = 1 / this.drawHz;
-    if (this._drawAcc >= step || this._needDraw) {
-      this._drawAcc = 0;
+    if (this._drawAcc + 0.0015 >= step || this._needDraw) {
+      this._drawAcc = this._needDraw ? 0 : Math.min(Math.max(0, this._drawAcc - step), step);
       this._needDraw = false;
       this._draw(state);
     }
