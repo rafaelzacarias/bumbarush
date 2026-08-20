@@ -39,10 +39,13 @@ export class GamepadInput {
     this._frame = () => {
       if (this._disposed) return;
       this.poll();
-      this._raf = requestAnimationFrame(this._frame);
+      this._raf = this.index == null ? 0 : requestAnimationFrame(this._frame);
     };
 
-    this._connected = (event) => this._select(event.gamepad);
+    this._connected = (event) => {
+      this._select(event.gamepad);
+      this._loop();
+    };
     this._disconnected = (event) => {
       if (event.gamepad.index !== this.index) return;
       this.releaseAll();
@@ -55,12 +58,18 @@ export class GamepadInput {
     };
     window.addEventListener('gamepadconnected', this._connected);
     window.addEventListener('gamepaddisconnected', this._disconnected);
+    this._findPad();
     this._loop();
   }
 
   _findPad() {
-    const pad = [...(navigator.getGamepads?.() || [])].find((candidate) => candidate?.connected !== false);
-    if (pad) this._select(pad);
+    const pads = navigator.getGamepads?.() || [];
+    for (let i = 0; i < pads.length; i++) {
+      if (pads[i]?.connected !== false) {
+        this._select(pads[i]);
+        return;
+      }
+    }
   }
 
   _select(pad) {
@@ -73,14 +82,12 @@ export class GamepadInput {
   }
 
   _loop() {
+    if (this._disposed || this._raf || this.index == null) return;
     this._raf = requestAnimationFrame(this._frame);
   }
 
   poll() {
-    if (this.index == null) {
-      this._findPad();
-      return;
-    }
+    if (this.index == null) return;
     const pad = navigator.getGamepads?.()[this.index];
     if (!pad) return;
     if (pad.buttons.length !== this._buttons.length) {
@@ -193,6 +200,7 @@ export class GamepadInput {
     this.disable();
     this._disposed = true;
     cancelAnimationFrame(this._raf);
+    this._raf = 0;
     window.removeEventListener('gamepadconnected', this._connected);
     window.removeEventListener('gamepaddisconnected', this._disconnected);
   }

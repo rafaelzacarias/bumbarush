@@ -75,10 +75,10 @@ export class PerfMonitor {
   constructor(onTierChange, onPaceChange) {
     this.onTierChange = onTierChange;
     this.onPaceChange = onPaceChange;
-    this.samples = new Float32Array(90);
+    this.samples = new Float32Array(WINDOW);
     this.idx = 0;
     this.filled = 0;
-    this._sorted = new Float32Array(90);
+    this._sorted = new Float32Array(WINDOW);
 
     this.fps = 60;
     this.frameMs = 16.6;
@@ -367,8 +367,9 @@ export class PerfMonitor {
     const target = this.frameIntervalMs;
     const clean = this.p95 <= target * 1.08;
     if (this._learnVsync(clean)) return;   // different panel; this window is void
-    // One missed vsync in twenty is not a tier change; a twentieth of the
-    // window arriving late is — p95 over 90 samples tolerates four long frames.
+    // One missed vsync in twenty is not a tier change. Each decision owns a
+    // fresh, non-overlapping window, so one GC or OS stall cannot be counted
+    // again by the next decision and masquerade as sustained pressure.
     const missed = this.p95 > target * 1.20 + 1.0;
     if (this._climbCooldown > 0) this._climbCooldown--;
 
@@ -486,6 +487,6 @@ export class PerfMonitor {
   reset() {
     this.longFrames = 0;
     this.totalFrames = 0;
-    this._resetWindow();
+    this._restartLadder();
   }
 }
