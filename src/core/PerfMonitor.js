@@ -14,11 +14,14 @@
  *
  *  2. SPEND QUALITY TO STAY ON THE FAST CADENCE. Tiers come down BEFORE the
  *     cadence does — a thinner crowd costs the player less than half the frame
- *     rate. Only when the bottom tier still misses vsync do we halve it.
+ *     rate. Only prolonged, severe loss after quality options are exhausted
+ *     may halve it; a recoverable 45-55 fps burst remains at full cadence.
  *
- * Everything is judged on the 95th percentile of a rolling window, and every
- * decision empties that window: a tier or cadence change makes every sample
- * taken before it a measurement of a different game.
+ * The p95 remains a useful jank readout, but adaptive decisions use sustained
+ * throughput across the whole window: a handful of OS scheduling misses must
+ * not turn an otherwise smooth 58 fps run into a deliberate 30. Every decision
+ * empties the window because a tier or cadence change makes the old samples a
+ * measurement of a different game.
  */
 
 const TIERS = ['low', 'med', 'high'];
@@ -30,8 +33,21 @@ const CLIMB_WINDOWS = 6;
 /** Windows spent at half rate before the full rate is probed again. */
 const PACE_RETRY = 20;
 const PACE_RETRY_MAX = 320;
+/** Throughput floors for quality pressure and the much costlier cadence cut. */
+const QUALITY_FLOOR = 0.90;
+const PACE_FLOOR = 0.65;
+const PACE_BAD_WINDOWS = 8;
 /** Panel rates a measurement is allowed to snap onto. */
 const REFRESH_STEPS = [24, 30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 240];
+const VSYNC_SAMPLES = 128;
+const DIAGNOSTIC_BUCKET_MS = 5000;
+const DIAGNOSTIC_BUCKETS = 120;
+const DIAGNOSTIC_SAMPLES = 768;
+const GPU_SAMPLE_STRIDE = 30;
+
+function finite(value, digits = 2) {
+  return Number.isFinite(value) ? +value.toFixed(digits) : null;
+}
 
 /**
  * Crowd counts are high because the Bumbódromo has to look full. They are also
@@ -83,6 +99,8 @@ export class PerfMonitor {
     this.fps = 60;
     this.frameMs = 16.6;
     this.p95 = 16.6;
+    this.windowFps = 60;
+    this.windowLossPct = 0;
     this.longFrames = 0;   // frames that missed their slot (jank counter)
     this.totalFrames = 0;
 
@@ -97,7 +115,10 @@ export class PerfMonitor {
     this.paceStep = 1;
     this._lastPresent = 0;
     this._lastVsync = 0;
-    this._rawLow = new Float32Array(5).fill(Infinity);   // shortest vsync gaps
+    this._rawGaps = new Float32Array(VSYNC_SAMPLES);
+    this._rawGapCount = 0;
+    this._rawGapIndex = 0;
+    this._rawSorted = new Float32Array(VSYNC_SAMPLES);
     this._paceWait = PACE_RETRY;
     this._paceRetry = PACE_RETRY;
     this._paceProbing = false;
@@ -114,11 +135,410 @@ export class PerfMonitor {
     this._autoIndex = null;   // what the director would pick, kept while pinned
 
     this._badStreak = 0;
+    this._paceBadStreak = 0;
     this._goodStreak = 0;
     this._sinceDecision = 0;
     this._climbCooldown = CLIMB_WINDOWS;
     this._climbHold = 4;      // windows to sit still after a shift; grows on failure
     this._lastDir = 0;
+
+    this._snapshotProvider = null;
+    this._diagFrameGaps = new Float32Array(DIAGNOSTIC_SAMPLES);
+    this._diagWorkTotal = new Float32Array(DIAGNOSTIC_SAMPLES);
+    this._diagWorkLogic = new Float32Array(DIAGNOSTIC_SAMPLES);
+    this._diagWorkHud = new Float32Array(DIAGNOSTIC_SAMPLES);
+    this._diagWorkRender = new Float32Array(DIAGNOSTIC_SAMPLES);
+    this._diagGpu = new Float32Array(DIAGNOSTIC_SAMPLES);
+    this._diagSorted = new Float32Array(DIAGNOSTIC_SAMPLES);
+    this._gpu = {
+      supported: false,
+      gl: null,
+      ext: null,
+      active: null,
+      pending: [],
+      frame: 0,
+    };
+    this._initDiagnostics();
+  }
+
+  _initDiagnostics() {
+    this.longTaskSupported = !!globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask');
+    this._resetDiagnostics();
+
+    if (this.longTaskSupported) {
+      try {
+        this._longTaskObserver = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            this._ensureDiagnosticClock(performance.now());
+            this._diagLongTasks++;
+            this._diagLongTaskMs += entry.duration;
+            this._diagLongTaskMax = Math.max(this._diagLongTaskMax, entry.duration);
+            this._diagTotals.longTasks++;
+            this._diagTotals.longTaskMs += entry.duration;
+            this._diagTotals.longTaskMax = Math.max(this._diagTotals.longTaskMax, entry.duration);
+          }
+        });
+        this._longTaskObserver.observe({ type: 'longtask', buffered: true });
+      } catch {
+        this.longTaskSupported = false;
+      }
+    }
+
+    this._onVisibilityChange = () => this._recordDiagnosticEvent('visibility', {
+      state: document.visibilityState,
+    });
+    this._onPageHide = () => this._recordDiagnosticEvent('pagehide');
+    this._onPageShow = (event) => this._recordDiagnosticEvent('pageshow', {
+      persisted: !!event.persisted,
+    });
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
+    window.addEventListener('pagehide', this._onPageHide);
+    window.addEventListener('pageshow', this._onPageShow);
+  }
+
+  _resetDiagnostics() {
+    this._diagWallStartedAt = new Date().toISOString();
+    this._diagStartedAt = null;
+    this._diagLastNow = 0;
+    this._diagHistory = [];
+    this._diagEvents = [];
+    this._diagTotals = {
+      rafCallbacks: 0,
+      presentedFrames: 0,
+      pacedSkips: 0,
+      missedVsyncs: 0,
+      discontinuities: 0,
+      longTasks: 0,
+      longTaskMs: 0,
+      longTaskMax: 0,
+    };
+    this._clearGpuQueries();
+    this._resetDiagnosticBucket(0);
+  }
+
+  _resetDiagnosticBucket(now) {
+    this._diagBucketStart = now;
+    this._diagRafCallbacks = 0;
+    this._diagPresentedFrames = 0;
+    this._diagPacedSkips = 0;
+    this._diagMissedVsyncs = 0;
+    this._diagDiscontinuities = 0;
+    this._diagRafGapMax = 0;
+    this._diagFrameCount = 0;
+    this._diagFrameMisses = 0;
+    this._diagWorkCount = 0;
+    this._diagGpuCount = 0;
+    this._diagLongTasks = 0;
+    this._diagLongTaskMs = 0;
+    this._diagLongTaskMax = 0;
+    this._diagStates = Object.create(null);
+  }
+
+  _ensureDiagnosticClock(now) {
+    if (this._diagStartedAt !== null) return;
+    this._diagStartedAt = now;
+    this._diagLastNow = now;
+    this._diagBucketStart = now;
+  }
+
+  _recordDiagnosticEvent(type, detail = {}) {
+    const now = performance.now();
+    this._ensureDiagnosticClock(now);
+    this._diagEvents.push({
+      atSec: finite((now - this._diagStartedAt) / 1000, 3),
+      type,
+      ...detail,
+    });
+    if (this._diagEvents.length > 80) this._diagEvents.shift();
+  }
+
+  _percentiles(source, count) {
+    if (!count) return { samples: 0, p50: null, p95: null, max: null };
+    const n = Math.min(count, source.length);
+    const sorted = this._diagSorted.subarray(0, n);
+    sorted.set(source.subarray(0, n));
+    sorted.sort();
+    return {
+      samples: n,
+      p50: finite(sorted[Math.min(n - 1, Math.floor(n * 0.50))]),
+      p95: finite(sorted[Math.min(n - 1, Math.floor(n * 0.95))]),
+      max: finite(sorted[n - 1]),
+    };
+  }
+
+  _memorySnapshot() {
+    const memory = performance.memory;
+    if (!memory) return null;
+    const mb = 1024 * 1024;
+    return {
+      usedMB: finite(memory.usedJSHeapSize / mb, 1),
+      totalMB: finite(memory.totalJSHeapSize / mb, 1),
+      limitMB: finite(memory.jsHeapSizeLimit / mb, 1),
+    };
+  }
+
+  _contextSnapshot() {
+    if (!this._snapshotProvider) return null;
+    try {
+      return this._snapshotProvider();
+    } catch (error) {
+      return { error: error?.message || String(error) };
+    }
+  }
+
+  _summarizeDiagnosticBucket(end) {
+    const durationMs = Math.max(1, end - this._diagBucketStart);
+    return {
+      startSec: finite((this._diagBucketStart - this._diagStartedAt) / 1000, 3),
+      endSec: finite((end - this._diagStartedAt) / 1000, 3),
+      durationSec: finite(durationMs / 1000, 3),
+      deliveredFps: finite(this._diagPresentedFrames * 1000 / durationMs, 1),
+      rafHz: finite(this._diagRafCallbacks * 1000 / durationMs, 1),
+      raf: {
+        callbacks: this._diagRafCallbacks,
+        presented: this._diagPresentedFrames,
+        pacedSkips: this._diagPacedSkips,
+        missedVsyncs: this._diagMissedVsyncs,
+        discontinuities: this._diagDiscontinuities,
+        maxGapMs: finite(this._diagRafGapMax),
+      },
+      frameGapMs: {
+        ...this._percentiles(this._diagFrameGaps, this._diagFrameCount),
+        missedPct: this._diagFrameCount
+          ? finite(this._diagFrameMisses * 100 / this._diagFrameCount, 1)
+          : null,
+      },
+      cpuMs: {
+        total: this._percentiles(this._diagWorkTotal, this._diagWorkCount),
+        logic: this._percentiles(this._diagWorkLogic, this._diagWorkCount),
+        hud: this._percentiles(this._diagWorkHud, this._diagWorkCount),
+        renderSubmit: this._percentiles(this._diagWorkRender, this._diagWorkCount),
+      },
+      gpuMs: this._percentiles(this._diagGpu, this._diagGpuCount),
+      longTasks: {
+        supported: this.longTaskSupported,
+        count: this._diagLongTasks,
+        totalMs: finite(this._diagLongTaskMs),
+        maxMs: finite(this._diagLongTaskMax),
+      },
+      states: { ...this._diagStates },
+      memory: this._memorySnapshot(),
+      context: this._contextSnapshot(),
+    };
+  }
+
+  _rollDiagnosticBucket(now) {
+    this._ensureDiagnosticClock(now);
+    if (now - this._diagBucketStart < DIAGNOSTIC_BUCKET_MS) return;
+    this._diagHistory.push(this._summarizeDiagnosticBucket(now));
+    if (this._diagHistory.length > DIAGNOSTIC_BUCKETS) this._diagHistory.shift();
+    this._resetDiagnosticBucket(now);
+  }
+
+  _recordRaf(now, rawGap, presented) {
+    this._rollDiagnosticBucket(now);
+    this._diagLastNow = now;
+    this._diagRafCallbacks++;
+    this._diagTotals.rafCallbacks++;
+    if (presented) {
+      this._diagPresentedFrames++;
+      this._diagTotals.presentedFrames++;
+    } else {
+      this._diagPacedSkips++;
+      this._diagTotals.pacedSkips++;
+    }
+
+    if (rawGap > 0 && rawGap <= 250) {
+      this._diagRafGapMax = Math.max(this._diagRafGapMax, rawGap);
+      const missed = Math.max(0, Math.round(rawGap / this.vsyncMs) - 1);
+      this._diagMissedVsyncs += missed;
+      this._diagTotals.missedVsyncs += missed;
+    } else if (rawGap > 250) {
+      this._diagDiscontinuities++;
+      this._diagTotals.discontinuities++;
+    }
+  }
+
+  setSnapshotProvider(provider) {
+    this._snapshotProvider = typeof provider === 'function' ? provider : null;
+  }
+
+  attachRenderer(renderer) {
+    this._clearGpuQueries();
+    const gl = renderer?.getContext?.();
+    const ext = gl?.getExtension?.('EXT_disjoint_timer_query_webgl2');
+    this._gpu.gl = gl || null;
+    this._gpu.ext = ext || null;
+    this._gpu.supported = !!(gl && ext && gl.createQuery && gl.beginQuery);
+    this._gpu.frame = 0;
+    this._recordDiagnosticEvent('gpu-timer', { supported: this._gpu.supported });
+  }
+
+  _clearGpuQueries() {
+    const gpu = this._gpu;
+    if (!gpu?.gl) return;
+    if (gpu.active) {
+      try { gpu.gl.endQuery(gpu.ext.TIME_ELAPSED_EXT); } catch { /* context changed */ }
+      try { gpu.gl.deleteQuery(gpu.active); } catch { /* context changed */ }
+      gpu.active = null;
+    }
+    for (const query of gpu.pending) {
+      try { gpu.gl.deleteQuery(query); } catch { /* context changed */ }
+    }
+    gpu.pending.length = 0;
+  }
+
+  _disableGpuTimer(reason) {
+    this._clearGpuQueries();
+    this._gpu.supported = false;
+    this._recordDiagnosticEvent('gpu-timer-disabled', { reason });
+  }
+
+  _pollGpuQueries() {
+    const gpu = this._gpu;
+    if (!gpu.supported || !gpu.pending.length) return;
+    try {
+      if (gpu.gl.getParameter(gpu.ext.GPU_DISJOINT_EXT)) {
+        this._clearGpuQueries();
+        return;
+      }
+      while (gpu.pending.length
+          && gpu.gl.getQueryParameter(gpu.pending[0], gpu.gl.QUERY_RESULT_AVAILABLE)) {
+        const query = gpu.pending.shift();
+        const elapsedNs = gpu.gl.getQueryParameter(query, gpu.gl.QUERY_RESULT);
+        gpu.gl.deleteQuery(query);
+        const elapsedMs = elapsedNs / 1e6;
+        if (Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < 1000
+            && this._diagGpuCount < this._diagGpu.length) {
+          this._diagGpu[this._diagGpuCount++] = elapsedMs;
+        }
+      }
+    } catch (error) {
+      this._disableGpuTimer(error?.message || String(error));
+    }
+  }
+
+  beginGpuFrame() {
+    const gpu = this._gpu;
+    this._pollGpuQueries();
+    if (!gpu.supported || gpu.active || ++gpu.frame % GPU_SAMPLE_STRIDE !== 0) return;
+    if (gpu.pending.length >= 4 || gpu.gl.isContextLost?.()) return;
+    try {
+      const query = gpu.gl.createQuery();
+      gpu.gl.beginQuery(gpu.ext.TIME_ELAPSED_EXT, query);
+      gpu.active = query;
+    } catch (error) {
+      this._disableGpuTimer(error?.message || String(error));
+    }
+  }
+
+  endGpuFrame() {
+    const gpu = this._gpu;
+    if (!gpu.supported || !gpu.active) return;
+    try {
+      gpu.gl.endQuery(gpu.ext.TIME_ELAPSED_EXT);
+      gpu.pending.push(gpu.active);
+      gpu.active = null;
+    } catch (error) {
+      this._disableGpuTimer(error?.message || String(error));
+    }
+  }
+
+  recordFrameWork(totalMs, logicMs, hudMs, renderSubmitMs, state = 'unknown') {
+    if (!Number.isFinite(totalMs) || totalMs < 0) return;
+    const i = this._diagWorkCount;
+    if (i < this._diagWorkTotal.length) {
+      this._diagWorkTotal[i] = totalMs;
+      this._diagWorkLogic[i] = Math.max(0, logicMs || 0);
+      this._diagWorkHud[i] = Math.max(0, hudMs || 0);
+      this._diagWorkRender[i] = Math.max(0, renderSubmitMs || 0);
+      this._diagWorkCount++;
+    }
+    this._diagStates[state] = (this._diagStates[state] || 0) + 1;
+  }
+
+  _environmentSnapshot() {
+    const nav = navigator;
+    const scr = globalThis.screen;
+    const connection = nav.connection || nav.mozConnection || nav.webkitConnection;
+    return {
+      userAgent: nav.userAgent || null,
+      platform: nav.platform || null,
+      vendor: nav.vendor || null,
+      language: nav.language || null,
+      hardwareConcurrency: nav.hardwareConcurrency ?? null,
+      deviceMemoryGB: nav.deviceMemory ?? null,
+      maxTouchPoints: nav.maxTouchPoints ?? null,
+      viewport: {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        devicePixelRatio: finite(window.devicePixelRatio || 1),
+      },
+      screen: scr ? {
+        width: scr.width,
+        height: scr.height,
+        colorDepth: scr.colorDepth,
+        orientation: scr.orientation?.type || null,
+      } : null,
+      displayMode: matchMedia('(display-mode: standalone)').matches ? 'standalone' : 'browser',
+      visibility: document.visibilityState,
+      connection: connection ? {
+        effectiveType: connection.effectiveType || null,
+        downlinkMbps: connection.downlink ?? null,
+        rttMs: connection.rtt ?? null,
+        saveData: connection.saveData ?? null,
+      } : null,
+    };
+  }
+
+  report(extra = {}) {
+    const now = this._diagLastNow || performance.now();
+    this._ensureDiagnosticClock(now);
+    this._pollGpuQueries();
+    const current = this._summarizeDiagnosticBucket(now);
+    const buckets = [...this._diagHistory];
+    if (current.raf.callbacks || current.cpuMs.total.samples || current.longTasks.count) {
+      buckets.push(current);
+    }
+    return {
+      schema: 1,
+      generatedAt: new Date().toISOString(),
+      sessionStartedAt: this._diagWallStartedAt,
+      elapsedSec: finite((now - this._diagStartedAt) / 1000, 3),
+      environment: this._environmentSnapshot(),
+      support: {
+        longTasks: this.longTaskSupported,
+        jsHeap: !!performance.memory,
+        gpuTimer: this._gpu.supported,
+      },
+      adaptive: {
+        qualityPreference: this._quality,
+        tier: this.tier,
+        pinned: this.pinned,
+        calibrated: this.calibrated,
+        benchmarkMs: finite(this.measuredMs),
+        refreshHz: finite(this.refreshHz, 1),
+        targetFps: finite(this.targetFps, 1),
+        paced: this.paced,
+        frameIntervalMs: finite(this.frameIntervalMs),
+        rollingFps: finite(this.fps, 1),
+        rollingP95Ms: finite(this.p95),
+        decisionFps: finite(this.windowFps, 1),
+        decisionLossPct: finite(this.windowLossPct, 1),
+      },
+      totals: {
+        ...this._diagTotals,
+        longTaskMs: finite(this._diagTotals.longTaskMs),
+        longTaskMax: finite(this._diagTotals.longTaskMax),
+        sampledFrames: this.totalFrames,
+        longFrames: this.longFrames,
+        jankPct: this.totalFrames ? finite(this.longFrames * 100 / this.totalFrames, 1) : 0,
+      },
+      events: [...this._diagEvents],
+      buckets,
+      current: this._contextSnapshot(),
+      ...extra,
+    };
   }
 
   _detectInitialTier() {
@@ -158,18 +578,22 @@ export class PerfMonitor {
    */
   setRefreshHz(hz) {
     if (!isFinite(hz) || hz < 24 || hz > 480) return;
-    // Snap to a rate a panel actually runs at. Every estimate here comes from a
-    // MINIMUM over jittered rAF timestamps, so it lands a couple of percent low
-    // — a 120 Hz panel measures about 116 — and an exact division would then
-    // read that as one vsync per frame and aim at 116 fps.
+    // Snap to a rate a panel actually runs at. Browser timestamps land a few
+    // percent either side of the nominal period, and an exact division would
+    // otherwise turn a 120 Hz display into a continuously drifting target.
     for (const stepHz of REFRESH_STEPS) {
       if (Math.abs(hz - stepHz) <= stepHz * 0.05) { hz = stepHz; break; }
     }
     if (hz === this.refreshHz) return;
+    const previousHz = this.refreshHz;
     this.refreshHz = hz;
     this.vsyncMs = 1000 / hz;
     this.baseStride = Math.max(1, Math.floor(hz / 60 + 0.06));
     this._resetWindow();
+    this._recordDiagnosticEvent('refresh', {
+      fromHz: finite(previousHz, 1),
+      toHz: finite(hz, 1),
+    });
   }
 
   /**
@@ -187,29 +611,29 @@ export class PerfMonitor {
   presentDue(now) {
     // Called on EVERY vsync, including the ones this cadence skips, so it is
     // the only place the panel's true period is visible once we stop drawing
-    // on all of them. Five slots rather than one minimum: a callback that
-    // arrives late and is followed by a catch-up one lands a couple of ms
-    // behind its predecessor, and a strict minimum reads that as a fast panel.
-    const raw = now - this._lastVsync;
+    // on all of them. Keep the whole recent distribution: iOS can deliver a
+    // late callback followed by several short catch-up timestamps, and those
+    // outliers are not evidence that the page receives that faster cadence.
+    const raw = this._lastVsync ? now - this._lastVsync : 0;
     this._lastVsync = now;
     if (raw > 3 && raw < 60) {
-      const lo = this._rawLow;
-      if (raw < lo[4]) {
-        let i = 4;
-        while (i > 0 && lo[i - 1] > raw) { lo[i] = lo[i - 1]; i--; }
-        lo[i] = raw;
-      }
+      this._rawGaps[this._rawGapIndex] = raw;
+      this._rawGapIndex = (this._rawGapIndex + 1) % this._rawGaps.length;
+      if (this._rawGapCount < this._rawGaps.length) this._rawGapCount++;
     }
 
     if (!this.pacing || this.baseStride * this.paceStep <= 1) {
       this._lastPresent = now;
+      this._recordRaf(now, raw, true);
       return true;
     }
     const since = now - this._lastPresent;
     if (since < 0 || since > 1000 || since >= this.frameIntervalMs - this.vsyncMs * 0.5) {
       this._lastPresent = now;
+      this._recordRaf(now, raw, true);
       return true;
     }
+    this._recordRaf(now, raw, false);
     return false;
   }
 
@@ -250,6 +674,7 @@ export class PerfMonitor {
     // give the full rate a fresh chance at the new cost.
     this._restartLadder();
     this.onTierChange?.(this.preset, this.tier);
+    this._recordDiagnosticEvent('quality', { preference: name, tier: this.tier });
     return this.tier;
   }
 
@@ -261,6 +686,7 @@ export class PerfMonitor {
     this.tier = TIERS[i];
     this._resetWindow();
     this.onTierChange?.(this.preset, this.tier);
+    this._recordDiagnosticEvent('tier-forced', { tier: this.tier });
   }
 
   /**
@@ -297,10 +723,17 @@ export class PerfMonitor {
     this.tier = TIERS[i];
     this._restartLadder();
     this.onTierChange?.(this.preset, this.tier);
+    this._recordDiagnosticEvent('calibrated', {
+      benchmarkMs: finite(msPerFrame),
+      tier: this.tier,
+    });
     return this.tier;
   }
 
   get preset() { return TIER_PRESETS[this.tier]; }
+  get latestDiagnostic() { return this._diagHistory[this._diagHistory.length - 1] || null; }
+  get diagnosticTotals() { return this._diagTotals; }
+  get gpuTimerSupported() { return this._gpu.supported; }
 
   /** @param {number} dtMs interval since the previous PRESENTED frame, in ms */
   sample(dtMs) {
@@ -312,6 +745,11 @@ export class PerfMonitor {
 
     this.totalFrames++;
     if (dtMs > this.frameIntervalMs * 1.45) this.longFrames++;
+
+    if (this._diagFrameCount < this._diagFrameGaps.length) {
+      this._diagFrameGaps[this._diagFrameCount++] = dtMs;
+    }
+    if (dtMs > this.frameIntervalMs * 1.45) this._diagFrameMisses++;
 
     this.samples[this.idx] = dtMs;
     this.idx = (this.idx + 1) % this.samples.length;
@@ -337,66 +775,98 @@ export class PerfMonitor {
   /**
    * Correct a wrong refresh assumption from the frames themselves.
    *
-   * Nothing can present faster than the panel scans out, so the short gaps
-   * between rAF callbacks in a window are the period. Read off every vsync
-   * rather than off presented frames — at any stride above 1 those are a
-   * multiple of it — and only acted on when it disagrees by a wide margin, so
-   * ordinary timestamp jitter cannot walk the estimate.
+  * Read every rAF callback rather than only presented frames — at any stride
+  * above 1 those are a multiple of the callback period. The estimate is the
+  * median of a healthy window. This matters on iOS, which can follow one late
+  * callback with several short catch-up timestamps: the old five-shortest
+  * estimator mistook those outliers for a 90 Hz display even while the page
+  * was receiving a sustained 60 callbacks per second.
    *
-   * The two directions are NOT symmetrical. A gap SHORTER than the assumed
-   * period is proof, because nothing can beat the panel. A gap longer than it
-   * is only evidence if the frame is otherwise healthy: a loaded main thread
-   * makes the browser coalesce callbacks, and believing that would halve the
-   * target for the wrong reason and then never recover. The upward path exists
-   * for one case — the window dragged onto a slower external display, where a
-   * stride sized for 120 Hz would be pacing 60 Hz glass to 30.
+  * Requiring the presented cadence to be healthy protects both directions. A
+  * loaded main thread coalesces callbacks into longer gaps; learning from that
+  * pressure would lower the target for the wrong reason and hide the problem.
+  * A truly faster display supplies short gaps for most of the window, while a
+  * move to a slower display supplies consistently longer ones.
    *
    * @returns {boolean} true if the estimate moved, which voids this window
    */
   _learnVsync(healthy) {
-    const est = this._rawLow[4];
-    this._rawLow.fill(Infinity);
+    const n = this._rawGapCount;
+    if (!healthy || n < 20) {
+      this._rawGapCount = 0;
+      this._rawGapIndex = 0;
+      return false;
+    }
+    const sorted = this._rawSorted.subarray(0, n);
+    sorted.set(this._rawGaps.subarray(0, n));
+    sorted.sort();
+    const est = sorted[n >> 1];
+    this._rawGapCount = 0;
+    this._rawGapIndex = 0;
     if (!(est > 3 && est < 60)) return false;
     const before = this.refreshHz;
     if (est < this.vsyncMs * 0.72) this.setRefreshHz(1000 / est);
-    else if (healthy && est > this.vsyncMs * 1.45) this.setRefreshHz(1000 / est);
+    else if (est > this.vsyncMs * 1.45) this.setRefreshHz(1000 / est);
     return this.refreshHz !== before;
   }
 
   _decide() {
     const target = this.frameIntervalMs;
-    const clean = this.p95 <= target * 1.08;
+    let elapsed = 0;
+    let missingSlots = 0;
+    for (let i = 0; i < this.filled; i++) {
+      const dt = this.samples[i];
+      elapsed += dt;
+      missingSlots += Math.max(0, Math.round(dt / target) - 1);
+    }
+    this.windowFps = elapsed > 0 ? this.filled * 1000 / elapsed : this.targetFps;
+    this.windowLossPct = missingSlots * 100 / Math.max(1, this.filled + missingSlots);
+
+    const targetFps = this.targetFps;
+    const clean = this.windowFps >= targetFps * QUALITY_FLOOR;
     if (this._learnVsync(clean)) return;   // different panel; this window is void
-    // One missed vsync in twenty is not a tier change. Each decision owns a
-    // fresh, non-overlapping window, so one GC or OS stall cannot be counted
-    // again by the next decision and masquerade as sustained pressure.
-    const missed = this.p95 > target * 1.20 + 1.0;
+    // A percentile answers "did several frames miss?", not "can this device
+    // sustain the cadence?" Three ordinary 33 ms callbacks make p95=33 in a
+    // 45-frame window even when the other 42 frames arrive at 60 Hz. On iOS
+    // that classified a measured 58 fps run as failed and made the pacer itself
+    // cut it to 30. Whole-window throughput distinguishes sparse scheduling
+    // noise from a renderer that is genuinely delivering 45-50 fps.
+    const pressured = this.windowFps < targetFps * QUALITY_FLOOR;
+    const cannotHoldCadence = this.windowFps < targetFps * PACE_FLOOR;
+    this._paceBadStreak = cannotHoldCadence ? this._paceBadStreak + 1 : 0;
     if (this._climbCooldown > 0) this._climbCooldown--;
 
-    if (missed) {
-      this._goodStreak = 0;
-      if (++this._badStreak < 2) return;
-      this._badStreak = 0;
-      if (this._paceProbing) this._paceDown(true);          // the probe failed
-      else if (this.enabled && this.tierIndex > 0) this._shift(-1);
-      else if (this.paceStep === 1) this._paceDown(false);
-      return;
-    }
-
-    this._badStreak = 0;
-    this._goodStreak = clean ? this._goodStreak + 1 : 0;
-
     if (this._paceProbing) {
-      // Two clean windows at full rate is the probe passing. The retry delay
-      // resets with it, so a later thermal dip is not punished with the
-      // five-minute wait a run of failures had built up.
-      if (this._goodStreak >= 2) {
+      if (cannotHoldCadence) {
+        this._goodStreak = 0;
+        if (this._paceBadStreak >= PACE_BAD_WINDOWS) this._paceDown(true);
+      } else if (++this._goodStreak >= 2) {
+        // A recovered 45-55 fps is still materially smoother than forcing 30.
+        // Accept the probe unless full cadence is severely and persistently
+        // unavailable; quality adaptation can handle lesser pressure.
         this._paceProbing = false;
         this._paceRetry = PACE_RETRY;
         this._goodStreak = 0;
       }
       return;
     }
+
+    if (pressured) {
+      this._goodStreak = 0;
+      if (++this._badStreak >= 2) {
+        this._badStreak = 0;
+        if (this.enabled && this.tierIndex > 0) {
+          this._shift(-1);
+          return;
+        }
+      }
+      if (cannotHoldCadence && this._paceBadStreak >= PACE_BAD_WINDOWS
+          && this.paceStep === 1) this._paceDown(false);
+      return;
+    }
+
+    this._badStreak = 0;
+    this._goodStreak = clean ? this._goodStreak + 1 : 0;
 
     if (this.paceStep > 1 && clean && --this._paceWait <= 0) {
       this._paceUp();
@@ -429,9 +899,13 @@ export class PerfMonitor {
     this.tierIndex = next;
     this.tier = TIERS[next];
     this.onTierChange?.(this.preset, this.tier);
+    this._recordDiagnosticEvent('tier', { tier: this.tier });
   }
 
   _paceDown(fromProbe) {
+    const triggerFps = this.windowFps;
+    const triggerLossPct = this.windowLossPct;
+    const triggerP95Ms = this.p95;
     this._paceProbing = false;
     if (fromProbe) this._paceRetry = Math.min(PACE_RETRY_MAX, this._paceRetry * 4);
     else this._paceFloor = this.tierIndex;
@@ -446,6 +920,13 @@ export class PerfMonitor {
        from the top, this time against a 33 ms budget. */
     this._setTier(this.enabled ? this.maxTierIndex : this.tierIndex);
     this.onPaceChange?.(this.targetFps, true);
+    this._recordDiagnosticEvent('pace', {
+      targetFps: finite(this.targetFps, 1),
+      reason: fromProbe ? 'probe-failed' : 'missed-frames',
+      triggerFps: finite(triggerFps, 1),
+      triggerLossPct: finite(triggerLossPct, 1),
+      triggerP95Ms: finite(triggerP95Ms),
+    });
   }
 
   _paceUp() {
@@ -457,6 +938,7 @@ export class PerfMonitor {
     // immediately and tell us nothing about whether the device has recovered.
     this._setTier(this.enabled ? this._paceFloor : this.tierIndex);
     this.onPaceChange?.(this.targetFps, false);
+    this._recordDiagnosticEvent('pace-probe', { targetFps: finite(this.targetFps, 1) });
   }
 
   /** Every sample in the ring was taken under different conditions. Bin them. */
@@ -465,10 +947,14 @@ export class PerfMonitor {
     this.filled = 0;
     this._sinceDecision = 0;
     this._badStreak = 0;
+    this._paceBadStreak = 0;
     this._goodStreak = 0;
-    this._rawLow.fill(Infinity);
+    this._rawGapCount = 0;
+    this._rawGapIndex = 0;
     this.frameMs = this.frameIntervalMs;
     this.p95 = this.frameIntervalMs;
+    this.windowFps = this.targetFps;
+    this.windowLossPct = 0;
     this._lastPresent = 0;
   }
 
@@ -488,5 +974,7 @@ export class PerfMonitor {
     this.longFrames = 0;
     this.totalFrames = 0;
     this._restartLadder();
+    this._lastVsync = 0;
+    this._resetDiagnostics();
   }
 }

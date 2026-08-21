@@ -346,16 +346,18 @@ export class Arena {
              inside the cell, and the star is a radial falloff around that
              point. Same cost to within a hash, and the threshold now means
              exactly what it says. */
-          highp vec2 stC = vUv * vec2(700.0, 90.0);
-          highp vec2 stI = floor(stC);
-          vec2 stF = fract(stC);
-          float sHash = bmHashA(stI);
-          vec2 stP = vec2(0.26 + 0.48 * fract(sHash * 41.37),
-                          0.26 + 0.48 * fract(sHash * 97.11 + 0.317));
-          float star = step(0.9720, sHash) * smoothstep(0.30, 0.045, length(stF - stP));
-          float twk = 0.52 + 0.48 * sin(uTime * 2.1 + sHash * 90.0);
-          col += vec3(0.78, 0.85, 1.0) * star
-               * smoothstep(HOR + 0.150, HOR + 0.205, h) * twk * (1.0 - cloud * 0.80) * 0.64;
+               if (h > HOR + 0.150) {
+                  highp vec2 stC = vUv * vec2(700.0, 90.0);
+                  highp vec2 stI = floor(stC);
+                  vec2 stF = fract(stC);
+                  float sHash = bmHashA(stI);
+                  vec2 stP = vec2(0.26 + 0.48 * fract(sHash * 41.37),
+                                          0.26 + 0.48 * fract(sHash * 97.11 + 0.317));
+                  float star = step(0.9720, sHash) * smoothstep(0.30, 0.045, length(stF - stP));
+                  float twk = 0.52 + 0.48 * sin(uTime * 2.1 + sHash * 90.0);
+                  col += vec3(0.78, 0.85, 1.0) * star
+                         * smoothstep(HOR + 0.150, HOR + 0.205, h) * twk * (1.0 - cloud * 0.80) * 0.64;
+               }
 
           /* ---- the far end of the bowl ----------------------------------
              The stands geometry stops at z -100. Everything past that is
@@ -364,6 +366,7 @@ export class Arena {
           float deckTop = HOR + 0.088;
           float bowl = smoothstep(HOR - 0.078, HOR - 0.048, h)
                      * smoothstep(deckTop + 0.012, deckTop - 0.020, h);
+          if (bowl > 0.0) {
           float rowT = (h - (HOR - 0.062)) / 0.152;          // 0..1 up the far bank
 
           /* THIS IS A SEATING PLAN NOW, NOT A NOISE FIELD, and that is the
@@ -580,8 +583,8 @@ export class Arena {
              ONE factor, as everywhere else in this game: a per-channel clip
              walks Garantido's red toward orange exactly as it brightens. */
           float fbMx = max(max(stand.r, stand.g), stand.b);
-          float fbCap = 0.700 + 0.038 * (1.0 - exp(-max(0.0, fbMx - 0.700) / 0.038));
-          stand *= min(1.0, fbCap / max(fbMx, 0.0001));
+               float fbCap = 0.700 + 0.038 * (1.0 - exp(-max(0.0, fbMx - 0.700) / 0.038));
+               stand *= min(1.0, fbCap / max(fbMx, 0.0001));
           col = mix(col, stand, bowl);
 
           /* Camera flashes. A night stadium is measured by them — a couple of
@@ -600,6 +603,7 @@ export class Arena {
           float pop = step(0.9986, bmHashA(vec2(fCell * 0.017, floor(fPhase))))
                     * pow(1.0 - fract(fPhase), 4.0);
           col += vec3(1.0, 0.97, 0.92) * pop * bowl * 1.45;
+          }
 
           /* ---- THE PIER OVER THE JOINT ----------------------------------
              Two torcidas meeting is not a gradient — the segregation is real
@@ -643,6 +647,7 @@ export class Arena {
              seventeen, which on a 46-pixel object is a third of its width spent
              on each side dissolving into the crowd behind it. */
           float pierBody = smoothstep(PIER_HW + 0.00012, PIER_HW - 0.00012, pierU);
+          if (pierBody > 0.0) {
           float pierX = clamp(pierS / PIER_HW * 0.5 + 0.5, 0.0, 1.0);   // 0..1 across the face
           float pierTop = deckTop + 0.118;
           float pierA = pierBody * smoothstep(HOR - 0.090, HOR - 0.070, h)
@@ -699,6 +704,7 @@ export class Arena {
           // on it and the eye stops there rather than on the joint.
           col += mix(uFlood, torcida, 0.30) * pierBody
                * exp(-abs(h - pierTop) * 330.0) * (0.10 + lift * 0.13);
+         }
 
           /* ---- roof bays, mass, lit fascia ------------------------------
              Low frequency on purpose. The visible arc is only a tenth of the
@@ -1302,6 +1308,8 @@ export class Arena {
              a lit rig sitting above it rather than against a dark canopy. */
           float mass = smoothstep(roofY - 0.006, roofY + 0.004, h)
                      * smoothstep(roofY + 0.088, roofY + 0.062, h);
+          float pyl = bmBand(u * 132.0, 0.30, 0.12);
+          if (mass > 0.0) {
           float wallUp = clamp((h - roofY) / 0.088, 0.0, 1.0);
           /* THE SHADING GRADIENT HANGS OFF A SMOOTH DATUM, NOT off roofY, and
              this is the bay-seam trap all over again in a new place. roofY
@@ -1322,7 +1330,6 @@ export class Arena {
              LOW edge, where the whole lit bowl is shining up into it. */
           float wallUpS = clamp((h - (deckTop - 0.002)) / 0.088, 0.0, 1.0);
           float wallLit = 0.66 + 0.42 * pow(1.0 - wallUpS, 1.5);
-          float pyl = bmBand(u * 132.0, 0.30, 0.12);
           float wallGrime = 0.86 + 0.24 * bmNoiseA(vec2(u * 310.0, wallUp * 6.0));
           /* Corrugation. 1100 ribs around the ring is 2.4 device pixels each,
              which is under Nyquist for a hard edge and exactly right for a
@@ -1375,6 +1382,7 @@ export class Arena {
           col = mix(col, massC, mass * 0.94);
           col = mix(col, massC * 0.42 + uHaze * 0.6, mass * pyl * 0.72);
           col += uFlood * mass * pyl * 0.030;
+          }
 
           /* How much light this stretch of fascia is getting. The rigs stand ON
              it, so it SCALLOPS — brightest directly under a fixture, falling
@@ -1384,10 +1392,6 @@ export class Arena {
              variation along a run that previously had none. It never reaches
              zero: a fascia that went dark between fixtures would be the same
              ruled line with gaps chopped in it. */
-          float scallop = 0.32 + 0.68 * pow(max(0.0, 1.0 - abs(fract(rigU) - 0.5) * 2.0), 1.5);
-          float grime = 0.74 + 0.40 * bmNoiseA(vec2(u * 240.0, 7.0));
-          float run = mix(0.30, 1.0, bh2 * bh2) * scallop * grime * (1.0 - pyl * 0.55);
-
           /* The profile. Asymmetric on purpose: a soft drip edge at the bottom
              and an exponential decay UP the face, rather than two smoothsteps
              meeting at a plateau. The plateau is what made it read as blown —
@@ -1396,6 +1400,12 @@ export class Arena {
              the drip edge and is down to a twentieth 25 px up. */
           float face = (h - roofY) / 0.019;
           float fascia = smoothstep(-0.16, 0.16, face) * exp(-max(0.0, face) * 3.0);
+          float wash = exp(-max(0.0, roofY - h) * 150.0)
+                     * smoothstep(roofY + 0.006, roofY - 0.001, h);
+          if (fascia > 0.0 || wash > 0.0) {
+          float scallop = 0.32 + 0.68 * pow(max(0.0, 1.0 - abs(fract(rigU) - 0.5) * 2.0), 1.5);
+          float grime = 0.74 + 0.40 * bmNoiseA(vec2(u * 240.0, 7.0));
+          float run = mix(0.30, 1.0, bh2 * bh2) * scallop * grime * (1.0 - pyl * 0.55);
           // The concrete is always there; only the LIGHT on it scallops.
           col = mix(col, uHaze * 0.80, fascia * 0.60);
           col += mix(uFlood, torcida, 0.45) * fascia * run * (0.13 + lift * 0.20);
@@ -1404,9 +1414,8 @@ export class Arena {
              this the lit edge simply stopped dead against dark seating, which
              is the other half of what made it a seam: the eye reads a boundary
              with nothing on either side of it as a cut. */
-          float wash = exp(-max(0.0, roofY - h) * 150.0)
-                     * smoothstep(roofY + 0.006, roofY - 0.001, h);
           col += mix(uFlood, torcida, 0.62) * wash * run * (0.030 + lift * 0.055);
+          }
 
           /* ---- floodlight rigs and their shafts -------------------------
              These used to be a lamp grid plus one exponential halo, and the
@@ -1775,8 +1784,8 @@ export class Arena {
              else in this game: a per-channel clip walks Garantido's red toward
              orange exactly as it brightens. */
           float pMx = max(max(pCol.r, pCol.g), pCol.b);
-          float pCap = 0.460 + 0.180 * (1.0 - exp(-max(0.0, pMx - 0.460) / 0.180));
-          pCol *= min(1.0, pCap / max(pMx, 0.0001));
+               float pCap = 0.460 + 0.180 * (1.0 - exp(-max(0.0, pMx - 0.460) / 0.180));
+               pCol *= min(1.0, pCap / max(pMx, 0.0001));
 
           // Nobody sits in the gangway. The aisle band is the one the terraces
           // above already paint, so the painted seats stop exactly where the
@@ -2930,12 +2939,15 @@ export class Arena {
              thing is. The cocar is a scalloped half-disc: the cosine on its
              radius is the only thing making it read as feathers rather than as
              a bigger head at the twelve pixels it will ever get. */
-          vec2 hq = q - headC;
-          float cap = min(bmRoundRect(hq - vec2(0.0, headR * 0.58), vec2(headR * 1.05, headR * 0.34), 0.03),
-                          bmRoundRect(hq - vec2(headR * 0.95, headR * 0.30), vec2(headR * 0.72, headR * 0.13), 0.02));
-          float cocar = max(length(hq) - headR * abs(vProp.x) * (1.55 + 1.05 * cos(hq.x * 30.0)),
-                            -(hq.y - headR * 0.25));
-          float hatD = mix(1.0, mix(cap, cocar, step(0.0, vProp.x)), step(0.02, abs(vProp.x)));
+               float hatD = 1.0;
+               if (abs(vProp.x) >= 0.02) {
+                  vec2 hq = q - headC;
+                  float cap = min(bmRoundRect(hq - vec2(0.0, headR * 0.58), vec2(headR * 1.05, headR * 0.34), 0.03),
+                                          bmRoundRect(hq - vec2(headR * 0.95, headR * 0.30), vec2(headR * 0.72, headR * 0.13), 0.02));
+                  float cocar = max(length(hq) - headR * abs(vProp.x) * (1.55 + 1.05 * cos(hq.x * 30.0)),
+                                             -(hq.y - headR * 0.25));
+                  hatD = mix(cap, cocar, step(0.0, vProp.x));
+               }
 
           /* ---- the cloth ------------------------------------------------
              THE REVIEW: "no white flags or towels... the reviewer sees raised
@@ -2969,22 +2981,25 @@ export class Arena {
              hoist. The rival bank gets a third of it, because the same rig
              lights both halves of the Bumbódromo but only one of them is
              singing. */
-          float surge = clamp(uHype * 0.55 + uUnison * 0.85, 0.0, 1.0) * (1.0 - seated * 0.62);
           vec2 hand = shoulder + dir * 1.02;
-          float wv = sin(vProp.w + tilt * 4.0);
-          float hoist = mix(0.26, 0.32, towel) + surge * 0.055;
-          vec2 cCen = vec2(mix(0.15, 0.0, towel) * sign(mirror), hand.y + hoist);
-          float cAng = (tilt - 0.5) * 1.05 + wv * (0.09 + 0.15 * surge);
-          float cc = cos(cAng), ss = sin(cAng);
-          vec2 cq = q - cCen;
-          cq = vec2(cq.x * cc + cq.y * ss, cq.y * cc - cq.x * ss);
-          vec2 cHalf = mix(vec2(0.150, 0.115), vec2(0.235 + 0.040 * surge, 0.140), towel);
-          float clothD = bmRoundRect(cq, cHalf, 0.022);
-          // The pole. A flag with no pole beside it reads as a sticker
-          // floating next to somebody's ear, and a hoisted towel needs the two
-          // arms under it or it looks like it is levitating.
-          clothD = min(clothD, bmSeg(q, hand, cCen - vec2(0.0, cHalf.y * 0.35)) - 0.013);
-          float flagD = mix(1.0, clothD, cloth);
+               float wv = 0.0;
+               float flagD = 1.0;
+               if (cloth > 0.5) {
+                  float surge = clamp(uHype * 0.55 + uUnison * 0.85, 0.0, 1.0) * (1.0 - seated * 0.62);
+                  wv = sin(vProp.w + tilt * 4.0);
+                  float hoist = mix(0.26, 0.32, towel) + surge * 0.055;
+                  vec2 cCen = vec2(mix(0.15, 0.0, towel) * sign(mirror), hand.y + hoist);
+                  float cAng = (tilt - 0.5) * 1.05 + wv * (0.09 + 0.15 * surge);
+                  float cc = cos(cAng), ss = sin(cAng);
+                  vec2 cq = q - cCen;
+                  cq = vec2(cq.x * cc + cq.y * ss, cq.y * cc - cq.x * ss);
+                  vec2 cHalf = mix(vec2(0.150, 0.115), vec2(0.235 + 0.040 * surge, 0.140), towel);
+                  float clothD = bmRoundRect(cq, cHalf, 0.022);
+                  // The pole. A flag with no pole beside it reads as a sticker
+                  // floating next to somebody's ear, and a hoisted towel needs the two
+                  // arms under it or it looks like it is levitating.
+                  flagD = min(clothD, bmSeg(q, hand, cCen - vec2(0.0, cHalf.y * 0.35)) - 0.013);
+               }
           // Which pixels ARE cloth. Hoisted out of the material mix below
           // because the lighting needs it too, not just the colour.
           float onCloth = smoothstep(0.012, -0.012, flagD - min(body, limbs));
@@ -3000,10 +3015,14 @@ export class Arena {
           float soft = 0.030 + fade * 0.14;
           float a = smoothstep(soft, -soft * 0.30, d);
 
-          vec2 lampP = q - hand;
-          float lampD = length(lampP);
-          float lamp = smoothstep(0.085, 0.0, lampD) * vLit.y;
-          float flash = vProp.z * exp(-length(q - vec2(0.0, 0.70)) * 8.0);
+               float lampD = 99.0;
+               float lamp = 0.0;
+               if (vLit.y > 0.0) {
+                  lampD = length(q - hand);
+                  lamp = smoothstep(0.085, 0.0, lampD) * vLit.y;
+               }
+               float flash = 0.0;
+               if (vProp.z > 0.0) flash = vProp.z * exp(-length(q - vec2(0.0, 0.70)) * 8.0);
 
           // Early out before any shading: a person fills about a quarter of
           // their own quad, and there are nine thousand of the quads.
@@ -3095,8 +3114,8 @@ export class Arena {
           float hair = smoothstep(-0.014, 0.010, q.y - part) * smoothstep(0.014, -0.006, head);
           mat = mix(mat, vSkinC * (0.19 + 0.15 * fract(headR * 617.0)), hair * 0.92);
 
-          mat = mix(mat, mix(vShirt * 0.75 + uFlood * 0.10, mix(uFlood, vShirt, 0.40), step(0.0, vProp.x)),
-                    smoothstep(0.012, -0.012, hatD - min(body, limbs)));
+               mat = mix(mat, mix(vShirt * 0.75 + uFlood * 0.10, mix(uFlood, vShirt, 0.40), step(0.0, vProp.x)),
+                              smoothstep(0.012, -0.012, hatD - min(body, limbs)));
           /* Cloth is PALE, because the thing you see from the far side of the
              Bumbódromo is thousands of white towels, not thousands of red ones.
              It keeps a seventh of its owner's shirt so the sea is not a uniform
@@ -3115,9 +3134,9 @@ export class Arena {
              head at 34 to 48 — three to four times the value, where before it
              was within a code value or two and the eye had nothing to separate
              them with. */
-          vec3 clothC = mix(vec3(0.91, 0.92, 0.93), vShirt * 1.20, 0.14)
-                      * (0.46 + 0.36 * (0.5 + 0.5 * wv));
-          mat = mix(mat, clothC, onCloth);
+               vec3 clothC = mix(vec3(0.91, 0.92, 0.93), vShirt * 1.20, 0.14)
+                                 * (0.46 + 0.36 * (0.5 + 0.5 * wv));
+               mat = mix(mat, clothC, onCloth);
 
           /* THE LEVELS. Every coefficient from here to the haze fade is a
              little over twice what it was, and the reason is the same one the
@@ -3174,8 +3193,8 @@ export class Arena {
              The divide is a real cost in a shader that runs over both banks,
              but the alternative (carrying a second varying) costs a varying
              slot the crowd does not have — it is at eight of eight. */
-          vec3 sHue = vShirt / max(0.02, max(max(vShirt.r, vShirt.g), vShirt.b));
-          vec3 awayLamp = mix(sHue * 0.92, uFlood, 0.15);
+               vec3 sHue = vShirt / max(0.02, max(max(vShirt.r, vShirt.g), vShirt.b));
+               vec3 awayLamp = mix(sHue * 0.92, uFlood, 0.15);
 
           /* House light: the floods themselves, not the shirt reflecting them.
              The rival bank is nothing but a deep blue times a small number and
@@ -3344,8 +3363,8 @@ export class Arena {
              shirt, every towel crest and every lit head in the building, so
              nothing else in the shader moves by a code value. */
           float cMx = max(max(col.r, col.g), col.b);
-          float cCap = 0.80 + 0.14 * (1.0 - exp(-max(0.0, cMx - 0.80) / 0.14));
-          col *= min(1.0, cCap / max(cMx, 0.0001));
+               float cCap = 0.80 + 0.14 * (1.0 - exp(-max(0.0, cMx - 0.80) / 0.14));
+               col *= min(1.0, cCap / max(cMx, 0.0001));
 
           gl_FragColor = vec4(col, clamp(a * (0.86 + fade * 0.14) + lamp + flash * 0.6, 0.0, 1.0));
         }

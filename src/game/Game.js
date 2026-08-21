@@ -157,6 +157,9 @@ export class Game {
       (preset) => this._applyQuality(preset),
       () => this._applyPace(),
     );
+    this._performanceGpu = null;
+    this.perf.attachRenderer(this.stage.renderer);
+    this.perf.setSnapshotProvider(() => this._performanceSnapshot());
 
     /* ---- scene graph ---- */
     this.arena = new Arena(this.theme);
@@ -217,6 +220,7 @@ export class Game {
     this._strayT = 0;                 // input time of the last billed stray, any lane
     this._strayLaneT = new Float64Array(8);   // ...and per lane
     this.debugEl = document.getElementById('debug');
+    this._debugNextAt = 0;
     this.autoplay = false;            // attract / stress mode
     this._countIn = 99;
     this.unison = 0;                  // 0..1 crowd chanting together
@@ -231,6 +235,72 @@ export class Game {
   /* ==================================================================== */
   /* setup                                                                */
   /* ==================================================================== */
+
+  _performanceSnapshot() {
+    const renderer = this.stage.renderer;
+    const gl = renderer.getContext();
+    if (!this._performanceGpu) {
+      try {
+        const debug = gl.getExtension('WEBGL_debug_renderer_info');
+        this._performanceGpu = {
+          vendor: gl.getParameter(debug?.UNMASKED_VENDOR_WEBGL || gl.VENDOR),
+          renderer: gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL || gl.RENDERER),
+          version: gl.getParameter(gl.VERSION),
+          shadingLanguage: gl.getParameter(gl.SHADING_LANGUAGE_VERSION),
+          maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+          maxSamples: gl.getParameter(gl.MAX_SAMPLES),
+        };
+      } catch (error) {
+        this._performanceGpu = { error: error?.message || String(error) };
+      }
+    }
+    const info = renderer.info;
+    return {
+      game: {
+        state: this.state,
+        songId: this.chart?.id || null,
+        difficulty: this.chart?.difficulty || null,
+        playStyle: this.playStyle,
+        songTime: Number.isFinite(this.songTime) ? +this.songTime.toFixed(2) : null,
+        chartNotes: this.chart?.notes?.length || 0,
+      },
+      renderer: {
+        cssWidth: this.stage.width,
+        cssHeight: this.stage.height,
+        bufferWidth: gl.drawingBufferWidth,
+        bufferHeight: gl.drawingBufferHeight,
+        pixelRatio: this.stage.pixelRatio,
+        bloom: this.stage.post.enabled,
+        calls: info.render.calls,
+        triangles: info.render.triangles,
+        points: info.render.points,
+        lines: info.render.lines,
+        geometries: info.memory.geometries,
+        textures: info.memory.textures,
+        programs: info.programs?.length ?? null,
+        contextLost: gl.isContextLost(),
+        gpu: this._performanceGpu,
+      },
+      audio: {
+        state: audio.ctx?.state || null,
+        sampleRate: audio.ctx?.sampleRate || null,
+        baseLatencyMs: Number.isFinite(audio.ctx?.baseLatency) ? +(audio.ctx.baseLatency * 1000).toFixed(2) : null,
+        outputLatencyMs: +(audio.outputLatency * 1000).toFixed(2),
+        mediaChannel: audio.onMediaChannel,
+        ...audio.diagnostics,
+      },
+      runtime: {
+        domNodes: document.getElementsByTagName('*').length,
+        activeRolls: this._rolls.size,
+        pendingSwipes: this._pendingSwipe.size,
+        activeHolds: this.judge.activeHolds.filter(Boolean).length,
+        gamepadPolling: !!this.gamepad._raf,
+        debugPanel: !!settings.get('debug'),
+        inputLatencyMs: +this.stats.inputLatencyMs.toFixed(2),
+        lastJudgeWorkMs: +this.stats.judgeMs.toFixed(2),
+      },
+    };
+  }
 
   _applyQuality(preset) {
     this.stage.setQuality({ ...preset, bloom: preset.bloom && settings.get('bloom') });
@@ -943,7 +1013,6 @@ export class Game {
     this.hud.missWindowMs = WINDOWS.miss * 1000;
     this.lyrics.setChart(chart);
     this.hud.show();
-    this.perf.reset();
     this.applySettings();
     onLoadProgress?.(0.16, 'setup');
 
@@ -975,6 +1044,8 @@ export class Game {
 
     audio.startCrowd(0.14);
     audio.setPercussionBrightness(1);
+    this.perf.reset();
+    audio.resetDiagnostics();
 
     this.conductor.start(chart.leadIn);
     // Beat 0 of the chart is sample 0 of the master: the transcription measured
@@ -1130,6 +1201,7 @@ export class Game {
     // timestamped off the pointer event, so judgment accuracy does not move
     // with the frame rate.
     if (!this.perf.presentDue(now)) return;
+    const workStart = performance.now();
 
     const rawDt = now - this._lastFrame;
     this._lastFrame = now;
@@ -1137,7 +1209,14 @@ export class Game {
     this.perf.sample(rawDt);
 
     if (this.state === 'paused') {
+      const renderStart = performance.now();
+      this.perf.beginGpuFrame();
       this.stage.render(now * 0.001);
+      this.perf.endGpuFrame();
+      const workEnd = performance.now();
+      this.perf.recordFrameWork(
+        workEnd - workStart, renderStart - workStart, 0, workEnd - renderStart, this.state,
+      );
       return;
     }
 
@@ -1215,6 +1294,7 @@ export class Game {
     comp.uBloom.value = 0.34 + this.hype * 0.22 + this.pulse * 0.16;
 
     /* ---------------- HUD ---------------- */
+    const hudStart = performance.now();
     this.hud.setScore(this.scoring.displayScore);
     this.hud.setCombo(this.scoring.combo, this.scoring.fever);
     this.hud.setProgress(clamp(st / chart.duration, 0, 1));
@@ -1239,9 +1319,20 @@ export class Game {
     this.lyrics.update(st);
 
     /* ---------------- draw ---------------- */
+    const renderStart = performance.now();
+    this.perf.beginGpuFrame();
     this.stage.render(st);
+    this.perf.endGpuFrame();
+    const workEnd = performance.now();
+    this.perf.recordFrameWork(
+      workEnd - workStart,
+      hudStart - workStart,
+      renderStart - hudStart,
+      workEnd - renderStart,
+      this.state,
+    );
 
-    if (settings.get('debug')) this._drawDebug(rawDt, st);
+    if (settings.get('debug')) this._drawDebug(now, st);
   }
 
   _sectionEnergy(beat) {
@@ -1372,9 +1463,15 @@ export class Game {
     }
   }
 
-  _drawDebug(rawDt, st) {
+  _drawDebug(now, st) {
+    if (now < this._debugNextAt) return;
+    this._debugNextAt = now + 500;
     const p = this.perf;
     const s = this.scoring;
+    const diag = p.latestDiagnostic;
+    const cpu = diag?.cpuMs;
+    const gpu = diag?.gpuMs;
+    const totals = p.diagnosticTotals;
     const jank = p.totalFrames ? ((p.longFrames / p.totalFrames) * 100).toFixed(1) : '0.0';
     // Judged against the cadence the pacer is actually holding, not a fixed
     // 16.7: at half rate a 33 ms frame is on time, not a dropped one.
@@ -1383,6 +1480,8 @@ export class Game {
     this.debugEl.innerHTML =
       `<b class="${cls}">${p.fps.toFixed(0)} fps  p95 ${p.p95.toFixed(1)}ms</b>\n` +
       `mode ${this.playStyle}  tier ${p.tier}  pace ${p.targetFps.toFixed(0)}${p.paced ? '½' : ''}/${p.refreshHz.toFixed(0)}Hz  dpr ${this.stage.pixelRatio.toFixed(2)}  jank ${jank}%\n` +
+      `cpu95 ${cpu?.total.p95 ?? '—'}ms  logic ${cpu?.logic.p95 ?? '—'}  hud ${cpu?.hud.p95 ?? '—'}  submit ${cpu?.renderSubmit.p95 ?? '—'}\n` +
+      `gpu95 ${gpu?.p95 ?? (p.gpuTimerSupported ? '…' : 'n/a')}ms  vsync miss ${totals.missedVsyncs}  long ${totals.longTasks}\n` +
       `draws ${this.stage.renderer.info.render.calls}  tris ${(this.stage.renderer.info.render.triangles / 1000).toFixed(1)}k\n` +
       `sync ${this.conductor.syncErrorMs.toFixed(2)}ms  resync ${this.conductor.resyncCount}\n` +
       `outLat ${(audio.outputLatency * 1000).toFixed(1)}ms  off ${settings.get('audioOffsetMs')}ms  ${audio.onMediaChannel ? 'mídia' : 'campainha'}\n` +

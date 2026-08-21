@@ -124,6 +124,8 @@ export class AudioEngine {
     this._songBufs = null;     // { backing, drums } decoded stems
     this._songSrc = [];        // live stem sources, so they can be stopped
     this._songKey = '';        // which song is decoded right now
+    this._activeVoices = 0;
+    this._peakVoices = 0;
   }
 
   /* ------------------------------------------------------------------ */
@@ -507,6 +509,20 @@ export class AudioEngine {
 
   get songLoaded() { return !!this._songBufs; }
 
+  resetDiagnostics() {
+    this._peakVoices = this._activeVoices;
+  }
+
+  get diagnostics() {
+    return {
+      activeTransientVoices: this._activeVoices,
+      peakTransientVoices: this._peakVoices,
+      songSources: this._songSrc.length,
+      crowdSource: this._crowdSource ? 1 : 0,
+      decodedBuffers: Object.keys(this.buffers).length + (this._songBufs ? 2 : 0),
+    };
+  }
+
   /**
    * Start both stems locked to one clock.
    *
@@ -594,6 +610,8 @@ export class AudioEngine {
     }
 
     src.start(when);
+    this._activeVoices++;
+    this._peakVoices = Math.max(this._peakVoices, this._activeVoices);
     /* `duration` on its own is a hard stop, and cutting a sustained voice mid-
        cycle is a click. Anything that wants to be shortened wants a release
        too, so the two travel together: ramp the voice down over the last
@@ -609,7 +627,14 @@ export class AudioEngine {
       }
       src.stop(when + o.duration);
     }
-    src.onended = () => { try { g.disconnect(); src.disconnect(); } catch { /* already gone */ } };
+    let active = true;
+    src.onended = () => {
+      if (active) {
+        active = false;
+        this._activeVoices = Math.max(0, this._activeVoices - 1);
+      }
+      try { g.disconnect(); src.disconnect(); } catch { /* already gone */ }
+    };
     return src;
   }
 

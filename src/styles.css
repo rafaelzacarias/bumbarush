@@ -1248,8 +1248,13 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   text-shadow: 0 0 20px var(--side-glow), 0 3px 0 #08060d;
 }
 .combo-word { display: none; }
-.combo-stack.pop { animation: comboPop .18s cubic-bezier(.2,1.6,.4,1); }
-@keyframes comboPop {
+.combo-stack.pop-a { animation: comboPopA .18s cubic-bezier(.2,1.6,.4,1); }
+.combo-stack.pop-b { animation: comboPopB .18s cubic-bezier(.2,1.6,.4,1); }
+@keyframes comboPopA {
+  0% { transform: translate(-50%,0) scale(1.28) }
+  100% { transform: translate(-50%,0) scale(1) }
+}
+@keyframes comboPopB {
   0% { transform: translate(-50%,0) scale(1.28) }
   100% { transform: translate(-50%,0) scale(1) }
 }
@@ -1282,13 +1287,20 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   opacity: 0; will-change: transform, opacity;
   text-shadow: 0 2px 8px rgba(0,0,0,.55);
 }
-.popup.go > i { animation: popRise .62s cubic-bezier(.15,.85,.3,1) forwards; }
+.popup.go-a > i { animation: popRiseA .62s cubic-bezier(.15,.85,.3,1) forwards; }
+.popup.go-b > i { animation: popRiseB .62s cubic-bezier(.15,.85,.3,1) forwards; }
 .popup > i > u {
   display: block; text-decoration: none;
   font-size: .40em; letter-spacing: .22em; opacity: .72;
   margin-top: .1em;
 }
-@keyframes popRise {
+@keyframes popRiseA {
+  0%   { opacity: 0; transform: translate(-50%,-50%) scale(.55) }
+  18%  { opacity: 1; transform: translate(-50%,-72%) scale(1.16) }
+  36%  { opacity: 1; transform: translate(-50%,-80%) scale(1) }
+  100% { opacity: 0; transform: translate(-50%,-150%) scale(.92) }
+}
+@keyframes popRiseB {
   0%   { opacity: 0; transform: translate(-50%,-50%) scale(.55) }
   18%  { opacity: 1; transform: translate(-50%,-72%) scale(1.16) }
   36%  { opacity: 1; transform: translate(-50%,-80%) scale(1) }

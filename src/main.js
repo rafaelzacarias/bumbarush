@@ -738,6 +738,66 @@ bindSelect('opt-quality', 'qualityTier', (v) => {
 bindToggle('opt-debug', 'debug', (v) => $('debug').classList.toggle('hidden', !v));
 bindToggle('opt-analytics', 'analytics', (v) => analytics.setEnabled(v));
 
+function performanceReport() {
+  if (!game) return null;
+  return game.perf.report({
+    app: {
+      name: 'Bumbá Rush',
+      version: __APP_VERSION__,
+      buildDate: __BUILD_DATE__,
+      buildId: __BUILD_ID__,
+      language: language(),
+    },
+    settings: {
+      quality: settings.get('qualityTier'),
+      bloom: settings.get('bloom'),
+      screenShake: settings.get('shake'),
+      haptics: settings.get('haptics'),
+      difficulty: settings.get('difficulty'),
+      playStyle: settings.get('playStyle'),
+    },
+  });
+}
+
+function setPerformanceReportStatus(key) {
+  const button = $('btn-perf-report');
+  button.textContent = t(key);
+  clearTimeout(button._statusTimer);
+  button._statusTimer = setTimeout(() => {
+    button.textContent = t('options.performanceReport');
+  }, 2400);
+}
+
+async function exportPerformanceReport() {
+  const report = performanceReport();
+  if (!report) return;
+  const json = JSON.stringify(report, null, 2);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const filename = `bumba-rush-performance-${stamp}.json`;
+  const file = new File([json], filename, { type: 'application/json' });
+
+  try {
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file] });
+      setPerformanceReportStatus('options.performanceShared');
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setPerformanceReportStatus('options.performanceDownloaded');
+  } catch (error) {
+    if (error?.name === 'AbortError') return;
+    console.error('[perf-report]', error);
+    setPerformanceReportStatus('options.performanceFailed');
+  }
+}
+
+$('btn-perf-report').addEventListener('click', () => void exportPerformanceReport());
+
 /* ========================================================================== */
 /* pause                                                                      */
 /* ========================================================================== */
@@ -1124,6 +1184,7 @@ window.__BM__ = {
   haptics,
   bus,
   qa: null,
+  performanceReport,
   /**
    * @param {string} which a song id, or a side (picks that boi's first toada)
   * @param {{autoplay?:boolean, seek?:number, difficulty?:'normal'|'hard', playStyle?:'classic'|'bateria'}} opts

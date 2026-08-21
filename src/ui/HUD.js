@@ -61,7 +61,7 @@ export class HUD {
       const inner = document.createElement('i');
       d.appendChild(inner);
       this.el.popupLayer.appendChild(d);
-      this._pool.push({ node: d, inner, busy: 0 });
+      this._pool.push({ node: d, inner, busy: 0, flip: false });
     }
 
     this.pads = {};
@@ -71,6 +71,7 @@ export class HUD {
 
     this._lastScore = -1;
     this._lastCombo = -1;
+    this._comboPopFlip = false;
     this._lastProgress = -1;
     this._flash = 0;
     this._drawAcc = 0;
@@ -138,9 +139,9 @@ export class HUD {
     stack.classList.add('on');
     stack.classList.toggle('fever', !!fever);
     if (n > prev) {
-      stack.classList.remove('pop');
-      void stack.offsetWidth;      // force reflow so the animation restarts
-      stack.classList.add('pop');
+      this._comboPopFlip = !this._comboPopFlip;
+      stack.classList.remove('pop-a', 'pop-b');
+      stack.classList.add(this._comboPopFlip ? 'pop-a' : 'pop-b');
     }
     // The caption stays "COMBO" at every level. Fever used to relabel it
     // "FEBRE!", which meant the one number the player tracks all run changed
@@ -181,11 +182,9 @@ export class HUD {
       u.textContent = t(lateness < 0 ? 'timing.early' : 'timing.late');
       p.inner.appendChild(u);
     }
-    p.node.className = `popup p-${cls}`;
+    p.flip = !p.flip;
+    p.node.className = `popup p-${cls} ${p.flip ? 'go-a' : 'go-b'}`;
     p.node.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-    p.node.classList.remove('go');
-    void p.node.offsetWidth;
-    p.node.classList.add('go');
   }
 
   /** Feed the peripheral timing meter. `d` is signed ms (negative = early). */
@@ -519,7 +518,7 @@ export class HUD {
     this._boost = 0;
     this._boostGlow = 0;
     this._timingAge.fill(99);
-    this.el.comboStack.classList.remove('on', 'fever');
+    this.el.comboStack.classList.remove('on', 'fever', 'pop-a', 'pop-b');
     for (const fx of FX_LIST) this.setPad(fx, 0, false, 0, false);
   }
 }
