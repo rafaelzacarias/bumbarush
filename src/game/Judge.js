@@ -35,12 +35,14 @@ export class Judge {
     /** @type {Array<object|null>} note currently being held per lane */
     this.activeHolds = [];
     this.assistEnabled = true;
+    this.zoneMode = false;
+    this.swipeMode = true;
   }
 
   setChart(chart) {
     this.chart = chart;
     this.cursor = 0;
-    this.activeHolds = new Array(chart.lanes).fill(null);
+    this.activeHolds = new Array(Math.max(2, chart.lanes)).fill(null);
   }
 
   reset() {
@@ -75,6 +77,7 @@ export class Judge {
    */
   findCandidate(lane, time, xFrac = -1) {
     const notes = this.chart.notes;
+    const zoneMode = this.zoneMode;
     let best = null;
     let bestAbs = Infinity;
 
@@ -83,15 +86,15 @@ export class Judge {
         const n = notes[i];
         const d = n.time - time;
         if (d > WINDOWS.miss + WINDOWS.swipeBonus) break;
-        if (n.lane !== ln || n.state !== 0) continue;
-        const w = n.type === 'swipe' ? WINDOWS.miss + WINDOWS.swipeBonus : WINDOWS.miss;
+        if ((zoneMode ? n.zone : n.lane) !== ln || n.state !== 0) continue;
+        const w = n.type === 'swipe' && this.swipeMode ? WINDOWS.miss + WINDOWS.swipeBonus : WINDOWS.miss;
         const abs = Math.abs(d) + penalty;
         if (Math.abs(d) <= w && abs < bestAbs) { bestAbs = abs; best = n; }
       }
     };
 
     scan(lane, 0);
-    if (!best && this.assistEnabled && xFrac >= 0) {
+    if (!best && !zoneMode && this.assistEnabled && xFrac >= 0) {
       const lanes = this.chart.lanes;
       const inLane = xFrac * lanes - lane;      // 0..1 position inside the lane
       if (inLane < 0.22 && lane > 0) scan(lane - 1, 0.020);
@@ -104,7 +107,7 @@ export class Judge {
     const a = Math.abs(delta);
     const b = isSwipe ? WINDOWS.swipeBonus : 0;
     if (a <= WINDOWS.perfect + b) return GRADE.PERFECT;
-    if (a <= WINDOWS.great + b) return GRADE.GREAT;
+    if (a <= (this.zoneMode ? WINDOWS.good : WINDOWS.great) + b) return GRADE.GREAT;
     if (a <= WINDOWS.good + b) return GRADE.GOOD;
     return GRADE.MISS;
   }
@@ -116,7 +119,7 @@ export class Judge {
       const n = notes[i];
       if (n.time > songTime - WINDOWS.miss) break;
       if (n.state !== 0) continue;
-      const w = n.type === 'swipe' ? WINDOWS.miss + WINDOWS.swipeBonus : WINDOWS.miss;
+      const w = n.type === 'swipe' && this.swipeMode ? WINDOWS.miss + WINDOWS.swipeBonus : WINDOWS.miss;
       if (songTime - n.time > w) {
         n.state = 2;
         n.grade = GRADE.MISS;

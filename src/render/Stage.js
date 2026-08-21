@@ -78,6 +78,9 @@ export class Stage {
     this._fov = 64;
 
     this._v = new THREE.Vector3();
+    this._raycaster = new THREE.Raycaster();
+    this._roadPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this._roadHit = new THREE.Vector3();
     this.resize();
   }
 
@@ -193,6 +196,22 @@ export class Stage {
     out.y = (-this._v.y * 0.5 + 0.5) * this.height;
     out.visible = this._v.z < 1;
     return out;
+  }
+
+  /** CSS pixels → the flat judgment plane in world space. */
+  screenToRoad(clientX, clientY, out) {
+    this._v.set(
+      (clientX / Math.max(1, this.width)) * 2 - 1,
+      1 - (clientY / Math.max(1, this.height)) * 2,
+      0,
+    );
+    this._raycaster.setFromCamera(this._v, this.camera);
+    const hit = this._raycaster.ray.intersectPlane(this._roadPlane, this._roadHit);
+    if (!hit) return false;
+    out.x = hit.x;
+    out.y = hit.y;
+    out.z = hit.z;
+    return true;
   }
 
   render(time) {

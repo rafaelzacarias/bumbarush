@@ -27,6 +27,7 @@ function commonProperties() {
   return {
     language: settings.get('language'),
     difficulty_preference: settings.get('difficulty'),
+    play_style_preference: settings.get('playStyle'),
     quality_preference: settings.get('qualityTier'),
     install_mode: installMode(),
     input_mode: inputMode(),
@@ -110,6 +111,7 @@ export function beginRun(chart) {
     song_id: chart.id,
     side: chart.side,
     difficulty: chart.difficulty,
+    play_style: chart.playStyle || settings.get('playStyle'),
     note_count: chart.notes?.length || 0,
     song_duration_s: Math.round(chart.duration || 0),
   });
@@ -124,6 +126,7 @@ export function completeRun({ failed, scoring, chart, perf }) {
     song_id: chart?.id,
     side: chart?.side,
     difficulty: chart?.difficulty,
+    play_style: chart?.playStyle || settings.get('playStyle'),
     failed: !!failed,
     rank: failed ? '9.0' : rank.rank,
     festival_score: Number(failed ? '9.0' : rank.rank),
@@ -140,6 +143,7 @@ export function completeRun({ failed, scoring, chart, perf }) {
     timing_spread_ms: Math.round(scoring.timingSpreadMs || 0),
     elapsed_s: run ? +((performance.now() - run.startedAt) / 1000).toFixed(1) : null,
     quality_tier: perf?.tier || null,
+    roll_ticks: scoring.rollTicks || 0,
   });
   currentRun = null;
 }
@@ -151,6 +155,7 @@ export function abandonRun(reason, chart = null) {
     song_id: chart?.id || currentRun.chartId,
     side: chart?.side || null,
     difficulty: chart?.difficulty || null,
+    play_style: chart?.playStyle || settings.get('playStyle'),
     reason,
     elapsed_s: +((performance.now() - currentRun.startedAt) / 1000).toFixed(1),
   });

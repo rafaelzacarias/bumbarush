@@ -159,6 +159,17 @@ async function warmup() {
     game.stage.render(0);
     await frame();
   }
+
+  const chart = red || blue;
+  if (chart) {
+    for (const style of ['bateria', 'classic']) {
+      game.highway.setStyle(style);
+      game.notes.setStyle(style);
+      game.notes.setChart(chart);
+      game.stage.render(0);
+      await frame();
+    }
+  }
 }
 
 const frame = () => new Promise((r) => requestAnimationFrame(r));
@@ -401,6 +412,7 @@ const diffOf = (s) => (wantsHard() && hasHard(s) ? 'hard' : 'normal');
 const hardOffered = (side) => songs.some((s) => s.side === side && hasHard(s));
 /** What the control is showing — hard collapses to normal if this boi has none. */
 const shownDiff = (side = currentSide) => (wantsHard() && hardOffered(side) ? 'hard' : 'normal');
+const shownStyle = () => settings.get('playStyle') === 'bateria' ? 'bateria' : 'classic';
 
 /** Note count for the chart that would actually load, falling back to the manifest's. */
 function noteCount(s) {
@@ -441,6 +453,31 @@ for (const b of diffBtns) {
     next.focus();
     setDifficulty(next.dataset.diff);
   });
+}
+
+const styleBtns = [...document.querySelectorAll('#style-seg [data-style]')];
+for (const b of styleBtns) {
+  b.addEventListener('click', () => setPlayStyle(b.dataset.style));
+  b.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const step = e.key === 'ArrowRight' ? 1 : -1;
+    const next = styleBtns[(styleBtns.indexOf(b) + step + styleBtns.length) % styleBtns.length];
+    next?.focus();
+    if (next) setPlayStyle(next.dataset.style);
+  });
+}
+
+function setPlayStyle(style) {
+  if (style !== 'classic' && style !== 'bateria') return;
+  settings.set('playStyle', style);
+  analytics.capture('play_style_changed', { play_style: style, side: currentSide });
+  syncPlayStyle();
+}
+
+function syncPlayStyle() {
+  const style = shownStyle();
+  for (const b of styleBtns) b.setAttribute('aria-pressed', b.dataset.style === style ? 'true' : 'false');
 }
 
 function setDifficulty(d) {
@@ -501,6 +538,7 @@ function showSongs(side) {
     : t('songs.empty');
   setSongsNote();
   syncDifficulty(side);
+  syncPlayStyle();
   list.replaceChildren();
 
   mine.forEach((s, i) => {
@@ -554,6 +592,7 @@ function beginSongLoading(song) {
   $('song-load-title').textContent = song.title;
   $('song-load-boi').textContent = song.side === 'caprichoso' ? 'CAPRICHOSO' : 'GARANTIDO';
   $('song-load-diff').textContent = t(diffOf(song) === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
+  $('song-load-style').textContent = t(`playStyle.${shownStyle()}`);
   updateSongLoading(0.04, 'songLoading.chart', true);
   show('song-loading');
 }
@@ -572,6 +611,7 @@ async function launch(id) {
     song_id: song.id,
     side: song.side,
     difficulty: diffOf(song),
+    play_style: shownStyle(),
     hard_chart_cached: !!hardCharts[id],
   });
   launchInFlight = true;
@@ -743,6 +783,7 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
     vocals: chart.vocals || '',
     credits: chart.credits || '',
     difficulty: chart.difficulty,
+    playStyle: game.playStyle,
     accuracy: scoring.accuracy * 100,
     maxCombo: scoring.maxCombo,
     perfect: scoring.counts[0],
@@ -778,6 +819,7 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   // Which chart was played. A score is only comparable against another score at
   // the same difficulty, so the number above never appears without this label.
   $('res-diff').textContent = t(chart?.difficulty === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
+  $('res-style').textContent = t(`playStyle.${game.playStyle === 'bateria' ? 'bateria' : 'classic'}`);
   drawTimingReport(scoring);
   setTimeout(() => show('results'), failed ? 250 : 900);
 });
@@ -788,6 +830,7 @@ $('btn-share-result').addEventListener('click', async () => {
     song_id: currentChart?.id || null,
     side: lastShareResult.side,
     difficulty: lastShareResult.difficulty,
+    play_style: lastShareResult.playStyle,
     rank: lastShareResult.rank,
   });
   const button = $('btn-share-result');
@@ -802,6 +845,7 @@ $('btn-share-result').addEventListener('click', async () => {
     analytics.capture('share_completed', {
       song_id: currentChart?.id || null,
       side: lastShareResult.side,
+      play_style: lastShareResult.playStyle,
       action: result.action,
     });
     if (result.action === 'cancelled') return;
@@ -811,6 +855,7 @@ $('btn-share-result').addEventListener('click', async () => {
     analytics.capture('share_failed', {
       song_id: currentChart?.id || null,
       side: lastShareResult.side,
+      play_style: lastShareResult.playStyle,
     });
     status.textContent = t('share.failed');
   } finally {
@@ -1081,7 +1126,7 @@ window.__BM__ = {
   qa: null,
   /**
    * @param {string} which a song id, or a side (picks that boi's first toada)
-   * @param {{autoplay?:boolean, seek?:number, difficulty?:'normal'|'hard'}} opts
+  * @param {{autoplay?:boolean, seek?:number, difficulty?:'normal'|'hard', playStyle?:'classic'|'bateria'}} opts
    */
   async start(which = 'garantido', opts = {}) {
     const song = charts[which] ? which : songs.find((s) => s.side === which)?.id;
@@ -1091,6 +1136,10 @@ window.__BM__ = {
     if (opts.difficulty) {
       settings.set('difficulty', opts.difficulty === 'hard' ? 'hard' : 'normal');
       syncDifficulty();
+    }
+    if (opts.playStyle) {
+      settings.set('playStyle', opts.playStyle === 'bateria' ? 'bateria' : 'classic');
+      syncPlayStyle();
     }
     const chart = await chartFor(song);
     if (!chart) throw new Error(`no chart for "${which}"`);

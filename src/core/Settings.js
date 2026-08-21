@@ -29,12 +29,14 @@ const DEFAULTS = {
      players who ever touch it. Songs that ship no hard chart fall back to
      their normal one, so this is a wish, never a guarantee. */
   difficulty: 'normal', // 'normal' | 'hard'
+  playStyle: 'classic', // 'classic' | 'bateria'
   language: 'pt',       // 'pt' | 'es' | 'en'
   analytics: true,      // anonymous product events; user can disable in AJUSTES
 };
 
 export const QUALITY_TIERS = ['auto', 'low', 'med', 'high'];
 export const DIFFICULTIES = ['normal', 'hard'];
+export const PLAY_STYLES = ['classic', 'bateria'];
 export const LANGUAGES = ['pt', 'es', 'en'];
 
 export const KEY_SCALE_MIN = 1.0;
@@ -62,6 +64,7 @@ class SettingsStore {
     // Same reasoning: an unknown difficulty would be looked up in the song
     // manifest's chart table and quietly resolve to no chart at all.
     if (!DIFFICULTIES.includes(this.data.difficulty)) this.data.difficulty = 'normal';
+    if (!PLAY_STYLES.includes(this.data.playStyle)) this.data.playStyle = 'classic';
     if (!LANGUAGES.includes(this.data.language)) this.data.language = 'pt';
   }
 

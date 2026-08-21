@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { BEND_CHUNK, NOISE_CHUNK } from './shaders.js';
 import {
-  FAR_Z, NEAR_Z, HIGHWAY_LEN, LANE_W, highwayWidth, JUDGE_Z,
-  DRUM_R, DRUM_R_MAX, DRUM_ASPECT,
+   FAR_Z, NEAR_Z, HIGHWAY_LEN, LANE_W, highwayWidth, JUDGE_Z, BATERIA_JUDGE_Z,
+   DRUM_R, DRUM_R_MAX, DRUM_ASPECT, BIG_DRUM_R, BIG_DRUM_HEAD, BIG_DRUM_RIM,
 } from './layout.js';
 
 /**
@@ -45,6 +45,7 @@ export class Highway {
       uFog: { value: theme.fog.clone() },
       uSide: { value: theme.key === 'caprichoso' ? 1 : 0 },
       uDrumR: { value: DRUM_R },                            // head radius, lane widths
+      uBigR: { value: BIG_DRUM_R },                         // BATERIA drum radius, world units
       uLaneHit: { value: new THREE.Vector4(0, 0, 0, 0) },   // per-lane afterglow
       // Strike time and strike strength are kept apart from the afterglow: the
       // glow decays, but the head's wobble has to be driven by how hard the
@@ -54,6 +55,7 @@ export class Highway {
     };
 
     this.material = new THREE.ShaderMaterial({
+         defines: { BM_BATERIA: 0 },
       uniforms: this.uniforms,
       transparent: false,
       depthWrite: true,
@@ -83,7 +85,7 @@ export class Highway {
         uniform highp float uSongTime;
         uniform float uScroll, uBeatUnits, uPulse, uBassPulse;
         uniform float uEnergy, uGalera, uLanes, uLaneW, uHalfW, uSide, uJudgeZ;
-        uniform float uDrumR;
+      uniform float uDrumR, uBigR;
         uniform vec4 uLaneHit, uLaneHitAmp;
         // highp: song time reaches 240s, and mediump quantises that to steps of
         // ~0.25s — the strike animation would advance in visible jumps by the
@@ -163,6 +165,13 @@ export class Highway {
           // the deck dishes slightly between channels; a perfectly flat span
           // gives the notes nothing to be lit against as they cross it
           float dish = smoothstep(0.10, 0.5, edge) * onField;
+#if BM_BATERIA
+          chanCore = 0.0;
+          chanGlow = 0.0;
+          chanAO = 0.0;
+          chanLip = 0.0;
+          dish = 0.0;
+#endif
 
           /* ---- scrolling beat grid ---- */
           float bz = (-z + uScroll) / max(uBeatUnits, 0.001);
@@ -191,12 +200,27 @@ export class Highway {
           float judge = smoothstep(6.5, 0.0, jd);
           float judgeCore = smoothstep(0.8, 0.0, jd);
 
-          // Everything nearer than the judgment line is dead screen space. Fade
-          // it hard: it is 25% of a phone display and it must not compete with
-          // the notes the player is reading.
+          // The single BATERIA drum reaches further toward the player, so its
+          // near fade begins beyond the shell rather than cutting through it.
+#if BM_BATERIA
+          float nearFade = 1.0 - smoothstep(4.9, 8.8, z - uJudgeZ) * 0.93;
+#else
           float nearFade = 1.0 - smoothstep(0.9, 4.6, z - uJudgeZ) * 0.93;
+#endif
 
           /* ---- per-lane strike state ---- */
+#if BM_BATERIA
+          float hitHead = uLaneHit.x;
+          float hitRim = uLaneHit.y;
+          float ampHead = uLaneHitAmp.x;
+          float ampRim = uLaneHitAmp.y;
+          float ageHead = clamp(uSongTime - uLaneHitT.x, 0.0, 8.0);
+          float ageRim = clamp(uSongTime - uLaneHitT.y, 0.0, 8.0);
+          float headWins = step(hitRim, hitHead);
+          float hitAmt = max(hitHead, hitRim);
+          float hitAmp = max(ampHead, ampRim);
+          float hitAge = mix(ageRim, ageHead, headWins);
+#else
           vec4 laneSel = vec4(step(abs(laneIdx - 0.0), 0.5), step(abs(laneIdx - 1.0), 0.5),
                               step(abs(laneIdx - 2.0), 0.5), step(abs(laneIdx - 3.0), 0.5));
           float hitAmt = dot(uLaneHit, laneSel);
@@ -204,6 +228,7 @@ export class Highway {
           // clamped so a lane that was never struck (t = -999) cannot feed a
           // huge argument into cos() and alias into a flicker
           float hitAge = clamp(uSongTime - dot(uLaneHitT, laneSel), 0.0, 8.0);
+#endif
           float hitGlow = hitAmt * smoothstep(9.0, 0.0, jd);
 
           /* ---- base surface ------------------------------------------
@@ -340,7 +365,11 @@ export class Highway {
              The depth axis is divided by DRUM_ASPECT because the camera meets
              the judgment plane at a shallow angle; without that a true circle
              painted on the road arrives on screen as a flat slot. */
+#if BM_BATERIA
+          vec2 dp = vec2(x, (z - uJudgeZ) / ${DRUM_ASPECT.toFixed(2)}) / max(uBigR, 0.001);
+#else
           vec2 dp = vec2(lf - 0.5, (z - uJudgeZ) / (uLaneW * ${DRUM_ASPECT.toFixed(2)}));
+#endif
 
           // A struck membrane does not simply grow and shrink back - it
           // overshoots and rings down. One damped cosine buys that, but a pure
@@ -361,7 +390,11 @@ export class Highway {
              pixels at the near row on a 19.5:9 phone. Four separate targets is
              a functional requirement; a slightly smaller head at the very
              largest key-size setting is a cheap way to buy it. */
+#if BM_BATERIA
+          float rEff = 1.0 + wob * 0.055;
+#else
           float rEff = min(uDrumR * (1.0 + wob * 0.22), 0.425);
+#endif
           float dr = length(dp) / rEff;
 
           /* ---- the trough the row stands in ---------------------------
@@ -385,12 +418,20 @@ export class Highway {
              brightest line on the road and the last place that can hide one.
              Ramping over a tenth of a lane puts the transition under that
              divider's own glow instead. */
+#if BM_BATERIA
+          float fieldSoft = 1.0;
+#else
           float fieldSoft = smoothstep(-0.02, 0.10, lanePos)
                           * smoothstep(uLanes + 0.02, uLanes - 0.10, lanePos);
+#endif
           float well = smoothstep(1.95, 1.02, dr) * fieldSoft;
           col *= 1.0 - well * 0.80;
 
+#if BM_BATERIA
+          if (dr < 1.6) {
+#else
           if (onField > 0.5 && dr < 1.6) {
+#endif
             // the epsilon keeps atan defined at the exact centre of the head,
             // where dp is (0,0) and some drivers hand back a NaN
             float ang = atan(dp.y, dp.x + 1e-6);
@@ -423,7 +464,11 @@ export class Highway {
                hard vertical seam through the row. Fading it out at the slice
                boundary, which moves with the key-size setting, is what keeps
                the offset legal. */
+#if BM_BATERIA
+            float edgeDr = 2.0;
+#else
             float edgeDr = 0.5 / rEff;
+#endif
             float sdr = length(dp - vec2(0.62, 0.78) * (rEff * 0.15)) / rEff;
             float drop = smoothstep(1.44, 0.92, sdr) * smoothstep(edgeDr, edgeDr - 0.35, dr) * 0.60;
             // The symmetric contact ring that used to live here is now the
@@ -466,7 +511,11 @@ export class Highway {
                8 and 10 rather than 6 and 8: a real floor tom carries 8 to 10,
                and the finer scallop still resolves at the ~140 device pixels
                a head spans at the near row. */
+#if BM_BATERIA
+            float lugs = 10.0;
+#else
             float lugs = 8.0 + 2.0 * mod(laneIdx, 2.0);
+#endif
             float ten = cos(ang * lugs);
             vec3 N = normalize(vec3(rd * slope + tg * ten * 0.11 * prof, 1.0));
 
@@ -668,10 +717,31 @@ export class Highway {
                landed hit push it much further over, so a hit is an event
                rather than a state. */
             float ledM = smoothstep(0.872, 0.912, dr) * smoothstep(0.968, 0.934, dr);
+#if BM_BATERIA
+            vec3 led = mix(uSecondary, vec3(1.0), 0.30)
+                     * (0.40 + 0.22 * uPulse + 0.55 * hitHead + 1.75 * hitRim);
+#else
             vec3 led = mix(uSecondary, vec3(1.0), 0.30) * (0.40 + 0.22 * uPulse + 1.60 * hitAmt);
+#endif
 
             vec3 drum = skin * head + led * ledM + hoop * hoopM
                       + lug * lugM + shell * shellM;
+
+#if BM_BATERIA
+            /* These are the hit boundaries too: the same constants classify
+               touch input after unprojection, so the player can trust the
+               visible split instead of learning an invisible tolerance. */
+            float zoneR = length(dp);
+            float couroM = smoothstep(${(BIG_DRUM_HEAD + 0.025).toFixed(3)}, ${(BIG_DRUM_HEAD - 0.025).toFixed(3)}, zoneR);
+            float aroM = smoothstep(${(BIG_DRUM_HEAD - 0.025).toFixed(3)}, ${(BIG_DRUM_HEAD + 0.025).toFixed(3)}, zoneR)
+                       * smoothstep(${(BIG_DRUM_RIM + 0.035).toFixed(3)}, ${(BIG_DRUM_RIM - 0.035).toFixed(3)}, zoneR);
+            float splitM = smoothstep(0.030, 0.0, abs(zoneR - ${BIG_DRUM_HEAD.toFixed(3)}));
+            float outerM = smoothstep(0.035, 0.0, abs(zoneR - ${BIG_DRUM_RIM.toFixed(3)}));
+            drum += mix(uPrimary, vec3(1.0), 0.18) * couroM * (0.018 + hitHead * 0.11);
+            drum += mix(uSecondary, vec3(1.0), 0.38) * aroM * (0.065 + hitRim * 0.18);
+            drum += vec3(0.96, 0.98, 0.94) * splitM * (0.24 + hitAmt * 0.16);
+            drum += mix(uSecondary, vec3(1.0), 0.58) * outerM * 0.32;
+#endif
 
             /* ---- strike response ----
                The head itself barely lifts now. It used to take
@@ -695,6 +765,10 @@ export class Highway {
             drum += mix(uPrimary, vec3(1.0), 0.20) * head * hitAmt * 0.06;
             drum += (uSecondary + vec3(0.35)) * wave * 1.20;
             drum += (uSecondary + vec3(0.55)) * hoopM * hitAmt * 0.18;
+#if BM_BATERIA
+            drum += mix(uPrimary, vec3(1.0), 0.24) * head * hitHead * 0.16;
+            drum += mix(uSecondary, vec3(1.0), 0.35) * (ledM + hoopM) * hitRim * 0.32;
+#endif
             drum *= 0.94 + uPulse * 0.22;
 
             /* The drum is a solid object standing on a road that is lit like a
@@ -710,6 +784,9 @@ export class Highway {
                the entire diffuse of this one - the lane was going to show
                through its own targets. */
             float solid = max(max(head, hoopM), max(lugM, shellM));
+#if BM_BATERIA
+            solid = max(solid, aroM * 0.72);
+#endif
             col *= 1.0 - solid * 0.985;
             col += drum;
           }
@@ -736,6 +813,66 @@ export class Highway {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 0;
 
+      const shellGeo = new THREE.CylinderGeometry(1, 0.76, 1, 24, 1, true);
+      this.shellUniforms = {
+         uShell: { value: new THREE.Color() },
+         uDeep: { value: theme.deep.clone() },
+         uMetal: { value: theme.flood.clone() },
+      };
+      this.shellMaterial = new THREE.ShaderMaterial({
+         uniforms: this.shellUniforms,
+         transparent: true,
+         depthWrite: false,
+         depthTest: false,
+         side: THREE.FrontSide,
+         vertexShader: /* glsl */ `
+            varying vec2 vUv;
+            varying vec3 vNormalV;
+            varying vec3 vViewV;
+            void main(){
+               vUv = uv;
+               vec4 mv = modelViewMatrix * vec4(position, 1.0);
+               vNormalV = normalize(normalMatrix * normal);
+               vViewV = normalize(-mv.xyz);
+               gl_Position = projectionMatrix * mv;
+            }
+         `,
+         fragmentShader: /* glsl */ `
+            precision mediump float;
+            uniform vec3 uShell, uDeep, uMetal;
+            varying vec2 vUv;
+            varying vec3 vNormalV;
+            varying vec3 vViewV;
+            void main(){
+               vec3 n = normalize(vNormalV);
+               vec3 lightDir = normalize(vec3(-0.42, 0.32, 0.85));
+               float ndl = max(dot(n, lightDir), 0.0);
+               float fresnel = pow(1.0 - max(dot(n, normalize(vViewV)), 0.0), 2.0);
+               float ribCell = abs(fract(vUv.x * 10.0) - 0.5);
+               float rib = smoothstep(0.105, 0.025, ribCell);
+               float top = smoothstep(0.055, 0.010, abs(vUv.y - 0.965));
+               float base = smoothstep(0.060, 0.012, abs(vUv.y - 0.035));
+               float band = max(top, base);
+               float collar = smoothstep(0.80, 0.88, vUv.y) * smoothstep(1.0, 0.96, vUv.y);
+               float verticalShade = mix(0.68, 1.0, vUv.y);
+                vec3 lacquer = mix(uDeep * 0.72, uShell, 0.88)
+                            * (0.52 + ndl * 0.68 + fresnel * 0.34) * verticalShade;
+                lacquer += mix(uShell, vec3(1.0), 0.48) * rib * 0.30;
+               vec3 metal = mix(uMetal, vec3(1.0), 0.58) * (0.42 + ndl * 0.70 + fresnel * 0.38);
+               vec3 color = mix(lacquer, uDeep * 0.72, collar * 0.88);
+               color = mix(color, metal, band * 0.82);
+                float alpha = mix(0.62, 0.78, fresnel) + rib * 0.10 + band * 0.14;
+                gl_FragColor = vec4(color, clamp(alpha, 0.0, 0.94));
+            }
+         `,
+      });
+      this.shell = new THREE.Mesh(shellGeo, this.shellMaterial);
+      this.shell.frustumCulled = false;
+      this.shell.renderOrder = 1;
+      this.shell.visible = false;
+      this.mesh.add(this.shell);
+      this._setShellTheme(theme);
+
     this._laneHit = new THREE.Vector4(0, 0, 0, 0);
     this._laneHitT = new THREE.Vector4(-999, -999, -999, -999);
     this._laneHitAmp = new THREE.Vector4(0, 0, 0, 0);
@@ -750,7 +887,17 @@ export class Highway {
     u.uRail.value.copy(theme.rail);
     u.uFog.value.copy(theme.fog);
     u.uSide.value = theme.key === 'caprichoso' ? 1 : 0;
+      this._setShellTheme(theme);
   }
+
+   _setShellTheme(theme) {
+      const shell = theme.key === 'caprichoso'
+         ? new THREE.Color(0x48d3cc)
+         : new THREE.Color(0xe74450);
+      this.shellUniforms.uShell.value.copy(shell);
+      this.shellUniforms.uDeep.value.copy(theme.deep);
+      this.shellUniforms.uMetal.value.copy(theme.flood);
+   }
 
   /**
    * Grow the drum heads with the player's key-size setting.
@@ -762,6 +909,20 @@ export class Highway {
   setKeyScale(scale) {
     const s = Math.min(1.5, Math.max(1, scale || 1));
     this.uniforms.uDrumR.value = Math.min(DRUM_R_MAX, DRUM_R * s);
+      const radius = BIG_DRUM_R * Math.min(1.3, s);
+      this.uniforms.uBigR.value = radius;
+      const height = radius * 1.08;
+      this.shell.scale.set(radius * BIG_DRUM_RIM, height, radius * BIG_DRUM_RIM * DRUM_ASPECT);
+      this.shell.position.set(0, 0.04 - height * 0.5, BATERIA_JUDGE_Z);
+   }
+
+   setStyle(style) {
+      const value = style === 'bateria' ? 1 : 0;
+      this.shell.visible = value === 1;
+      this.uniforms.uJudgeZ.value = value === 1 ? BATERIA_JUDGE_Z : JUDGE_Z;
+      if (this.material.defines.BM_BATERIA === value) return;
+      this.material.defines.BM_BATERIA = value;
+      this.material.needsUpdate = true;
   }
 
   /**
@@ -800,5 +961,7 @@ export class Highway {
   dispose() {
     this.mesh.geometry.dispose();
     this.material.dispose();
+      this.shell.geometry.dispose();
+      this.shellMaterial.dispose();
   }
 }

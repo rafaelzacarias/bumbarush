@@ -6,6 +6,10 @@ const LANE_BUTTONS = new Map([
   [2, 0], [3, 1], [1, 2], [0, 3],
   [14, 0], [12, 1], [15, 2], [13, 3],
 ]);
+const BATERIA_BUTTONS = new Map([
+  [2, 0], [0, 0], [3, 1], [1, 1],
+  [14, 0], [12, 0], [15, 1], [13, 1],
+]);
 
 const CURINGA_BUTTONS = new Map([
   [4, 'apito'],
@@ -22,6 +26,7 @@ export class GamepadInput {
   constructor(lanes = 4) {
     this.lanes = lanes;
     this.enabled = false;
+    this.style = 'classic';
     this.index = null;
     this.name = '';
     this.onDown = null;
@@ -55,6 +60,7 @@ export class GamepadInput {
       this.onActuatorChange?.(null);
       this.onConnectionChange?.(null);
       this._findPad();
+      this._loop();
     };
     window.addEventListener('gamepadconnected', this._connected);
     window.addEventListener('gamepaddisconnected', this._disconnected);
@@ -120,7 +126,7 @@ export class GamepadInput {
       this.onMenuAction?.('options');
       return;
     }
-    const lane = LANE_BUTTONS.get(index);
+    const lane = (this.style === 'bateria' ? BATERIA_BUTTONS : LANE_BUTTONS).get(index);
     if (lane != null && lane < this.lanes) {
       const id = -2000 - index;
       this._held.set(index, { lane, id });
@@ -185,6 +191,9 @@ export class GamepadInput {
     this.releaseAll();
     this.enabled = true;
   }
+
+  setLanes(lanes) { this.lanes = lanes; }
+  setStyle(style) { this.style = style === 'bateria' ? 'bateria' : 'classic'; }
 
   disable() {
     this.releaseAll();

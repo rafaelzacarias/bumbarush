@@ -52,6 +52,7 @@ export class Scoring {
     this.curingaMult = 1;
     this.curingaHits = 0;
     this.holdTicks = 0;
+    this.rollTicks = 0;
     this.lastDeltaMs = 0;
     this.deltaHistory = [];
   }
@@ -152,6 +153,23 @@ export class Scoring {
     this.galera = clamp(this.galera + dt * 1.4, 0, 100);
     this._updateFever();
     return pts;
+  }
+
+  bothHands(points) {
+    const bonus = Math.round(points * 0.75);
+    this.score += bonus;
+    this.galera = clamp(this.galera + 0.7, 0, 100);
+    this._updateFever();
+    return bonus;
+  }
+
+  rollTick(big) {
+    this.rollTicks++;
+    const points = Math.round(70 * this.multiplier * (big ? 1.3 : 1));
+    this.score += points;
+    this.galera = clamp(this.galera + 0.22, 0, 100);
+    this._updateFever();
+    return points;
   }
 
   holdDropped() {

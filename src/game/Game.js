@@ -10,7 +10,10 @@ import { Arena } from '../render/Arena.js';
 import { ArenaFloor } from '../render/ArenaFloor.js';
 import { Ribbons } from '../render/Ribbons.js';
 import { themeFor } from '../render/Themes.js';
-import { laneX, JUDGE_Z, BASE_SCROLL } from '../render/layout.js';
+import {
+  laneX, JUDGE_Z, BATERIA_JUDGE_Z, BASE_SCROLL, DRUM_ASPECT,
+  BIG_DRUM_R, BIG_DRUM_HEAD, BIG_DRUM_RIM,
+} from '../render/layout.js';
 
 import { audio } from '../audio/AudioEngine.js';
 import { Conductor } from '../audio/Conductor.js';
@@ -81,6 +84,11 @@ const STRAY_COLOR = new THREE.Color(0x8e1119);
  */
 const STRAY_CD_MS = 220;
 const STRAY_CD_LANE_MS = 400;
+const BIG_BOTH_HANDS = 0.060;
+const ROLL_MIN_GAP = 0.045;
+const ROLL_SCORE_INTERVAL = 0.09;
+const ZONE_KIT = ['surdo1', 'caixa'];
+const ZONE_PAN = [1, 2];
 
 /**
  * How loud the synthesised drum sits under the record.
@@ -141,6 +149,7 @@ export class Game {
     this.hud = new HUD(document);
     this.lyrics = new LyricBar(document);
     this.input = new TouchInput(document.getElementById('lane-touch'), 4);
+    this.input.setZoneMapper((clientX, clientY) => this._drumZoneAt(clientX, clientY));
     this.gamepad = new GamepadInput(4);
     this.gamepad.onActuatorChange = (actuator) => haptics.setGamepadActuator(actuator);
 
@@ -186,6 +195,9 @@ export class Game {
     this.desat = 0;
     this.chroma = 0;
     this._screenPt = { x: 0, y: 0, visible: true };
+    this._drumHit = { x: 0, y: 0, z: 0 };
+    this._drumLabels = [...document.querySelectorAll('.bateria-zones span')];
+    this._drumLabelXY = [-999, -999, -999, -999];
     // Rebuilt in place every frame. A fresh literal per frame is a small object
     // sixty times a second on top of everything else the loop touches, and a
     // nursery collection landing on a downbeat is exactly the stutter this is
@@ -198,6 +210,10 @@ export class Game {
     this._rafId = 0;
     this._holdAccum = new Float32Array(8);
     this._pendingSwipe = new Map();   // pointerId -> { note, time }
+    this.playStyle = 'classic';
+    this._bigGrace = [null, null];
+    this._rolls = new Map();          // note id -> active BATERIA roll
+    this._lastPts = 0;
     this._strayT = 0;                 // input time of the last billed stray, any lane
     this._strayLaneT = new Float64Array(8);   // ...and per lane
     this.debugEl = document.getElementById('debug');
@@ -328,12 +344,13 @@ export class Game {
       this.stage.addShake(0.35);
       this.stage.addDolly(0.9);
       this.chroma = 1;
-      for (let i = 0; i < this.chart.lanes; i++) {
-        this.rings.fire(laneX(i, this.chart.lanes), 0.25, JUDGE_Z, this.songTime, {
+      const targets = this.bateria ? 2 : this.chart.lanes;
+      for (let i = 0; i < targets; i++) {
+        this.rings.fire(this.bateria ? this._keyWorldX(i) : laneX(i, this.chart.lanes), 0.25, this.judgeZ, this.songTime, {
           radius: 3.4, life: 0.62, thickness: 0.22, color: this.theme.accent,
         });
       }
-      this.sparks.burst(0, 0.5, JUDGE_Z, 60, this.songTime, {
+      this.sparks.burst(0, 0.5, this.judgeZ, 60, this.songTime, {
         color: this.theme.accent, speed: 11, life: 1.0, size: 15, grav: 7, spread: 2.4,
       });
     } else {
@@ -366,19 +383,64 @@ export class Game {
 
   get songTime() { return this.conductor.songTime; }
 
+  get bateria() { return this.playStyle === 'bateria'; }
+  get bateriaSwipes() { return this.bateria && this.chart?.difficulty === 'hard'; }
+  get judgeZ() { return this.bateria ? BATERIA_JUDGE_Z : JUDGE_Z; }
+
+  _keyOf(note) { return this.bateria ? note.zone : note.lane; }
+
+  _drumZoneAt(clientX, clientY) {
+    if (!this.bateria || !this.stage.screenToRoad(clientX, clientY, this._drumHit)) return -1;
+    const radius = this.highway.uniforms.uBigR.value;
+    const x = this._drumHit.x / radius;
+    const z = (this._drumHit.z - this.judgeZ) / (radius * DRUM_ASPECT);
+    const distance = Math.hypot(x, z);
+    if (distance <= BIG_DRUM_HEAD) return 0;
+    if (distance <= BIG_DRUM_RIM) return 1;
+    return -1;
+  }
+
+  _updateDrumLabels() {
+    if (!this.bateria || this._drumLabels.length < 2) return;
+    const radius = this.highway.uniforms.uBigR.value;
+    const positions = [
+      [0, 0, this.judgeZ + radius * DRUM_ASPECT * 0.26],
+      [radius * ((BIG_DRUM_HEAD + BIG_DRUM_RIM) * 0.5), 0, this.judgeZ],
+    ];
+    for (let index = 0; index < positions.length; index++) {
+      const [x, y, z] = positions[index];
+      this.stage.projectToScreen(x, y, z, this._screenPt);
+      const sx = Math.round(this._screenPt.x);
+      const sy = Math.round(this._screenPt.y);
+      const offset = index * 2;
+      if (sx === this._drumLabelXY[offset] && sy === this._drumLabelXY[offset + 1]) continue;
+      this._drumLabelXY[offset] = sx;
+      this._drumLabelXY[offset + 1] = sy;
+      this._drumLabels[index].style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+    }
+  }
+
   _onDown(lane, time, frac, id) {
     if (this.state !== 'playing') return;
     const t0 = performance.now();
     const st = this.conductor.timeAt(time);
     this.stats.inputLatencyMs = t0 - time;
 
-    const note = this.judge.findCandidate(lane, st, frac);
+    const bat = this.bateria;
+    const note = this.judge.findCandidate(lane, st, bat ? -1 : frac);
     // A swipe note must not be consumed by the finger landing — the gesture has
     // not happened yet. Park it and wait for the move.
-    if (note && note.type === 'swipe') {
+    if (note && note.type === 'swipe' && (!bat || this.bateriaSwipes)) {
       this._pendingSwipe.set(id, { note, time: st });
       this._feedbackTouch(lane, 0.25);
       return;
+    }
+
+    if (bat && !note) {
+      if (this._claimBothHands(lane, st) || this._rollStroke(lane, st)) {
+        this._feedbackTouch(lane, 0.5);
+        return;
+      }
     }
 
     if (!note) {
@@ -402,7 +464,9 @@ export class Game {
       return;
     }
 
-    if (note.type === 'hold') {
+    if (bat && note.rollDur > 0) {
+      this._openRoll(note, grade, delta, st);
+    } else if (note.type === 'hold') {
       note.state = NS.HOLDING;
       note.grade = grade;
       note.judgedAt = st;
@@ -419,12 +483,16 @@ export class Game {
       this.notes.setNoteState(note.id, NS.HIT, st);
       haptics.hit(grade, note.big);
       this._award(note, grade, delta, false);
+      if (bat && note.big) {
+        this._bigGrace[note.zone] = { until: st + BIG_BOTH_HANDS, note, points: this._lastPts };
+      }
     }
     this.stats.judgeMs = performance.now() - t0;
   }
 
   _onSwipe(lane, dir, time, id) {
     if (this.state !== 'playing') return;
+    if (this.bateria && !this.bateriaSwipes) return;
     const st = this.conductor.timeAt(time);
     const pending = this._pendingSwipe.get(id);
     let note = pending?.note;
@@ -465,6 +533,106 @@ export class Game {
     this._award(note, grade, delta, false, true);
   }
 
+  _claimBothHands(key, st) {
+    const grace = this._bigGrace[key];
+    if (!grace) return false;
+    if (st > grace.until) {
+      this._bigGrace[key] = null;
+      return false;
+    }
+    this._bigGrace[key] = null;
+    const note = grace.note;
+    this.scoring.bothHands(grace.points);
+    audio.play(note.sample || ZONE_KIT[key], {
+      gain: HIT_LAYER * 0.8, pan: ZONE_PAN[key], rate: 0.97,
+    });
+    haptics.hit(GRADE.PERFECT, true);
+    this.stage.addShake(this._kit.shakeBig * 0.55);
+    this.pulse = Math.min(1.4, this.pulse + 0.5);
+    const x = this._fxX(note);
+    this.sparks.burst(x, 0.3, this.judgeZ, 24, st, {
+      color: this.theme.accent, speed: 10.5, life: 0.75, size: 15, grav: 9, spread: 1.5,
+    });
+    this.rings.fire(x, 0.24, this.judgeZ, st, {
+      radius: 4.2, life: 0.6, thickness: 0.3, color: this.theme.accent,
+    });
+    this.hud.popup(t('game.bothHands'), 'perfect', this._keyScreenX(key), this._judgeScreenY() - 78);
+    return true;
+  }
+
+  _openRoll(note, grade, delta, st) {
+    note.state = NS.HOLDING;
+    note.grade = grade;
+    note.judgedAt = st;
+    this.notes.setNoteState(note.id, NS.HOLDING, st);
+    this.notes.setHoldState(note.id, NS.HOLDING, st);
+    this._rolls.set(note.id, {
+      note,
+      ticks: 1,
+      bonusTicks: 0,
+      maxBonusTicks: Math.max(1, Math.floor(note.rollDur / ROLL_SCORE_INTERVAL)),
+      endTime: note.time + note.rollDur,
+      lastTick: st,
+    });
+    haptics.roll();
+    this._award(note, grade, delta, true);
+    if (note.big) {
+      this._bigGrace[note.zone] = { until: st + BIG_BOTH_HANDS, note, points: this._lastPts };
+    }
+  }
+
+  _rollStroke(key, st) {
+    let selected = null;
+    for (const roll of this._rolls.values()) {
+      if (st > roll.endTime + WINDOWS.holdRelease) continue;
+      if (!selected || roll.endTime < selected.endTime) selected = roll;
+    }
+    if (!selected) return false;
+    if (st - selected.lastTick < ROLL_MIN_GAP) return true;
+    selected.lastTick = st;
+    selected.ticks++;
+    const note = selected.note;
+    audio.openDrums(1, 0.008);
+    audio.play(key === 0 ? (note.sample || ZONE_KIT[0]) : ZONE_KIT[1], {
+      gain: HIT_LAYER * 0.62,
+      pan: ZONE_PAN[key],
+      rate: 1 + (selected.ticks % 3) * 0.05,
+    });
+    if (selected.bonusTicks < selected.maxBonusTicks) {
+      selected.bonusTicks++;
+      this.scoring.rollTick(note.big);
+    }
+    haptics.roll();
+    this.highway.flashLane(key, 0.5);
+    this.sparks.burst(this._fxX(note), 0.26, this.judgeZ, 5, st, {
+      color: this.theme.particle, speed: 5.4, life: 0.4, size: 9, grav: 6, spread: 0.9,
+    });
+    this.stage.addShake(0.05);
+    this.pulse = Math.min(1.4, this.pulse + 0.12);
+    return true;
+  }
+
+  _closeRoll(id, st, show = true) {
+    const roll = this._rolls.get(id);
+    if (!roll) return;
+    this._rolls.delete(id);
+    const note = roll.note;
+    if (note.state !== NS.HOLDING) return;
+    note.state = NS.HIT;
+    this.notes.setNoteState(note.id, NS.HIT, st);
+    this.notes.setHoldState(note.id, NS.HIT, st);
+    if (!show) return;
+    this.stage.addShake(0.22);
+    this.hud.popup(t('game.rolled', { count: roll.ticks }), 'perfect', this._fxScreenX(note), this._judgeScreenY() - 40);
+    this.rings.fire(this._fxX(note), 0.25, this.judgeZ, st, {
+      radius: 3.2, life: 0.55, thickness: 0.24, color: this.theme.accent,
+    });
+  }
+
+  _closeAllRolls(st, show = false) {
+    for (const id of [...this._rolls.keys()]) this._closeRoll(id, st, show);
+  }
+
   _onUp(lane, time, id) {
     // A parked swipe that never became a gesture is NOT billed as a stray. The
     // note is still un-judged, so the miss collector ages it out and _onMiss
@@ -488,7 +656,7 @@ export class Game {
       this.scoring.holdDropped();
       audio.duck(0.35, 0.2);
       haptics.miss();
-      this.hud.popup(t('game.released'), 'miss', this._laneScreenX(lane), this._judgeScreenY() - 40);
+      this.hud.popup(t('game.released'), 'miss', this._keyScreenX(lane), this._judgeScreenY() - 40);
       this.hud.setCombo(0, false);
     }
   }
@@ -509,7 +677,7 @@ export class Game {
       radius: 3.0, life: 0.55, thickness: 0.24, color: this.theme.accent,
     });
     this.stage.addShake(0.28);
-    this.hud.popup(t('game.held'), 'perfect', this._laneScreenX(note.lane), this._judgeScreenY() - 40);
+    this.hud.popup(t('game.held'), 'perfect', this._fxScreenX(note), this._judgeScreenY() - 40);
   }
 
   /* ==================================================================== */
@@ -535,9 +703,10 @@ export class Game {
    */
   _badTap(lane, note = null) {
     const kit = this._kit;
-    audio.play(note?.sample || kit.lanes[lane % 4], {
+    const fallback = this.bateria ? ZONE_KIT[lane] : kit.lanes[lane % 4];
+    audio.play(note?.sample || fallback, {
       gain: 0.46,
-      pan: lane,
+      pan: this.bateria ? ZONE_PAN[lane] : lane,
       rate: 0.72,
       duration: 0.13,
     });
@@ -573,7 +742,7 @@ export class Game {
     haptics.miss();
 
     this.highway.flashLane(lane, 0.55);
-    this.rings.fire(laneX(lane, this.chart.lanes), 0.22, JUDGE_Z, st, {
+    this.rings.fire(this._keyWorldX(lane), 0.22, this.judgeZ, st, {
       radius: 1.5, life: 0.34, thickness: 0.3, color: STRAY_COLOR,
     });
     this.stage.addShake(0.06);
@@ -582,7 +751,7 @@ export class Game {
     // no note to be early or late for, and billing a number at someone who is
     // already being told off just adds arithmetic to a moment that needs none.
     this.hud.popup(t('game.stray'), 'miss',
-      this._laneScreenX(lane), this._judgeScreenY() - 30);
+      this._keyScreenX(lane), this._judgeScreenY() - 30);
     this.hud.setCombo(0, false);
     bus.emit('note:stray', lane, lost);
   }
@@ -591,19 +760,34 @@ export class Game {
     this.highway.flashLane(lane, amount);
   }
 
-  _laneScreenX(lane) {
-    this.stage.projectToScreen(laneX(lane, this.chart.lanes), 0.6, JUDGE_Z, this._screenPt);
+  _keyWorldX(key) {
+    return this.bateria ? (key === 0 ? 0 : BIG_DRUM_R * 0.82) : laneX(key, this.chart.lanes);
+  }
+
+  _fxX(note) {
+    if (!this.bateria) return laneX(note.lane, this.chart.lanes);
+    if (note.zone === 0) return 0;
+    return (note.lane % 2 === 0 ? -1 : 1) * BIG_DRUM_R * (1 + BIG_DRUM_HEAD) * 0.5;
+  }
+
+  _keyScreenX(key) {
+    this.stage.projectToScreen(this._keyWorldX(key), 0.6, this.judgeZ, this._screenPt);
+    return this._screenPt.x;
+  }
+
+  _fxScreenX(note) {
+    this.stage.projectToScreen(this._fxX(note), 0.6, this.judgeZ, this._screenPt);
     return this._screenPt.x;
   }
 
   _judgeScreenY() {
-    this.stage.projectToScreen(0, 0.6, JUDGE_Z, this._screenPt);
+    this.stage.projectToScreen(0, 0.6, this.judgeZ, this._screenPt);
     return this._screenPt.y;
   }
 
   _award(note, grade, delta, isHoldHead, isSwipe = false) {
     const lanes = this.chart.lanes;
-    const x = laneX(note.lane, lanes);
+    const x = this._fxX(note);
     const st = this.songTime;
     const kit = this._kit;
     const perfect = grade === GRADE.PERFECT;
@@ -619,6 +803,8 @@ export class Game {
        keeps a ghost note a ghost note and an accent an accent. */
     const voice = note.sample || kit.lanes[note.lane % 4];
     const voiceRate = note.sample ? 1 : kit.rate[note.lane % 4];
+    const key = this._keyOf(note);
+    const pan = this.bateria ? ZONE_PAN[key] : note.lane;
     const grip = perfect ? 1.0 : grade === GRADE.GREAT ? 0.86 : 0.68;
     const vel = grip * (0.42 + note.vel * 0.62);
 
@@ -634,38 +820,40 @@ export class Game {
       for (let i = 0; i < 3; i++) {
         audio.play(kit.roll, {
           when: audio.now + i * 0.031, gain: layer * grip * (0.62 - i * 0.12),
-          rate: 1.0 + i * 0.06, pan: note.lane,
+          rate: 1.0 + i * 0.06, pan,
         });
       }
-      audio.play(voice, { gain: layer * vel * 0.62, pan: note.lane, rate: voiceRate * 1.05 });
+      audio.play(voice, { gain: layer * vel * 0.62, pan, rate: voiceRate * 1.05 });
     } else if (note.big) {
-      audio.play(voice, { gain: layer * vel * 1.15, pan: note.lane, rate: voiceRate });
+      audio.play(voice, { gain: layer * vel * 1.15, pan, rate: voiceRate });
       if (this.side === 'garantido') {
-        audio.play('surdo1', { gain: layer * grip * 0.45, pan: note.lane, rate: 0.72 }); // sub reinforcement
+        audio.play('surdo1', { gain: layer * grip * 0.45, pan, rate: 0.72 }); // sub reinforcement
       }
     } else {
-      audio.play(voice, { gain: layer * vel, pan: note.lane, rate: voiceRate });
+      audio.play(voice, { gain: layer * vel, pan, rate: voiceRate });
     }
 
     /* ---------- score ---------- */
     const pts = this.scoring.judge(grade, delta * 1000, note.big);
+    this._lastPts = pts;
 
     /* ---------- visuals ---------- */
     const heavy = note.big && this.side === 'garantido';
     const force = (perfect ? 1 : 0.72) * (note.big ? 1 : 0.42);
 
-    this.highway.flashLane(note.lane, 0.6 + force * 0.8);
+    this.highway.flashLane(key, 0.6 + force * 0.8);
     // Shake is proportional to impact force, and a running combo makes the
     // whole Bumbódromo hit harder — a surdo at 100 combo should not feel the
     // same as the first one of the song.
     const drive = 1 + Math.min(0.45, this.scoring.combo / 140) + (this.scoring.fever ? 0.2 : 0);
     this.stage.addShake((note.big ? kit.shakeBig : kit.shakeBase) * (perfect ? 1 : 0.7) * drive);
-    this.stage.addRoll((note.lane - (lanes - 1) / 2) * 0.004 * (note.big ? 2.4 : 1));
+    const bias = this.bateria ? (note.zone - 0.5) * 2 : note.lane - (lanes - 1) / 2;
+    this.stage.addRoll(bias * 0.004 * (note.big ? 2.4 : 1));
     if (heavy) { this.bassPulse = 1; this.stage.addDolly(0.35); this.chroma = Math.max(this.chroma, 0.55); }
 
     const pc = perfect ? this.theme.accent : this.theme.particle;
     const n = perfect ? (note.big ? 34 : 22) : grade === GRADE.GREAT ? 13 : 7;
-    this.sparks.burst(x, 0.28, JUDGE_Z, n, st, {
+    this.sparks.burst(x, 0.28, this.judgeZ, n, st, {
       color: pc,
       speed: note.big ? 9.5 : 6.6,
       life: perfect ? 0.8 : 0.55,
@@ -673,7 +861,7 @@ export class Game {
       grav: 10,
       spread: isSwipe ? 2.2 : 1,
     });
-    this.rings.fire(x, 0.22, JUDGE_Z, st, {
+    this.rings.fire(x, 0.22, this.judgeZ, st, {
       radius: note.big ? 3.6 : 2.1,
       life: note.big ? 0.62 : 0.4,
       thickness: note.big ? 0.26 : 0.16,
@@ -683,7 +871,7 @@ export class Game {
     /* ---------- HUD ---------- */
     const label = t(GRADE_KEYS[grade]);
     const cls = ['perfect', 'great', 'good', 'miss'][grade];
-    const sx = this._laneScreenX(note.lane);
+    const sx = this._fxScreenX(note);
     const sy = this._judgeScreenY() - 52;
     // Only tell the player they are early/late when it actually cost them
     // something. Labelling a PERFECT "late" is noise that trains nothing.
@@ -703,13 +891,13 @@ export class Game {
   _onMiss(note) {
     this.scoring.judge(GRADE.MISS, 0, note.big);
     this.notes.setNoteState(note.id, NS.MISS, this.songTime);
-    if (note.type === 'hold') this.notes.setHoldState(note.id, NS.MISS, this.songTime);
+    if (note.rollDur > 0) this.notes.setHoldState(note.id, NS.MISS, this.songTime);
     // The drummer stopped playing, so the drums stop. Shut slower than it
     // opens: a hard cut across a ringing surdo is a click, not a silence.
     audio.openDrums(0, 0.09);
     audio.duck(0.42, 0.24);
     haptics.miss();
-    this.hud.popup(t(GRADE_KEYS[3]), 'miss', this._laneScreenX(note.lane), this._judgeScreenY() - 30);
+    this.hud.popup(t(GRADE_KEYS[3]), 'miss', this._fxScreenX(note), this._judgeScreenY() - 30);
     this.hud.setCombo(0, false);
     this.stage.addShake(0.06);
   }
@@ -724,12 +912,27 @@ export class Game {
     this.setSide(chart.side);
     this._refreshScroll();
 
-    this.input.setLanes(chart.lanes);
+    this.playStyle = settings.get('playStyle') === 'bateria' ? 'bateria' : 'classic';
+    document.body.dataset.playStyle = this.playStyle;
+    chart.playStyle = this.playStyle;
+    this._bigGrace.fill(null);
+    this._rolls.clear();
+    this._pendingSwipe.clear();
+    this.input.setLanes(this.bateria ? 2 : chart.lanes);
+    this.input.setStyle(this.playStyle);
+    this.input.setSwipeEnabled(!this.bateria || chart.difficulty === 'hard');
+    this.gamepad.setLanes(this.bateria ? 2 : chart.lanes);
+    this.gamepad.setStyle(this.playStyle);
+    this.judge.zoneMode = this.bateria;
+    this.judge.swipeMode = !this.bateria || chart.difficulty === 'hard';
     this.judge.setChart(chart);
     this.judge.reset();
     this.scoring.reset();
     this.curinga.setChart(chart);
     this.curingaGate.setChart(chart);
+    this.curingaGate.setStyle(this.playStyle);
+    this.highway.setStyle(this.playStyle);
+    this.notes.setStyle(this.playStyle);
     this.notes.setChart(chart);
     this.notes.resetStates();
     this.sparks.clear();
@@ -805,6 +1008,9 @@ export class Game {
     // miss collector skips non-pending notes, so they would never resolve and
     // their tails would hang on the highway for the rest of the song.
     const st = this.songTime;
+    this._closeAllRolls(st);
+    this._bigGrace.fill(null);
+    this._pendingSwipe.clear();
     for (let i = 0; i < this.judge.activeHolds.length; i++) {
       const n = this.judge.activeHolds[i];
       if (!n) continue;
@@ -838,6 +1044,9 @@ export class Game {
     this.conductor.stop();
     audio.stopSong();
     audio.stopCrowd();
+    this._closeAllRolls(this.songTime);
+    this._bigGrace.fill(null);
+    this._pendingSwipe.clear();
     cancelAnimationFrame(this._rafId);
     this._rafId = 0;
     this.hud.hide();
@@ -848,12 +1057,15 @@ export class Game {
     if (!this.chart || this.state !== 'playing') return;
     const delta = t - this.songTime;
     this.conductor.shiftStart(-delta);
+    this._closeAllRolls(t);
+    this._bigGrace.fill(null);
+    this._pendingSwipe.clear();
     for (const n of this.chart.notes) {
       if (n.time < t && n.state === 0) {
         n.state = NS.HIT;
         n.grade = GRADE.PERFECT;
         this.notes.setNoteState(n.id, NS.HIT, t - 5);
-        if (n.type === 'hold') this.notes.setHoldState(n.id, NS.HIT, t - 5);
+        if (n.rollDur > 0) this.notes.setHoldState(n.id, NS.HIT, t - 5);
       }
     }
     this.judge.cursor = 0;
@@ -877,6 +1089,9 @@ export class Game {
     haptics.killAll();
     this.music.stop();
     this.conductor.stop();
+    this._closeAllRolls(this.songTime);
+    this._bigGrace.fill(null);
+    this._pendingSwipe.clear();
     for (let i = 0; i < this.judge.activeHolds.length; i++) this.judge.activeHolds[i] = null;
     audio.stopSong();
     audio.setCrowdLevel(failed ? 0.05 : 0.3);
@@ -937,6 +1152,7 @@ export class Game {
       if (this.autoplay) this._autoplay(st);
       this.judge.collectMisses(st, (n) => this._onMiss(n));
       this._updateHolds(st, dt);
+      this._updateRolls(st);
       this.curinga.update(st);
       this.scoring.update(dt, true);
 
@@ -969,8 +1185,10 @@ export class Game {
     /* ---------------- camera / track motion ---------------- */
     this.curveTwist = st * 0.15;
     this.curveAmp = 2.4 + Math.sin(st * 0.11) * 1.5 + this.hype * 0.7;
+    if (this.bateria) this.curveAmp *= 0.45;
     this.sway = Math.sin(st * 0.23) * 0.42;
     this.stage.updateCamera(dt, st, this.sway);
+    this._updateDrumLabels();
 
     /* ---------------- render objects ---------------- */
     const scroll = st * this.scrollUnits;
@@ -1048,7 +1266,7 @@ export class Game {
     audio.play('chocalho', { gain: 0.3, pan: 2 });
     this.hud.banner(String(n));
     this.pulse = Math.min(1.4, this.pulse + 0.5);
-    for (let i = 0; i < this.chart.lanes; i++) this.highway.flashLane(i, 0.35);
+    for (let i = 0; i < (this.bateria ? 2 : this.chart.lanes); i++) this.highway.flashLane(i, 0.35);
   }
 
   /**
@@ -1074,7 +1292,10 @@ export class Game {
       // stress test that silently stops firing effects measures nothing.
       const delta = Math.min(st - n.time, WINDOWS.perfect);
 
-      if (n.type === 'hold') {
+      if (this.bateria && n.rollDur > 0) {
+        this._openRoll(n, GRADE.PERFECT, delta, st);
+        if (n.big) this._claimBothHands(n.zone, st);
+      } else if (n.type === 'hold') {
         n.state = NS.HOLDING;
         n.grade = GRADE.PERFECT;
         n.judgedAt = st;
@@ -1088,7 +1309,11 @@ export class Game {
         n.grade = GRADE.PERFECT;
         n.judgedAt = st;
         this.notes.setNoteState(n.id, NS.HIT, st);
-        this._award(n, GRADE.PERFECT, delta, false, n.type === 'swipe');
+        this._award(n, GRADE.PERFECT, delta, false, n.type === 'swipe' && (!this.bateria || this.bateriaSwipes));
+        if (this.bateria && n.big) {
+          this._bigGrace[n.zone] = { until: st + BIG_BOTH_HANDS, note: n, points: this._lastPts };
+          this._claimBothHands(n.zone, st);
+        }
       }
     }
 
@@ -1103,7 +1328,7 @@ export class Game {
       this.hud.banner(t(res.mult >= 4 ? 'game.wildcard' : 'game.onCue', { mult: res.mult }));
       this.stage.addShake(0.32);
       this.chroma = 1;
-      this.sparks.burst(0, 0.5, JUDGE_Z, 60, st, {
+      this.sparks.burst(0, 0.5, this.judgeZ, 60, st, {
         color: this.theme.accent, speed: 11, life: 1.0, size: 15, grav: 7, spread: 2.4,
       });
     }
@@ -1138,6 +1363,15 @@ export class Game {
     }
   }
 
+  _updateRolls(st) {
+    for (const [id, roll] of this._rolls) {
+      if (this.autoplay && st <= roll.endTime && st - roll.lastTick >= ROLL_MIN_GAP * 2) {
+        this._rollStroke(roll.note.zone, st);
+      }
+      if (st > roll.endTime) this._closeRoll(id, st);
+    }
+  }
+
   _drawDebug(rawDt, st) {
     const p = this.perf;
     const s = this.scoring;
@@ -1148,12 +1382,12 @@ export class Game {
     const cls = p.p95 > target * 1.20 ? 'bad' : p.p95 > target * 1.06 ? 'warn' : '';
     this.debugEl.innerHTML =
       `<b class="${cls}">${p.fps.toFixed(0)} fps  p95 ${p.p95.toFixed(1)}ms</b>\n` +
-      `tier ${p.tier}  pace ${p.targetFps.toFixed(0)}${p.paced ? '½' : ''}/${p.refreshHz.toFixed(0)}Hz  dpr ${this.stage.pixelRatio.toFixed(2)}  jank ${jank}%\n` +
+      `mode ${this.playStyle}  tier ${p.tier}  pace ${p.targetFps.toFixed(0)}${p.paced ? '½' : ''}/${p.refreshHz.toFixed(0)}Hz  dpr ${this.stage.pixelRatio.toFixed(2)}  jank ${jank}%\n` +
       `draws ${this.stage.renderer.info.render.calls}  tris ${(this.stage.renderer.info.render.triangles / 1000).toFixed(1)}k\n` +
       `sync ${this.conductor.syncErrorMs.toFixed(2)}ms  resync ${this.conductor.resyncCount}\n` +
       `outLat ${(audio.outputLatency * 1000).toFixed(1)}ms  off ${settings.get('audioOffsetMs')}ms  ${audio.onMediaChannel ? 'mídia' : 'campainha'}\n` +
       `input ${this.stats.inputLatencyMs.toFixed(1)}ms  judge ${this.stats.judgeMs.toFixed(2)}ms\n` +
       `hit μ ${s.meanOffsetMs.toFixed(1)}ms  σ ${s.timingSpreadMs.toFixed(1)}ms\n` +
-      `song ${st.toFixed(2)}s  notes ${s.totalJudged}/${this.chart.notes.length}`;
+      `song ${st.toFixed(2)}s  notes ${s.totalJudged}/${this.chart.notes.length}  rolls ${s.rollTicks}`;
   }
 }

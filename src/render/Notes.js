@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BEND_CHUNK } from './shaders.js';
-import { LANE_W, JUDGE_Z, FAR_Z, NEAR_Z, laneX } from './layout.js';
+import { LANE_W, JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, laneX } from './layout.js';
 
 /**
  * ============================================================================
@@ -29,6 +29,8 @@ const NOTE_W = LANE_W * 0.78;
 const NOTE_L = NOTE_W * 1.36;
 /** A gem wider than this touches the lane divider and the lanes stop reading. */
 const NOTE_W_MAX = LANE_W * 0.9;
+const BATERIA_NOTE_SCALE_X = 1.78;
+const BATERIA_NOTE_SCALE_Z = 1.54;
 
 /**
  * The quad is bigger than the gem drawn inside it.
@@ -94,6 +96,8 @@ export class Notes {
     this.holdCount = 0;
     this._dirty = false;
     this._holdDirty = false;
+    this.style = 'classic';
+    this._keyScale = 1;
 
     const common = {
       uSongTime: { value: 0 },
@@ -125,6 +129,7 @@ export class Notes {
     this.tileGeo = makeInstancedGeo(1, 1);
 
     this.tileMat = new THREE.ShaderMaterial({
+      defines: { BM_BATERIA: 0 },
       uniforms: { ...common, uNoteW: { value: NOTE_W }, uNoteL: { value: NOTE_L } },
       transparent: true,
       depthWrite: false,
@@ -137,13 +142,14 @@ export class Notes {
         attribute float aType;
         attribute float aBig;
         attribute float aDir;
+        attribute float aZone;
         attribute vec2  aState;
         uniform float uSpeed, uJudgeZ, uFarZ, uNearZ, uNoteW, uNoteL;
         varying vec2 vUv;
-        varying float vType, vBig, vDir, vFade, vDist;
+        varying float vType, vBig, vDir, vFade, vDist, vZone;
         varying float vSpan, vBody, vPop, vMiss, vSeed;
         void main(){
-          vUv = uv; vType = aType; vBig = aBig; vDir = aDir;
+          vUv = uv; vType = aType; vBig = aBig; vDir = aDir; vZone = aZone;
 
           /* A per-note constant in [0,1) for the impact debris to throw its
              spokes with. Taken off aTime by the golden ratio rather than added
@@ -218,8 +224,18 @@ export class Notes {
              for the shadow and the burst without the gem itself growing at all
              — see the note on NOTE_W_MAX. */
           vec3 p = position;
+      #if BM_BATERIA
+          // Couro is a compact filled disc; aro is a larger hollow ring. Size
+          // reinforces the silhouette difference before colour can matter.
+          float zoneScale = 1.0 + aZone * 0.18;
+          p.x *= uNoteW * ${BATERIA_NOTE_SCALE_X.toFixed(2)} * zoneScale
+            * (1.0 + aBig * 0.12) * 0.91 * span * alive;
+          p.z *= uNoteL * ${BATERIA_NOTE_SCALE_Z.toFixed(2)} * zoneScale
+            * (1.0 + aBig * 0.20) * 0.91 * span * alive;
+      #else
           p.x *= uNoteW * (1.0 + aBig * 0.12) * 0.91 * span * alive;
           p.z *= uNoteL * (1.0 + aBig * 0.20) * 0.91 * span * alive;
+      #endif
           p.x += aX;
           p.z += z + miss * punch * 2.4;       // a missed gem carries on past you
           p.y += 0.075 + aBig * 0.025;
@@ -235,7 +251,7 @@ export class Notes {
         uniform vec3 uPrimary, uSecondary, uAccent, uDeep, uRail;
         uniform float uPulse;
         varying vec2 vUv;
-        varying float vType, vBig, vDir, vFade, vDist;
+        varying float vType, vBig, vDir, vFade, vDist, vZone;
         varying float vSpan, vBody, vPop, vMiss, vSeed;
 
         /* bmSeg from shaders.js, except it hands back the offset it already
@@ -332,9 +348,14 @@ export class Notes {
           float isSwipe = step(1.5, vType);
           float isTap   = 1.0 - isHold - isSwipe;
 
+#if BM_BATERIA
+          vec3 raw = mix(uPrimary, uSecondary, vZone);
+          raw = mix(raw, uAccent, isHold);
+#else
           vec3 raw = uPrimary;
           raw = mix(raw, mix(uAccent,    vec3(1.00, 0.55, 0.09), 0.80), isHold);
           raw = mix(raw, mix(uSecondary, vec3(0.30, 0.80, 1.00), 0.80), isSwipe);
+#endif
 
           vec3 base = max(raw - min(raw.r, min(raw.g, raw.b)) * 0.85, 0.0);
           base /= max(max(base.r, max(base.g, base.b)), 1e-4);
@@ -464,6 +485,27 @@ export class Notes {
           float icon = 0.0;
           float halo = 0.0;
           vec4 s = vec4(0.0, 0.0, 9.0, 0.0);
+#if BM_BATERIA
+          if (vType > 0.5 && vType < 1.5) {
+            float ir = length(ic);
+            float ringA = abs(ir - 0.14);
+            float ringB = abs(ir - 0.27);
+            float ringD = min(ringA, ringB);
+            icon = smoothstep(0.040, 0.018, ringD);
+            halo = smoothstep(0.075, 0.040, ringD);
+          } else if (vType > 1.5) {
+            vec2 aq = abs(vDir) > 0.5 ? vec2(ic.x * sign(vDir), ic.y) : vec2(ic.y, ic.x);
+            vec4 c;
+            c = bmSegG(aq, vec2(0.25, 0.0), vec2(0.01,  0.185));
+            c.z -= mix(0.012, 0.062, c.w); if (c.z < s.z) s = c;
+            c = bmSegG(aq, vec2(0.25, 0.0), vec2(0.01, -0.185));
+            c.z -= mix(0.012, 0.062, c.w); if (c.z < s.z) s = c;
+            c = bmSegG(aq, vec2(-0.24, 0.0), vec2(0.09, 0.0));
+            c.z -= 0.042; if (c.z < s.z) s = c;
+            icon = smoothstep(0.026, -0.006, s.z);
+            halo = smoothstep(0.068, 0.026, s.z);
+          }
+#else
           if (vType > 0.5 && vType < 1.5) {
             // HOLD: double chevron pointing up-track, the way the tail runs
             vec4 c;
@@ -490,6 +532,7 @@ export class Notes {
             icon = smoothstep(0.026, -0.006, s.z);
             halo = smoothstep(0.068,  0.026, s.z);
           }
+#endif
 
           /* Printed in INK, with a light halo under it, rather than engraved. A
              groove is a normal break, and a normal break needs a face with some
@@ -506,6 +549,10 @@ export class Notes {
              reaches about 0.55 of the radius and coreE is 0.57 at the line. */
           col = mix(col, core * 1.10, halo * 0.55);
           col = mix(col, uDeep * 0.40, icon * 0.94);
+#if BM_BATERIA
+          float swipeIcon = step(1.5, vType);
+          col = mix(col, mix(uSecondary, vec3(1.0), 0.78) * 1.18, icon * swipeIcon);
+#endif
 
           /* Accent notes get a ring, not the eight studs they used to wear.
              Past about twenty units a stud is angular cell detail one pixel
@@ -545,6 +592,10 @@ export class Notes {
           vec3 rimCol = mix(vec3(1.0), mix(base, uRail, 0.5), 0.18) * (0.78 + ndl * 1.95)
                       + vec3(1.0) * pow(ndh, 24.0) * 1.6 * det;
           col = mix(col, rimCol, rimM * bodyM);
+#if BM_BATERIA
+          float aroBand = smoothstep(0.54, 0.66, rn) * smoothstep(1.02, 0.88, rn) * vZone;
+          col = mix(col, mix(uSecondary, vec3(1.0), 0.38) * 1.25, aroBand * 0.72);
+#endif
 
           /* The gem's shadow on the road, and the single cheapest term that
              stops it floating above one. It is a SYMMETRIC disc dimmed by
@@ -698,8 +749,15 @@ export class Notes {
              plus alpha 1 over the face means the fill the maths above budgeted
              is the fill that reaches the screen. It is given up only as the gem
              collapses into the head, where the strike takes over. */
-          float gemA = bodyM * (1.0 - burst * 0.92) * (1.0 - vMiss * vPop * 0.85);
-          float lit = clamp(gemA + fx, 0.0, 1.0);
+#if BM_BATERIA
+          float zoneBody = mix(1.0, smoothstep(0.64, 0.78, rn), vZone);
+          float symbolA = (icon * 0.96 + halo * 0.42) * vZone;
+#else
+          float zoneBody = 1.0;
+          float symbolA = 0.0;
+#endif
+          float gemA = bodyM * zoneBody * (1.0 - burst * 0.92) * (1.0 - vMiss * vPop * 0.85);
+          float lit = clamp(gemA + fx + symbolA, 0.0, 1.0);
           float a = clamp(lit + ground * (1.0 - lit), 0.0, 1.0) * vFade;
           if (a < 0.004) discard;
           /* Outside the gem this fragment IS the shadow and the contact ring,
@@ -864,11 +922,25 @@ export class Notes {
    * than the extra size buys.
    */
   setKeyScale(scale) {
-    const s = 1 + (Math.min(1.6, Math.max(1, scale || 1)) - 1) * 0.55;
-    const w = Math.min(NOTE_W_MAX, NOTE_W * s);
+    this._keyScale = scale || 1;
+    const s = 1 + (Math.min(1.6, Math.max(1, this._keyScale)) - 1) * 0.55;
+    const w = this.style === 'bateria'
+      ? NOTE_W * s
+      : Math.min(NOTE_W_MAX, NOTE_W * s);
     this.tileMat.uniforms.uNoteW.value = w;
     this.tileMat.uniforms.uNoteL.value = NOTE_L * s;
     this.holdMat.uniforms.uNoteW.value = w * 0.62;
+  }
+
+  setStyle(style) {
+    this.style = style === 'bateria' ? 'bateria' : 'classic';
+    const value = this.style === 'bateria' ? 1 : 0;
+    this.uniforms.uJudgeZ.value = value === 1 ? BATERIA_JUDGE_Z : JUDGE_Z;
+    if (this.tileMat.defines.BM_BATERIA !== value) {
+      this.tileMat.defines.BM_BATERIA = value;
+      this.tileMat.needsUpdate = true;
+    }
+    this.setKeyScale(this._keyScale);
   }
 
   /** Build instance buffers for a chart. Called once per song load. */
@@ -882,9 +954,12 @@ export class Notes {
     const aType = new Float32Array(n);
     const aBig = new Float32Array(n);
     const aDir = new Float32Array(n);
+    const aZone = new Float32Array(n);
     const aState = new Float32Array(n * 2);
 
-    const holds = notes.filter((x) => x.type === 'hold');
+    const bateria = this.style === 'bateria';
+    const bateriaSwipes = bateria && chart.difficulty === 'hard';
+    const holds = notes.filter((x) => bateria ? x.rollDur > 0 : x.type === 'hold');
     const hn = holds.length;
     this.holdCount = hn;
     const hTime = new Float32Array(hn);
@@ -897,18 +972,21 @@ export class Notes {
     for (let i = 0; i < n; i++) {
       const note = notes[i];
       aTime[i] = note.time;
-      aX[i] = laneX(note.lane, chart.lanes);
-      aType[i] = note.type === 'hold' ? 1 : note.type === 'swipe' ? 2 : 0;
+      aX[i] = bateria ? 0 : laneX(note.lane, chart.lanes);
+      aType[i] = bateria
+        ? (bateriaSwipes && note.type === 'swipe' ? 2 : note.rollDur > 0 ? 1 : 0)
+        : note.type === 'hold' ? 1 : note.type === 'swipe' ? 2 : 0;
       aBig[i] = note.big ? 1 : 0;
       aDir[i] = note.dir === 'L' ? -1 : note.dir === 'R' ? 1 : 0;
+      aZone[i] = note.zone;
       aState[i * 2] = 0;
       aState[i * 2 + 1] = -99;
     }
     for (let i = 0; i < hn; i++) {
       const note = holds[i];
       hTime[i] = note.time;
-      hDur[i] = note.dur;
-      hX[i] = laneX(note.lane, chart.lanes);
+      hDur[i] = bateria ? note.rollDur : note.dur;
+      hX[i] = bateria ? 0 : laneX(note.lane, chart.lanes);
       hBig[i] = note.big ? 1 : 0;
       hState[i * 2] = 0;
       hState[i * 2 + 1] = -99;
@@ -925,6 +1003,7 @@ export class Notes {
     tileGeo.setAttribute('aType', ib(aType, 1));
     tileGeo.setAttribute('aBig', ib(aBig, 1));
     tileGeo.setAttribute('aDir', ib(aDir, 1));
+    tileGeo.setAttribute('aZone', ib(aZone, 1));
     tileGeo.setAttribute('aState', ib(aState, 2));
     tileGeo.instanceCount = n;
     this.tileGeo.dispose();

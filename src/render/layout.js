@@ -2,6 +2,7 @@
 
 export const LANE_W = 1.62;
 export const JUDGE_Z = 0;
+export const BATERIA_JUDGE_Z = -4;
 export const FAR_Z = -82;      // spawn plane
 export const NEAR_Z = 6;       // notes are culled past this
 export const HIGHWAY_LEN = 96; // geometry length (covers FAR_Z..NEAR_Z + margin)
@@ -26,6 +27,10 @@ export const BASE_SCROLL = 27;
 export const DRUM_R = 0.36;
 export const DRUM_R_MAX = 0.475;
 export const DRUM_ASPECT = 1.9;
+export const BIG_DRUM_R = 2.5;
+/** BATERIA hit zones, measured in radii of the large drum. */
+export const BIG_DRUM_HEAD = 0.72;
+export const BIG_DRUM_RIM = 1.16;
 
 export function laneX(lane, lanes) {
   return (lane - (lanes - 1) / 2) * LANE_W;

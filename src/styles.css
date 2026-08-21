@@ -706,6 +706,12 @@ body.gamepad-active .menu .side-card:focus .side-card-content {
   display: grid; gap: 5px; justify-items: center;
   width: min(460px, 92vw);
 }
+.run-picks {
+  display: flex; align-items: start; gap: 8px;
+  width: min(520px, 100%);
+}
+.songs .run-picks .diff-pick { flex: 1; width: auto; min-width: 0; }
+.style-pick .diff-btn { letter-spacing: .06em; }
 @media (min-width: 720px) and (orientation: landscape) {
   .diff-pick { width: min(700px, 94vw); }
 }
@@ -965,7 +971,9 @@ body[data-side="caprichoso"] #pause.sheet {
 
 @media (min-width: 720px) and (orientation: landscape) {
   .songs .song-list,
-  .songs .diff-pick { width: min(760px, calc(100vw - 36px)); }
+  .songs .diff-pick,
+  .songs .run-picks { width: min(760px, calc(100vw - 36px)); }
+  .songs .run-picks .diff-pick { width: auto; }
 }
 
 .ghost-btn, .solid-btn {
@@ -1400,6 +1408,22 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   ));
   pointer-events: auto; touch-action: none; z-index: 12;
 }
+.bateria-zones {
+  position: absolute; inset: 0;
+  pointer-events: none; z-index: 13;
+  opacity: 0;
+}
+.bateria-zones span {
+  position: absolute; left: 0; top: 0;
+  text-align: center;
+  color: var(--paper); font: 400 13px/1 var(--hud-font);
+  letter-spacing: .12em;
+  text-shadow: 0 2px 8px #000, 0 0 14px var(--side-glow);
+  transform: translate3d(-999px, -999px, 0) translate(-50%, -50%);
+}
+.bateria-zones span:first-child { color: var(--side-1); }
+.bateria-zones span:last-child { color: var(--side-2); }
+body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: .74; }
 
 /* Lyric / karaoke bar — sits over the lane strip, never intercepts a tap. */
 .lyric-bar {

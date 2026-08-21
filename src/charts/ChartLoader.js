@@ -75,6 +75,12 @@ export class TempoMap {
 
 const VALID_TYPES = new Set(['tap', 'hold', 'swipe']);
 const VALID_DIRS = new Set(['L', 'R', 'U']);
+const LOW_SAMPLES = /^surdo/;
+
+function zoneOf(sample, lane, lanes) {
+  if (sample) return LOW_SAMPLES.test(sample) ? 0 : 1;
+  return lane < lanes / 2 ? 0 : 1;
+}
 
 function fail(msg) { throw new Error(`[chart] ${msg}`); }
 
@@ -150,6 +156,9 @@ export function parseChart(json, src = 'inline') {
       beat: n.beat,
       time,
       lane: n.lane,
+      // A swipe is the aro gesture in BATERIA regardless of which sample the
+      // source chart used for its Classic lane flourish.
+      zone: n.type === 'swipe' ? 1 : zoneOf(n.sample, n.lane, lanes),
       type: n.type,
       dir: n.dir || null,
       big: n.big,
@@ -161,12 +170,17 @@ export function parseChart(json, src = 'inline') {
       // falls back to the side's kit.
       sample: n.sample,
       vel: n.vel,
+      rollDur: 0,
       // runtime state (mutated during play, reset on retry)
       state: 0,          // 0 pending · 1 judged · 2 holding · 3 dropped
       judgedAt: 0,
       grade: -1,
     });
   }
+
+  // BATERIA turns authored sustains into mashable rolls. Swipes remain aro
+  // gestures and therefore never own a tail.
+  for (const note of notes) if (note.type === 'hold') note.rollDur = note.dur;
 
   /* ---- vocal line -------------------------------------------------------
      A flat list of pitched syllables, exactly how a lead sheet reads: one

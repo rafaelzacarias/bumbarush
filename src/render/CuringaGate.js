@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BEND_CHUNK, SDF_CHUNK } from './shaders.js';
-import { JUDGE_Z, FAR_Z, NEAR_Z, highwayWidth } from './layout.js';
+import { JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, highwayWidth } from './layout.js';
 
 /**
  * ============================================================================
@@ -353,6 +353,10 @@ export class CuringaGate {
     this.geo.instanceCount = n;
     this.mesh.geometry = this.geo;
     old.dispose();
+  }
+
+  setStyle(style) {
+    this.uniforms.uJudgeZ.value = style === 'bateria' ? BATERIA_JUDGE_Z : JUDGE_Z;
   }
 
   /** Blow the gate open — the cue has been spent. */

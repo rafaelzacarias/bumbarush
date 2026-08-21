@@ -228,8 +228,11 @@ function drawSong(ctx, result, palette) {
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffce4d';
-  font(ctx, 28);
+  font(ctx, 24);
   ctx.fillText(t(result.difficulty === 'hard' ? 'difficulty.hard' : 'difficulty.normal'), x + width - 34, y + 44);
+  ctx.fillStyle = '#ffffff8c';
+  font(ctx, 18, UI_FONT, 800);
+  ctx.fillText(t(`playStyle.${result.playStyle === 'bateria' ? 'bateria' : 'classic'}`), x + width - 34, y + 76);
   ctx.fillStyle = palette.primary;
   font(ctx, 66, UI_FONT, 800);
   ctx.fillText(palette.emblem, x + width - 46, y + 150);
@@ -317,7 +320,7 @@ function slug(value) {
 export async function shareResultStory(result) {
   const canvas = await createResultStory(result);
   const blob = await canvasToBlob(canvas);
-  const filename = `bumba-rush-${slug(result.songTitle)}-${result.rank || 'f'}.png`;
+  const filename = `bumba-rush-${slug(result.songTitle)}-${result.playStyle || 'classic'}-${result.rank || 'f'}.png`;
   const file = new File([blob], filename, { type: 'image/png' });
   const shareData = {
     title: t('share.nativeTitle'),

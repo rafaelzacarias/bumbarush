@@ -66,6 +66,10 @@
       </button>
     </div>
 
+    <div class="bateria-zones" aria-hidden="true">
+      <span data-i18n="playStyle.head">COURO</span>
+      <span data-i18n="playStyle.rim">ARO</span>
+    </div>
     <div class="lane-touch" id="lane-touch"></div>
   </div>
 
@@ -91,6 +95,8 @@
         <span id="song-load-boi">GARANTIDO</span>
         <b aria-hidden="true">·</b>
         <span id="song-load-diff">NORMAL</span>
+        <b aria-hidden="true">·</b>
+        <span id="song-load-style">CLÁSSICO</span>
       </div>
       <div class="song-load-progress" role="progressbar" aria-label="Carregando toada" data-i18n-aria="songLoading.progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <i id="song-load-fill"></i>
@@ -112,12 +118,20 @@
          than a radio group: this is a toggle you press, and the pressed state
          is what the stylesheet paints, so the ARIA and the visuals cannot
          drift apart. -->
-    <div class="diff-pick">
-      <div class="diff-seg" id="diff-seg" role="group" aria-label="Dificuldade" data-i18n-aria="difficulty.label">
-        <button class="diff-btn" id="diff-normal" data-diff="normal" aria-pressed="true" data-i18n="difficulty.normal">NORMAL</button>
-        <button class="diff-btn" id="diff-hard" data-diff="hard" aria-pressed="false" data-i18n="difficulty.hard">DIFÍCIL</button>
+    <div class="run-picks">
+      <div class="diff-pick">
+        <div class="diff-seg" id="diff-seg" role="group" aria-label="Dificuldade" data-i18n-aria="difficulty.label">
+          <button class="diff-btn" id="diff-normal" data-diff="normal" aria-pressed="true" data-i18n="difficulty.normal">NORMAL</button>
+          <button class="diff-btn" id="diff-hard" data-diff="hard" aria-pressed="false" data-i18n="difficulty.hard">DIFÍCIL</button>
+        </div>
+        <p class="menu-note" id="diff-note"></p>
       </div>
-      <p class="menu-note" id="diff-note"></p>
+      <div class="diff-pick style-pick">
+        <div class="diff-seg" id="style-seg" role="group" aria-label="Modo de jogo" data-i18n-aria="playStyle.label">
+          <button class="diff-btn" data-style="classic" aria-pressed="true" data-i18n="playStyle.classic">CLÁSSICO</button>
+          <button class="diff-btn" data-style="bateria" aria-pressed="false" data-i18n="playStyle.bateria">BATERIA</button>
+        </div>
+      </div>
     </div>
     <div class="song-list" id="song-list"></div>
     <div class="menu-foot">
@@ -236,6 +250,7 @@
         <div><b class="ht-cur" data-i18n="how.wildcard">CURINGA</b><span data-i18n="how.wildcardHelp">Apito, Galera e Riff nas deixas douradas: ×2 e ×4.</span></div>
         <div><b class="ht-key" data-i18n="how.keyboard">TECLADO</b><span data-i18n-html="how.keyboardHelp">No computador: <b>1 2 3 4</b> (ou D F J K) para as quatro pistas. Segure Shift ou Alt para deslizar.</span></div>
         <div><b class="ht-pad" data-i18n="how.controller">CONTROLE</b><span data-i18n="how.controllerHelp">Direcional ou □ △ ○ × nas pistas; analógico direito para deslizar; L1/R1/L2 nos Curingas; Options pausa.</span></div>
+        <div><b class="ht-mode" data-i18n="how.bateria">BATERIA</b><span data-i18n="how.bateriaHelp">Toque o couro no centro ou o aro luminoso. No BATERIA Difícil, notas com seta pedem deslizar pelo aro; notas longas viram rufos.</span></div>
       </div>
       <p class="gamepad-status" id="gamepad-status" data-i18n="gamepad.connect">Conecte um controle USB ou Bluetooth.</p>
       <p class="howto-note" data-i18n-html="how.note">A <b>Galera</b> substitui a barra de vida. Errou, a galera esfria e a percussão abafa. Acertou, o Bumbódromo explode.</p>
@@ -287,6 +302,7 @@
       <div class="res-line"><span data-i18n="results.wildcards">CURINGAS NA DEIXA</span><b id="res-curinga">0</b></div>
       <div class="res-line"><span data-i18n="results.strays">TOQUES ERRADOS</span><b id="res-stray">0</b></div>
       <div class="res-line"><span data-i18n="results.difficulty">DIFICULDADE</span><b id="res-diff">NORMAL</b></div>
+      <div class="res-line"><span data-i18n="results.playStyle">MODO</span><b id="res-style">CLÁSSICO</b></div>
 
       <div class="res-timing" id="res-timing">
         <div class="res-timing-head">

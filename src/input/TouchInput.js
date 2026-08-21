@@ -27,11 +27,29 @@ const SWIPE_DIST = 26;      // css px before a drag counts as a swipe
 const SWIPE_TIME = 260;     // ms window for the gesture
 const SWIPE_VERT_BIAS = 1.15;
 
+const KEYMAP_CLASSIC = {
+  Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3,
+  Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3,
+  KeyD: 0, KeyF: 1, KeyJ: 2, KeyK: 3,
+};
+const KEYMAP_BATERIA = {
+  Digit1: 0, Digit2: 0, Digit3: 1, Digit4: 1,
+  Numpad1: 0, Numpad2: 0, Numpad3: 1, Numpad4: 1,
+  KeyF: 0, KeyJ: 0, KeyD: 1, KeyK: 1,
+};
+const KEY_IDS = Object.fromEntries(
+  Object.keys(KEYMAP_CLASSIC).map((code, index) => [code, -1000 - index]),
+);
+
 export class TouchInput {
   constructor(element, lanes = 4) {
     this.el = element;
     this.lanes = lanes;
     this.enabled = false;
+    this.style = 'classic';
+    this.swipeEnabled = true;
+    this.keymap = KEYMAP_CLASSIC;
+    this.zoneAt = null;
 
     /** @type {Map<number, object>} live pointers */
     this.pointers = new Map();
@@ -48,6 +66,12 @@ export class TouchInput {
   }
 
   setLanes(n) { this.lanes = n; }
+  setStyle(style) {
+    this.style = style === 'bateria' ? 'bateria' : 'classic';
+    this.keymap = this.style === 'bateria' ? KEYMAP_BATERIA : KEYMAP_CLASSIC;
+  }
+  setZoneMapper(mapper) { this.zoneAt = mapper; }
+  setSwipeEnabled(enabled) { this.swipeEnabled = enabled !== false; }
 
   enable() {
     this.enabled = true;
@@ -70,9 +94,12 @@ export class TouchInput {
     return ts;
   }
 
-  _laneOf(clientX) {
+  _laneOf(clientX, clientY) {
     const w = window.innerWidth || 1;
     const f = clamp(clientX / w, 0, 0.9999);
+    if (this.style === 'bateria' && this.zoneAt) {
+      return { lane: this.zoneAt(clientX, clientY), frac: f };
+    }
     return { lane: Math.min(this.lanes - 1, (f * this.lanes) | 0), frac: f };
   }
 
@@ -85,7 +112,8 @@ export class TouchInput {
       e.preventDefault();
 
       const time = this._stamp(e);
-      const { lane, frac } = this._laneOf(e.clientX);
+      const { lane, frac } = this._laneOf(e.clientX, e.clientY);
+      if (lane < 0) return;
       this.pointers.set(e.pointerId, {
         lane, startX: e.clientX, startY: e.clientY,
         x: e.clientX, y: e.clientY,
@@ -104,6 +132,7 @@ export class TouchInput {
       if (!this.enabled) return;
       const p = this.pointers.get(e.pointerId);
       if (!p) return;
+      if (this.style === 'bateria' && !this.swipeEnabled) return;
       p.x = e.clientX; p.y = e.clientY;
       if (p.swiped) return;
 
@@ -114,6 +143,7 @@ export class TouchInput {
 
       const adx = Math.abs(dx), ady = Math.abs(dy) * SWIPE_VERT_BIAS;
       if (adx < SWIPE_DIST && ady < SWIPE_DIST) return;
+      if (this.style === 'bateria' && (p.lane !== 1 || this.zoneAt?.(e.clientX, e.clientY) !== 1)) return;
 
       p.swiped = true;
       const dir = ady > adx ? (dy < 0 ? 'U' : 'D') : (dx < 0 ? 'L' : 'R');
@@ -139,22 +169,13 @@ export class TouchInput {
     this.el.addEventListener('touchstart', (e) => { if (this.enabled) e.preventDefault(); }, opts);
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    /* ---- desktop keyboard ----
-       1-4 are the lanes left to right; D/F/J/K is the same thing under resting
-       hands. Numpad is included because the top row is a stretch on a laptop.
-       Shift or Alt held with the key emits the swipe gesture. */
-    const KEYMAP = {
-      Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3,
-      Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3,
-      KeyD: 0, KeyF: 1, KeyJ: 2, KeyK: 3,
-    };
     this._key = (e) => {
       if (!this.enabled || e.repeat) return;
-      const lane = KEYMAP[e.code];
+      const lane = this.keymap[e.code];
       if (lane == null || lane >= this.lanes) return;
       e.preventDefault();
       const time = this._stamp(e);
-      const id = -1000 - lane;
+      const id = KEY_IDS[e.code];
       if (this.pointers.has(id)) return;
       this.pointers.set(id, { lane, startX: 0, startY: 0, x: 0, y: 0, t: time, swiped: false, frac: (lane + 0.5) / this.lanes });
       this.laneHeld[lane]++;
@@ -163,14 +184,13 @@ export class TouchInput {
       if (e.altKey) this.onSwipe?.(lane, 'R', time, id);
     };
     this._keyUp = (e) => {
-      const lane = KEYMAP[e.code];
-      if (lane == null) return;
-      const id = -1000 - lane;
+      const id = KEY_IDS[e.code];
+      if (id == null) return;
       const p = this.pointers.get(id);
       if (!p) return;
       this.pointers.delete(id);
-      if (this.laneHeld[lane] > 0) this.laneHeld[lane]--;
-      if (this.enabled) this.onUp?.(lane, this._stamp(e), id);
+      if (this.laneHeld[p.lane] > 0) this.laneHeld[p.lane]--;
+      if (this.enabled) this.onUp?.(p.lane, this._stamp(e), id);
     };
     window.addEventListener('keydown', this._key);
     window.addEventListener('keyup', this._keyUp);

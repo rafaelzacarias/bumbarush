@@ -359,6 +359,7 @@ export function installQA(game, audio, settings) {
       windows,
       audioRoute: qa.audioRoute(),
       quality: {
+        playStyle: game.playStyle,
         tier: game.perf.tier,
         fps: +game.perf.fps.toFixed(1),
         p95Ms: +game.perf.p95.toFixed(2),
@@ -379,6 +380,8 @@ export function installQA(game, audio, settings) {
         combo: game.scoring.combo,
         maxCombo: game.scoring.maxCombo,
         galera: +game.scoring.galera.toFixed(1),
+        rollTicks: game.scoring.rollTicks,
+        activeRolls: game._rolls.size,
         meanOffsetMs: +game.scoring.meanOffsetMs.toFixed(2),
         spreadMs: +game.scoring.timingSpreadMs.toFixed(2),
       },
