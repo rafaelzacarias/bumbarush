@@ -18,12 +18,13 @@ import { clamp } from '../core/MathUtils.js';
  *    to 16.7 ms of fake error into every single hit.
  *  • move/up listeners live on `window` so a finger that slides off the pad
  *    still completes its hold or swipe.
- *  • Lanes are mapped from the full screen width, so each lane is ~25% of the
- *    display — far wider than the 44 px minimum touch target, and the game
- *    layer additionally snaps near-misses to the nearest pending note.
+ *  • Classic lanes are mapped from the full screen width, so each lane is ~25%
+ *    of the display. BATERIA exposes two even larger receivers from the drum
+ *    down: the left half is couro and the right half is aro.
  */
 
 const SWIPE_DIST = 26;      // css px before a drag counts as a swipe
+const BATERIA_SWIPE_DIST = 12;
 const SWIPE_TIME = 260;     // ms window for the gesture
 const SWIPE_VERT_BIAS = 1.15;
 
@@ -94,11 +95,11 @@ export class TouchInput {
     return ts;
   }
 
-  _laneOf(clientX, clientY) {
+  _laneOf(clientX, clientY, time) {
     const w = window.innerWidth || 1;
     const f = clamp(clientX / w, 0, 0.9999);
     if (this.style === 'bateria' && this.zoneAt) {
-      return { lane: this.zoneAt(clientX, clientY), frac: f };
+      return { lane: this.zoneAt(clientX, clientY, time), frac: f };
     }
     return { lane: Math.min(this.lanes - 1, (f * this.lanes) | 0), frac: f };
   }
@@ -112,7 +113,7 @@ export class TouchInput {
       e.preventDefault();
 
       const time = this._stamp(e);
-      const { lane, frac } = this._laneOf(e.clientX, e.clientY);
+      const { lane, frac } = this._laneOf(e.clientX, e.clientY, time);
       if (lane < 0) return;
       this.pointers.set(e.pointerId, {
         lane, startX: e.clientX, startY: e.clientY,
@@ -142,8 +143,9 @@ export class TouchInput {
       if (time - p.t > SWIPE_TIME) return;
 
       const adx = Math.abs(dx), ady = Math.abs(dy) * SWIPE_VERT_BIAS;
-      if (adx < SWIPE_DIST && ady < SWIPE_DIST) return;
-      if (this.style === 'bateria' && (p.lane !== 1 || this.zoneAt?.(e.clientX, e.clientY) !== 1)) return;
+      const swipeDist = this.style === 'bateria' ? BATERIA_SWIPE_DIST : SWIPE_DIST;
+      if (adx < swipeDist && ady < swipeDist) return;
+      if (this.style === 'bateria' && p.lane !== 1) return;
 
       p.swiped = true;
       const dir = ady > adx ? (dy < 0 ? 'U' : 'D') : (dx < 0 ? 'L' : 'R');

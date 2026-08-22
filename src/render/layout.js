@@ -27,10 +27,24 @@ export const BASE_SCROLL = 27;
 export const DRUM_R = 0.36;
 export const DRUM_R_MAX = 0.475;
 export const DRUM_ASPECT = 1.9;
-export const BIG_DRUM_R = 2.5;
-/** BATERIA hit zones, measured in radii of the large drum. */
-export const BIG_DRUM_HEAD = 0.72;
-export const BIG_DRUM_RIM = 1.16;
+/** Shared BATERIA note/target silhouette at the judgment line. */
+export const BATERIA_NOTE_SCALE_X = 1.78;
+export const BATERIA_NOTE_SCALE_Z = BATERIA_NOTE_SCALE_X * DRUM_ASPECT / 1.36;
+export const BATERIA_ZONE_SCALE = 1.18;
+const BATERIA_NOTE_REST_BODY = 1.08;
+const NOTE_BODY_RADIUS = 0.91 * 0.5;
+
+/** Couro target radius at key scale 1, exactly matching a pending couro note. */
+export const BIG_DRUM_R = LANE_W * 0.78 * BATERIA_NOTE_SCALE_X
+  * NOTE_BODY_RADIUS * BATERIA_NOTE_REST_BODY;
+/** BATERIA hit zones, measured in radii of the matching couro note. */
+export const BIG_DRUM_HEAD = 1.0;
+export const BIG_DRUM_RIM = BATERIA_ZONE_SCALE;
+
+/** Notes and the BATERIA target must respond identically to the key-size setting. */
+export function noteKeyScale(scale) {
+  return 1 + (Math.min(1.6, Math.max(1, scale || 1)) - 1) * 0.55;
+}
 
 export function laneX(lane, lanes) {
   return (lane - (lanes - 1) / 2) * LANE_W;

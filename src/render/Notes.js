@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { BEND_CHUNK } from './shaders.js';
-import { LANE_W, JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, laneX } from './layout.js';
+import {
+  LANE_W, JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, laneX,
+  BATERIA_NOTE_SCALE_X, BATERIA_NOTE_SCALE_Z, BATERIA_ZONE_SCALE, noteKeyScale,
+} from './layout.js';
 
 /**
  * ============================================================================
@@ -29,8 +32,6 @@ const NOTE_W = LANE_W * 0.78;
 const NOTE_L = NOTE_W * 1.36;
 /** A gem wider than this touches the lane divider and the lanes stop reading. */
 const NOTE_W_MAX = LANE_W * 0.9;
-const BATERIA_NOTE_SCALE_X = 1.78;
-const BATERIA_NOTE_SCALE_Z = 1.54;
 
 /**
  * The quad is bigger than the gem drawn inside it.
@@ -225,20 +226,25 @@ export class Notes {
              — see the note on NOTE_W_MAX. */
           vec3 p = position;
       #if BM_BATERIA
-          // Couro is a compact filled disc; aro is a larger hollow ring. Size
-          // reinforces the silhouette difference before colour can matter.
-          float zoneScale = 1.0 + aZone * 0.18;
+          // Couro is a compact filled disc; aro is a larger hollow ring. Big
+          // accents use the face mark below, not a different landing outline:
+          // every BATERIA note must fit the one target it asks the player to hit.
+          float zoneScale = 1.0 + aZone * ${(BATERIA_ZONE_SCALE - 1).toFixed(2)};
           p.x *= uNoteW * ${BATERIA_NOTE_SCALE_X.toFixed(2)} * zoneScale
-            * (1.0 + aBig * 0.12) * 0.91 * span * alive;
+            * 0.91 * span * alive;
           p.z *= uNoteL * ${BATERIA_NOTE_SCALE_Z.toFixed(2)} * zoneScale
-            * (1.0 + aBig * 0.20) * 0.91 * span * alive;
+            * 0.91 * span * alive;
       #else
           p.x *= uNoteW * (1.0 + aBig * 0.12) * 0.91 * span * alive;
           p.z *= uNoteL * (1.0 + aBig * 0.20) * 0.91 * span * alive;
       #endif
           p.x += aX;
           p.z += z + miss * punch * 2.4;       // a missed gem carries on past you
+      #if BM_BATERIA
+          p.y += 0.075;
+      #else
           p.y += 0.075 + aBig * 0.025;
+      #endif
 
           vDist = clamp(-z / 82.0, 0.0, 1.0);
           vFade = smoothstep(0.0, 0.14, 1.0 - vDist);
@@ -916,14 +922,13 @@ export class Notes {
   /**
    * Grow the gems with the player's key-size setting.
    *
-   * Deliberately gentler than the growth of the target pads underneath them
-   * (55% of it) and hard-capped at 0.9 lanes: a gem that reaches the lane
-   * divider makes four lanes look like one strip, which costs more accuracy
-   * than the extra size buys.
+    * BATERIA uses the same curve as its target so their silhouettes still meet
+    * at every setting. Classic remains capped at 0.9 lanes: a gem that reaches
+    * the lane divider makes four lanes look like one strip.
    */
   setKeyScale(scale) {
     this._keyScale = scale || 1;
-    const s = 1 + (Math.min(1.6, Math.max(1, this._keyScale)) - 1) * 0.55;
+    const s = noteKeyScale(this._keyScale);
     const w = this.style === 'bateria'
       ? NOTE_W * s
       : Math.min(NOTE_W_MAX, NOTE_W * s);

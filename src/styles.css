@@ -1406,7 +1406,7 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   .curinga-rail { flex-direction: row; }
 }
 
-/* Lane touch surface — grows with the key size, but never up into the Curinga
+/* Classic lane touch surface — grows with the key size, but never up into the Curinga
    rail: a strip that reaches the pads is a strip whose top rows silently swallow
    taps meant for a note. The second term is that ceiling, expressed in the same
    variables the rail is laid out from so the two cannot drift apart. The 44px
@@ -1420,22 +1420,76 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   ));
   pointer-events: auto; touch-action: none; z-index: 12;
 }
+body[data-play-style="bateria"] .lane-touch {
+  top: var(--bateria-zone-top, 55%);
+  height: auto;
+}
 .bateria-zones {
   position: absolute; inset: 0;
   pointer-events: none; z-index: 13;
   opacity: 0;
+  overflow: hidden;
+  transition: opacity .18s ease-out;
+}
+.bateria-zones::before,
+.bateria-zones::after {
+  content: "";
+  position: absolute;
+  top: var(--bateria-zone-top, 55%);
+  bottom: 0;
+  border-top: 1px solid currentColor;
+  background: linear-gradient(180deg, transparent 0%, currentColor 140%);
+  opacity: .13;
+}
+.bateria-zones::before {
+  left: 0;
+  width: var(--bateria-split-x, 50%);
+  color: var(--side-1);
+}
+.bateria-zones::after {
+  left: var(--bateria-split-x, 50%);
+  right: 0;
+  color: var(--side-2);
+}
+.bateria-zone-split {
+  position: absolute;
+  left: var(--bateria-split-x, 50%);
+  top: var(--bateria-zone-top, 55%);
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-1px);
+  background: linear-gradient(180deg, rgba(255,255,255,.62), rgba(255,255,255,.18) 68%, transparent);
+  box-shadow: 0 0 10px rgba(255,255,255,.24);
 }
 .bateria-zones span {
   position: absolute; left: 0; top: 0;
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  width: 112px; height: 32px;
   text-align: center;
-  color: var(--paper); font: 400 13px/1 var(--hud-font);
-  letter-spacing: .12em;
-  text-shadow: 0 2px 8px #000, 0 0 14px var(--side-glow);
+  color: var(--paper); font: 400 16px/1 var(--hud-font);
+  letter-spacing: .08em;
+  text-shadow: 0 2px 8px #000, 0 0 16px var(--side-glow);
   transform: translate3d(-999px, -999px, 0) translate(-50%, -50%);
 }
-.bateria-zones span:first-child { color: var(--side-1); }
-.bateria-zones span:last-child { color: var(--side-2); }
-body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: .74; }
+.bateria-zones span::before {
+  content: "";
+  flex: 0 0 20px;
+  width: 20px; height: 20px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 9px currentColor;
+}
+.bateria-zones span:first-of-type::before {
+  background: currentColor;
+  box-shadow: inset 0 0 0 5px rgba(0,0,0,.28), 0 0 9px currentColor;
+}
+.bateria-zones span:last-of-type::before {
+  background: rgba(5,4,10,.7);
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,.15), 0 0 9px currentColor;
+}
+.bateria-zones span:first-of-type { color: var(--side-1); }
+.bateria-zones span:last-of-type { color: var(--side-2); }
+body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
 
 /* Lyric / karaoke bar — sits over the lane strip, never intercepts a tap. */
 .lyric-bar {
@@ -1449,7 +1503,7 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: .74;
   text-align: center;
   transform: translateX(-50%);
   pointer-events: none;
-  z-index: 13;
+  z-index: 15;
   opacity: 0;
   will-change: opacity;
   contain: layout style;

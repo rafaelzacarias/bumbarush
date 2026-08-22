@@ -198,9 +198,10 @@ export class Game {
     this.desat = 0;
     this.chroma = 0;
     this._screenPt = { x: 0, y: 0, visible: true };
-    this._drumHit = { x: 0, y: 0, z: 0 };
     this._drumLabels = [...document.querySelectorAll('.bateria-zones span')];
-    this._drumLabelXY = [-999, -999, -999, -999];
+    this._drumLabelXY = [-999, -999, -999, -999, -999, -999];
+    this._drumTouchTop = Infinity;
+    this._drumSplitX = this.stage.width * 0.5;
     // Rebuilt in place every frame. A fresh literal per frame is a small object
     // sixty times a second on top of everything else the loop touches, and a
     // nursery collection landing on a downbeat is exactly the stutter this is
@@ -439,6 +440,7 @@ export class Game {
       resizeT = 0;
       this.stage.resize();
       this.hud.resize();
+      if (this.bateria) this._updateDrumLayout();
     };
     const schedule = (delay) => {
       clearTimeout(resizeT);
@@ -460,28 +462,40 @@ export class Game {
   _keyOf(note) { return this.bateria ? note.zone : note.lane; }
 
   _drumZoneAt(clientX, clientY) {
-    if (!this.bateria || !this.stage.screenToRoad(clientX, clientY, this._drumHit)) return -1;
-    const radius = this.highway.uniforms.uBigR.value;
-    const x = this._drumHit.x / radius;
-    const z = (this._drumHit.z - this.judgeZ) / (radius * DRUM_ASPECT);
-    const distance = Math.hypot(x, z);
-    if (distance <= BIG_DRUM_HEAD) return 0;
-    if (distance <= BIG_DRUM_RIM) return 1;
-    return -1;
+    if (!this.bateria
+        || clientX < 0 || clientX > this.stage.width
+        || clientY < this._drumTouchTop || clientY > this.stage.height) return -1;
+    return clientX < this._drumSplitX ? 0 : 1;
   }
 
-  _updateDrumLabels() {
+  _updateDrumLayout() {
     if (!this.bateria || this._drumLabels.length < 2) return;
     const radius = this.highway.uniforms.uBigR.value;
+    this.stage.projectToScreen(0, 0, this.judgeZ, this._screenPt);
+    const splitX = Math.round(this._screenPt.x);
+    const labelY = Math.round(this._screenPt.y);
+    this.stage.projectToScreen(
+      0, 0, this.judgeZ - radius * BIG_DRUM_RIM * DRUM_ASPECT, this._screenPt,
+    );
+    const touchTop = Math.max(0, Math.floor(this._screenPt.y - 8));
+    this._drumSplitX = splitX;
+    this._drumTouchTop = touchTop;
+    if (splitX !== this._drumLabelXY[4]) {
+      this._drumLabelXY[4] = splitX;
+      this.hud.el.hud.style.setProperty('--bateria-split-x', `${splitX}px`);
+    }
+    if (touchTop !== this._drumLabelXY[5]) {
+      this._drumLabelXY[5] = touchTop;
+      this.hud.el.hud.style.setProperty('--bateria-zone-top', `${touchTop}px`);
+    }
+
     const positions = [
-      [0, 0, this.judgeZ + radius * DRUM_ASPECT * 0.26],
-      [radius * ((BIG_DRUM_HEAD + BIG_DRUM_RIM) * 0.5), 0, this.judgeZ],
+      [splitX * 0.5, labelY],
+      [splitX + (this.stage.width - splitX) * 0.5, labelY],
     ];
     for (let index = 0; index < positions.length; index++) {
-      const [x, y, z] = positions[index];
-      this.stage.projectToScreen(x, y, z, this._screenPt);
-      const sx = Math.round(this._screenPt.x);
-      const sy = Math.round(this._screenPt.y);
+      const sx = Math.round(positions[index][0]);
+      const sy = Math.round(positions[index][1]);
       const offset = index * 2;
       if (sx === this._drumLabelXY[offset] && sy === this._drumLabelXY[offset + 1]) continue;
       this._drumLabelXY[offset] = sx;
@@ -1014,6 +1028,7 @@ export class Game {
     this.lyrics.setChart(chart);
     this.hud.show();
     this.applySettings();
+    if (this.bateria) this._updateDrumLayout();
     onLoadProgress?.(0.16, 'setup');
 
     await audio.resume();
@@ -1267,7 +1282,7 @@ export class Game {
     if (this.bateria) this.curveAmp *= 0.45;
     this.sway = Math.sin(st * 0.23) * 0.42;
     this.stage.updateCamera(dt, st, this.sway);
-    this._updateDrumLabels();
+    this._updateDrumLayout();
 
     /* ---------------- render objects ---------------- */
     const scroll = st * this.scrollUnits;

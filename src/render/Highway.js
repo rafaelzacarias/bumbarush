@@ -3,6 +3,7 @@ import { BEND_CHUNK, NOISE_CHUNK } from './shaders.js';
 import {
    FAR_Z, NEAR_Z, HIGHWAY_LEN, LANE_W, highwayWidth, JUDGE_Z, BATERIA_JUDGE_Z,
    DRUM_R, DRUM_R_MAX, DRUM_ASPECT, BIG_DRUM_R, BIG_DRUM_HEAD, BIG_DRUM_RIM,
+   noteKeyScale,
 } from './layout.js';
 
 /**
@@ -909,7 +910,7 @@ export class Highway {
   setKeyScale(scale) {
     const s = Math.min(1.5, Math.max(1, scale || 1));
     this.uniforms.uDrumR.value = Math.min(DRUM_R_MAX, DRUM_R * s);
-      const radius = BIG_DRUM_R * Math.min(1.3, s);
+      const radius = BIG_DRUM_R * noteKeyScale(scale);
       this.uniforms.uBigR.value = radius;
       const height = radius * 1.08;
       this.shell.scale.set(radius * BIG_DRUM_RIM, height, radius * BIG_DRUM_RIM * DRUM_ASPECT);
