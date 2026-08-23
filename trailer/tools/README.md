@@ -6,8 +6,22 @@ Reproducible capture and edit tools for the vertical Bumbá Rush trailers.
 
 - `trailer/bumba-rush-trailer.mp4`: 20.93-second cut
 - `trailer/bumba-rush-trailer-30s.mp4`: exact 30-second cut
+- `trailer/bumba-rush-trailer-40s-classico-marujada-batucada.mp4`: exact 40-second cut alternating CLÁSSICO with MARUJADA or BATUCADA according to the boi
 
-Both are 1080×1920, H.264/AAC, constant 60 fps. The game, HUD, live karaoke, and game audio are captured from the running app.
+All are 1080×1920, H.264/AAC, constant 60 fps. The game, HUD, live karaoke, and game audio are captured from the running app.
+
+## Rebuild The Mixed-Mode 40s Trailer
+
+With the app running at `http://127.0.0.1:4173/`:
+
+```sh
+cd trailer/tools
+node make-overlays.mjs
+TRAILER_CLIPS_FILE=clips-mixed-40s.json node capture.mjs
+zsh encode-40s-mixed.sh
+```
+
+The dedicated manifest uses unique `mix-*` raw filenames and alternates four CLÁSSICO clips with four percussion-mode clips. Garantido is labelled BATUCADA and Caprichoso is labelled MARUJADA.
 
 ## Requirements
 

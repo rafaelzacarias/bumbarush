@@ -55,5 +55,25 @@
     "combo": 52,
     "galera": 92,
     "chant": true
+  },
+  {
+    "name": "07-gar-perrecheologia",
+    "song": "garantido-perrecheologia",
+    "difficulty": "hard",
+    "seek": 38.5,
+    "duration": 5.5,
+    "combo": 76,
+    "galera": 96,
+    "chant": true
+  },
+  {
+    "name": "08-cap-cultura",
+    "song": "caprichoso-viva-cultura-popular",
+    "difficulty": "hard",
+    "seek": 19.7,
+    "duration": 5.5,
+    "combo": 88,
+    "galera": 98,
+    "chant": true
   }
 ]

@@ -440,6 +440,7 @@ export class Game {
       resizeT = 0;
       this.stage.resize();
       this.hud.resize();
+      this.lyrics.resize();
       if (this.bateria) this._updateDrumLayout();
     };
     const schedule = (delay) => {

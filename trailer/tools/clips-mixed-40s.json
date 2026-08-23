@@ -1,0 +1,87 @@
+[
+  {
+    "name": "mix-01-cap-classic",
+    "song": "caprichoso-malu-dudu",
+    "difficulty": "normal",
+    "playStyle": "classic",
+    "seek": 31.0,
+    "duration": 5.5,
+    "combo": 8,
+    "galera": 70
+  },
+  {
+    "name": "mix-02-gar-bateria",
+    "song": "garantido-treme-terra",
+    "difficulty": "normal",
+    "playStyle": "bateria",
+    "seek": 36.6,
+    "duration": 5.5,
+    "combo": 28,
+    "galera": 82
+  },
+  {
+    "name": "mix-03-gar-classic",
+    "song": "garantido-vermelho",
+    "difficulty": "normal",
+    "playStyle": "classic",
+    "seek": 49.8,
+    "duration": 5.5,
+    "combo": 42,
+    "galera": 90
+  },
+  {
+    "name": "mix-04-cap-bateria",
+    "song": "caprichoso-yurupari",
+    "difficulty": "normal",
+    "playStyle": "bateria",
+    "seek": 104.9,
+    "duration": 5.5,
+    "combo": 52,
+    "galera": 92,
+    "chant": true
+  },
+  {
+    "name": "mix-05-cap-classic-hard",
+    "song": "caprichoso-brinquedo-que-canta",
+    "difficulty": "hard",
+    "playStyle": "classic",
+    "seek": 81.4,
+    "duration": 5.5,
+    "combo": 64,
+    "galera": 94,
+    "chant": true
+  },
+  {
+    "name": "mix-06-gar-bateria-hard",
+    "song": "garantido-perrecheologia",
+    "difficulty": "hard",
+    "playStyle": "bateria",
+    "seek": 38.5,
+    "duration": 5.5,
+    "combo": 76,
+    "galera": 96,
+    "chant": true
+  },
+  {
+    "name": "mix-07-cap-classic-hard",
+    "song": "caprichoso-viva-cultura-popular",
+    "difficulty": "hard",
+    "playStyle": "classic",
+    "seek": 19.7,
+    "duration": 5.5,
+    "combo": 88,
+    "galera": 98,
+    "chant": true
+  },
+  {
+    "name": "mix-08-gar-bateria-finale",
+    "song": "garantido-perreche-da-puraca",
+    "difficulty": "hard",
+    "playStyle": "bateria",
+    "seek": 100.3,
+    "duration": 5.5,
+    "combo": 110,
+    "galera": 100,
+    "chant": true
+  }
+]

@@ -269,7 +269,10 @@ export function parseChart(json, src = 'inline') {
       id: i,
       beat,
       time: tempo.timeAtBeat(beat),
-      fx: c.fx || 'apito',
+      // RIFF was removed from the two-pad rail. Old offline charts can still
+      // carry it, so degrade that cue to the available APITO instead of
+      // rendering a gate the player has no button to consume.
+      fx: c.fx === 'galera' ? 'galera' : 'apito',
       mult: c.mult || 2,
       window: c.window != null ? +c.window : 0.20,
       used: false,

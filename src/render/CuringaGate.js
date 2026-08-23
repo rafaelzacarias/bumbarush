@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BEND_CHUNK, SDF_CHUNK } from './shaders.js';
+import { BEND_CHUNK } from './shaders.js';
 import { JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, highwayWidth } from './layout.js';
 
 /**
@@ -144,7 +144,6 @@ export class CuringaGate {
       `,
       fragmentShader: /* glsl */ `
         precision mediump float;
-        ${SDF_CHUNK}
         uniform vec3 uGold;
         uniform highp float uWidth, uLen;
         varying vec2 vUv;
@@ -158,11 +157,7 @@ export class CuringaGate {
           float r = 0.30;
           float dApito = max(length(g) - r, -g.x - 0.02);          // half disc  = ◗
           float dGalera = abs(g.x) + abs(g.y) - r * 1.12;          // diamond    = ◆
-          float dRiff = min(min(                                   // zigzag     = ⌁
-            bmSeg(g, vec2(-0.30, 0.15), vec2(-0.02, -0.11)),
-            bmSeg(g, vec2(-0.02, -0.11), vec2(0.02, 0.11))),
-            bmSeg(g, vec2(0.02, 0.11), vec2(0.30, -0.15))) - 0.052;
-          return mix(mix(dApito, dGalera, step(0.5, fx)), dRiff, step(1.5, fx));
+          return mix(dApito, dGalera, step(0.5, fx));
         }
 
         void main(){
@@ -250,7 +245,7 @@ export class CuringaGate {
              (238, 236, 231) - the review's "two enormous pale-yellow lozenges,
              hard-edged, completely detail-free" - and it sits 0.19 above the
              cut-in over a fifth of the screen, which is the yellow glow box it
-             was throwing onto the RIFF button.
+             was throwing onto the Curinga rail.
 
              Gold is a REFLECTOR, not a lamp. The plate is legible because it is
              opaque and covers the road, not because it out-emits it, so the
@@ -337,7 +332,7 @@ export class CuringaGate {
     const aWin = new Float32Array(n);
     this._state = new Float32Array(n * 2);
 
-    const FX_ID = { apito: 0, galera: 1, riff: 2 };
+    const FX_ID = { apito: 0, galera: 1 };
     for (let i = 0; i < n; i++) {
       aTime[i] = cues[i].time;
       aFx[i] = FX_ID[cues[i].fx] ?? 0;

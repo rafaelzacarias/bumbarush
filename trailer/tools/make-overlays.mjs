@@ -69,6 +69,26 @@ const overlays = {
     className: 'scene gold',
     html: '<div class="step">06 / NÃO PISQUE</div><div class="line">100+<br>COMBO.</div>',
   },
+  scene7: {
+    className: 'scene red',
+    html: '<div class="step">06 / SOLTE O CURINGA</div><div class="line">VIRE<br>O JOGO.</div>',
+  },
+  scene8: {
+    className: 'scene lime',
+    html: '<div class="step">07 / ESCOLHA SUA TOADA</div><div class="line compact">20 TOADAS.<br>DOIS BOIS.</div>',
+  },
+  modeClassic: {
+    className: 'mode classic-mode',
+    html: '<div class="mode-mark"><span>MODO</span><b>CLÁSSICO</b><i>4 FAIXAS</i></div>',
+  },
+  modeBatucada: {
+    className: 'mode batucada-mode',
+    html: '<div class="mode-mark"><span>MODO</span><b>BATUCADA</b><i>COURO × ARO</i></div>',
+  },
+  modeMarujada: {
+    className: 'mode marujada-mode',
+    html: '<div class="mode-mark"><span>MODO</span><b>MARUJADA</b><i>COURO × ARO</i></div>',
+  },
   outro: {
     className: 'full outro',
     html: '<div class="question">QUAL BOI<br>VAI TE ESCOLHER?</div><div class="brand small">BUMBÁ RUSH</div><div class="cta">JOGUE AGORA</div>',
@@ -98,6 +118,13 @@ body { font-family: Marker, sans-serif; color: #fff; text-transform: uppercase; 
 .red .step, .red .line { color: #ff5968; }
 .lime .step, .lime .line { color: #d8f25a; }
 .gold .step, .gold .line { color: #ffce4d; }
+.mode-mark { position: absolute; left: 74px; top: 520px; text-align: left; text-shadow: 0 3px 14px #000; }
+.mode-mark::before { content: ''; display: block; width: 76px; height: 4px; margin-bottom: 13px; background: currentColor; box-shadow: 0 0 16px currentColor; }
+.mode-mark span, .mode-mark i { display: block; font-style: normal; font-size: 22px; line-height: 1; color: #fff; }
+.mode-mark b { display: block; margin: 5px 0 7px; font-size: 48px; line-height: .9; font-weight: 400; }
+.classic-mode .mode-mark { color: #ffce4d; }
+.batucada-mode .mode-mark { color: #ff5968; }
+.marujada-mode .mode-mark { color: #8ef1ff; }
 .outro { justify-content: center; background: rgba(3,2,7,.64); }
 .question { font-size: 91px; line-height: .9; text-shadow: 0 6px 0 #08050b, 0 0 34px rgba(255,206,77,.45); }
 .cta { margin-top: 72px; padding: 24px 50px; background: #ffce4d; color: #10060a; font-size: 44px; border: 5px solid #fff; box-shadow: 0 0 38px rgba(255,206,77,.72); }

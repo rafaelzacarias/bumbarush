@@ -14,7 +14,6 @@ const BATERIA_BUTTONS = new Map([
 const CURINGA_BUTTONS = new Map([
   [4, 'apito'],
   [5, 'galera'],
-  [6, 'riff'],
 ]);
 
 const buttonDown = (pad, index) => {

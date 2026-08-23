@@ -36,6 +36,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { planCuringa } from './curinga-plan.mjs';
 
 /* ========================================================================== */
 /* args                                                                       */
@@ -56,6 +57,7 @@ if (args.diff && args.diff !== 'normal' && args.diff !== 'hard') {
   console.error(`unknown --diff "${args.diff}" — expected normal or hard`);
   process.exit(1);
 }
+const prev = fs.existsSync(args.out) ? JSON.parse(fs.readFileSync(args.out, 'utf8')) : {};
 
 /* Difficulty is a flag on this tool, not a second tool and not a hand-edited
    copy of the output. Both variants have to come out of the SAME transcription
@@ -554,45 +556,23 @@ const sections = weight.map((w, s) => {
   };
 });
 
-/* Curinga cues land on the way into a section worth celebrating.
-   This used to walk a fixed stride and drop any section that was not busy
-   enough, which can come back completely empty: "Até o Tucupi de Amor" put all
-   of its loud sections on indices the stride never visited and shipped with a
-   dead wildcard rail for the whole song. Rank the sections instead and space
-   the winners out, so a quiet song still gets its share, just fewer.
-
-   MIN_CURINGA is a floor, not a target: a song with four wildcards in four
-   minutes leaves the rail idle for most of the run, and the pads are the only
-   mechanic the player chooses the timing of. One in five sections is the
-   preferred spacing, but a short or sectionally-poor song still has to clear
-   the floor — so if the ideal gap cannot seat that many, relax it a step at a
-   time rather than shipping under. */
-const curinga = [];
-const FX = ['apito', 'riff', 'galera'];
-const MIN_CURINGA = 5;
-const curingaBudget = Math.max(MIN_CURINGA, Math.round(secCount / 5));
-const rankedSecs = sections
-  .map((sec, i) => ({ i, sec }))
-  .filter((x) => x.i >= 2)
-  .sort((a, b) => b.sec.energy - a.sec.energy || weight[b.i] - weight[a.i]);
-
-let chosenSecs = [];
-for (let gap = 3; gap >= 1; gap--) {
-  chosenSecs = [];
-  for (const { i, sec } of rankedSecs) {
-    if (chosenSecs.length >= curingaBudget) break;
-    if (chosenSecs.some((t) => Math.abs(t.i - i) < gap)) continue;
-    chosenSecs.push({ i, sec });
+/* A cue lands one beat before a refrain entrance. The banked flourish starts
+   on the next whole beat, so the whistle or crowd enters with the chorus rather
+   than after it. Repeated lyric phrases identify likely refrains; arrangement
+   energy supplies spaced fallbacks when a song has fewer repeated entries.
+   Exactly two selected entrances become GALERA, one in each half when possible;
+   the remaining cues are APITO. */
+const plannedCuringa = planCuringa(sections, prev.lyrics || [], toBeat);
+const normalOut = HARD ? args.out.replace(/-hard(?=\.json$)/, '') : '';
+let canonicalCuringa = null;
+if (HARD && normalOut !== args.out && fs.existsSync(normalOut)) {
+  const normalChart = JSON.parse(fs.readFileSync(normalOut, 'utf8'));
+  if (Array.isArray(normalChart.curinga)
+      && normalChart.curinga.every((cue) => cue.fx === 'apito' || cue.fx === 'galera')) {
+    canonicalCuringa = normalChart.curinga;
   }
-  if (chosenSecs.length >= curingaBudget) break;
 }
-if (chosenSecs.length < MIN_CURINGA) {
-  console.warn(`  ! only ${chosenSecs.length} curinga slots for ${MIN_CURINGA} wanted — ${secCount} sections is too few`);
-}
-chosenSecs.sort((a, b) => a.i - b.i);
-chosenSecs.forEach(({ sec }, n) => {
-  curinga.push({ b: sec.beat - 1, fx: FX[n % 3], mult: sec.energy >= 3 ? 4 : 2 });
-});
+const curinga = (canonicalCuringa || plannedCuringa).map((cue) => ({ ...cue }));
 
 /* A wildcard has to be reachable. The pads sit off to the side of the lane
    strip, so a cue landing on top of a note asks for the same thumb in two
@@ -612,9 +592,9 @@ notes = notes.filter((n) => !curinga.some((c) => {
 }));
 
 /* ---- emit ---- */
-const prev = fs.existsSync(args.out) ? JSON.parse(fs.readFileSync(args.out, 'utf8')) : {};
 const chart = {
   id: prev.id || 'chart',
+  audioV: prev.audioV || '',
   title: prev.title || 'SEM TÍTULO',
   subtitle: prev.subtitle || '',
   vocals: prev.vocals || '',

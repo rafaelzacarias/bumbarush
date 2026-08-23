@@ -37,7 +37,7 @@
   --pad-size: clamp(56px, min(calc(56px * var(--key-scale)), 19vw), 92px);
   --pad-gap: calc(12px * var(--key-scale));
   --rail-top: calc(var(--safe-t) + 64px);
-  --rail-h: calc(3 * var(--pad-size) + 2 * var(--pad-gap));
+  --rail-h: calc(2 * var(--pad-size) + var(--pad-gap));
 
   /* ---- type ------------------------------------------------------
      Permanent Marker (SIL OFL 1.1), bundled rather than linked from a CDN.
@@ -1513,6 +1513,8 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
   font-size: clamp(19px, 5.6vw, 28px);
   letter-spacing: .02em;
   line-height: 1.12;
+  max-height: 2.24em;
+  overflow: hidden;
   text-shadow: 0 2px 10px rgba(0,0,0,.85), 0 0 22px rgba(0,0,0,.6);
 }
 .lyric-cur span {
@@ -1531,10 +1533,27 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
   letter-spacing: .04em;
   color: rgba(255,255,255,.28);
   text-shadow: 0 1px 6px rgba(0,0,0,.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.lyric-bar.current-only .lyric-cur { max-height: 3.36em; }
+.lyric-bar.current-only .lyric-next { display: none; }
+.lyric-bar.lyric-tight .lyric-cur { font-size: 15px; }
 @media (max-width: 560px) {
   .lyric-cur { font-size: clamp(17px, 5vw, 21px); }
   .lyric-next { font-size: clamp(11px, 3vw, 14px); }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .lyric-bar {
+    top: calc(var(--rail-top) + var(--rail-h) + 12px);
+    bottom: auto;
+    padding: 6px 16px 7px;
+  }
+  .lyric-cur { font-size: 16px; line-height: 1.05; max-height: 2.1em; }
+  .lyric-next { font-size: 12px; line-height: 1; }
+  .lyric-bar.current-only .lyric-cur { max-height: 3.15em; }
+  .lyric-bar.lyric-tight .lyric-cur { font-size: 14px; }
 }
 
 /* Debug */

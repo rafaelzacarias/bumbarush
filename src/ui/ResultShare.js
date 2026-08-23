@@ -1,4 +1,4 @@
-import { locale, t } from '../core/I18n.js';
+import { locale, playStyleLabel, t } from '../core/I18n.js';
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
@@ -232,7 +232,7 @@ function drawSong(ctx, result, palette) {
   ctx.fillText(t(result.difficulty === 'hard' ? 'difficulty.hard' : 'difficulty.normal'), x + width - 34, y + 44);
   ctx.fillStyle = '#ffffff8c';
   font(ctx, 18, UI_FONT, 800);
-  ctx.fillText(t(`playStyle.${result.playStyle === 'bateria' ? 'bateria' : 'classic'}`), x + width - 34, y + 76);
+  ctx.fillText(playStyleLabel(result.playStyle, result.side), x + width - 34, y + 76);
   ctx.fillStyle = palette.primary;
   font(ctx, 66, UI_FONT, 800);
   ctx.fillText(palette.emblem, x + width - 46, y + 150);
@@ -320,7 +320,8 @@ function slug(value) {
 export async function shareResultStory(result) {
   const canvas = await createResultStory(result);
   const blob = await canvasToBlob(canvas);
-  const filename = `bumba-rush-${slug(result.songTitle)}-${result.playStyle || 'classic'}-${result.rank || 'f'}.png`;
+  const mode = playStyleLabel(result.playStyle, result.side);
+  const filename = `bumba-rush-${slug(result.songTitle)}-${slug(mode)}-${result.rank || 'f'}.png`;
   const file = new File([blob], filename, { type: 'image/png' });
   const shareData = {
     title: t('share.nativeTitle'),

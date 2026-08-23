@@ -46,6 +46,11 @@ export class LyricBar {
     this.cur.textContent = '';
     this.next.textContent = '';
     this.el.classList.remove('active');
+    this.el.classList.remove('current-only', 'lyric-tight');
+  }
+
+  resize() {
+    if (this._lineIdx >= 0) this._fitLayout();
   }
 
   /** @param {number} t song time in seconds */
@@ -93,6 +98,7 @@ export class LyricBar {
     this._spans = [];
     if (idx < 0) {
       this.el.classList.remove('active');
+      this.el.classList.remove('current-only', 'lyric-tight');
       this.cur.textContent = '';
       this.next.textContent = '';
       return;
@@ -111,5 +117,27 @@ export class LyricBar {
 
     const nxt = this.lines[idx + 1];
     this.next.textContent = nxt ? nxt.syllables.map((s) => s.text).join('') : '';
+    this._fitLayout();
+  }
+
+  _fitLayout() {
+    this.el.classList.remove('current-only', 'lyric-tight');
+    let lines = this._currentLineCount();
+    if (lines <= 2) return;
+    this.el.classList.add('current-only');
+    if (lines > 3) {
+      this.el.classList.add('lyric-tight');
+      lines = this._currentLineCount();
+    }
+  }
+
+  _currentLineCount() {
+    const tops = [];
+    for (const span of this._spans) {
+      const rect = span.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      if (!tops.some((top) => Math.abs(top - rect.top) < 1)) tops.push(rect.top);
+    }
+    return tops.length;
   }
 }

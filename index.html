@@ -60,10 +60,6 @@
         <span class="pad-glyph">◆</span><span class="pad-name" data-i18n="fx.crowd">GALERA</span>
         <i class="pad-cue"></i><b class="pad-cd"></b>
       </button>
-      <button class="curinga-pad" data-fx="riff" aria-label="Riff" data-i18n-aria="fx.riff">
-        <span class="pad-glyph">⌁</span><span class="pad-name" data-i18n="fx.riff">RIFF</span>
-        <i class="pad-cue"></i><b class="pad-cd"></b>
-      </button>
     </div>
 
     <div class="bateria-zones" aria-hidden="true">
@@ -130,7 +126,7 @@
       <div class="diff-pick style-pick">
         <div class="diff-seg" id="style-seg" role="group" aria-label="Modo de jogo" data-i18n-aria="playStyle.label">
           <button class="diff-btn" data-style="classic" aria-pressed="true" data-i18n="playStyle.classic">CLÁSSICO</button>
-          <button class="diff-btn" data-style="bateria" aria-pressed="false" data-i18n="playStyle.bateria">BATERIA</button>
+          <button class="diff-btn" data-style="bateria" aria-pressed="false">BATUCADA</button>
         </div>
       </div>
     </div>
@@ -249,10 +245,10 @@
         <div><b class="ht-tap" data-i18n="how.tap">TOQUE</b><span data-i18n="how.tapHelp">Nota simples — bata na hora que cruzar a linha.</span></div>
         <div><b class="ht-hold" data-i18n="how.hold">SEGURE</b><span data-i18n="how.holdHelp">Surdo longo — mantenha o dedo até o fim do rastro.</span></div>
         <div><b class="ht-swipe" data-i18n="how.swipe">DESLIZE</b><span data-i18n="how.swipeHelp">Rolo de caixa — arraste na direção da seta.</span></div>
-        <div><b class="ht-cur" data-i18n="how.wildcard">CURINGA</b><span data-i18n="how.wildcardHelp">Apito, Galera e Riff nas deixas douradas: ×2 e ×4.</span></div>
+        <div><b class="ht-cur" data-i18n="how.wildcard">CURINGA</b><span data-i18n="how.wildcardHelp">Apito e Galera nas deixas douradas: ×2 e ×4.</span></div>
         <div><b class="ht-key" data-i18n="how.keyboard">TECLADO</b><span data-i18n-html="how.keyboardHelp">No computador: <b>1 2 3 4</b> (ou D F J K) para as quatro pistas. Segure Shift ou Alt para deslizar.</span></div>
-        <div><b class="ht-pad" data-i18n="how.controller">CONTROLE</b><span data-i18n="how.controllerHelp">Direcional ou □ △ ○ × nas pistas; analógico direito para deslizar; L1/R1/L2 nos Curingas; Options pausa.</span></div>
-        <div><b class="ht-mode" data-i18n="how.bateria">BATERIA</b><span data-i18n="how.bateriaHelp">Toque o couro no centro ou o aro luminoso. No BATERIA Difícil, notas com seta pedem deslizar pelo aro; notas longas viram rufos.</span></div>
+        <div><b class="ht-pad" data-i18n="how.controller">CONTROLE</b><span data-i18n="how.controllerHelp">Direcional ou □ △ ○ × nas pistas; analógico direito para deslizar; L1/R1 nos Curingas; Options pausa.</span></div>
+        <div><b class="ht-mode" id="how-band-mode">BATUCADA</b><span data-i18n="how.bateriaHelp">Abaixo do tambor, toque à esquerda para COURO e à direita para ARO. No modo difícil, notas com seta pedem deslizar no lado do ARO; notas longas viram rufos.</span></div>
       </div>
       <p class="gamepad-status" id="gamepad-status" data-i18n="gamepad.connect">Conecte um controle USB ou Bluetooth.</p>
       <p class="howto-note" data-i18n-html="how.note">A <b>Galera</b> substitui a barra de vida. Errou, a galera esfria e a percussão abafa. Acertou, o Bumbódromo explode.</p>

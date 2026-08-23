@@ -8,14 +8,14 @@
     "credits": "Bruno Bulcão / Nazira Marques / Jaércio Curuatá / Alessandra Reis",
     "bpm": 96,
     "duration": 192.362,
-    "notes": 482,
+    "notes": 483,
     "chart": "charts/garantido-perrecheologia.json",
     "charts": {
       "normal": "charts/garantido-perrecheologia.json",
       "hard": "charts/garantido-perrecheologia-hard.json"
     },
     "notesByDiff": {
-      "normal": 482,
+      "normal": 483,
       "hard": 789
     },
     "audio": {
@@ -32,15 +32,15 @@
     "credits": "Domingos Barbugian / Gaspar Medeiros / Cíntia Mesquita",
     "bpm": 98,
     "duration": 182.321,
-    "notes": 434,
+    "notes": 437,
     "chart": "charts/garantido-treme-terra.json",
     "charts": {
       "normal": "charts/garantido-treme-terra.json",
       "hard": "charts/garantido-treme-terra-hard.json"
     },
     "notesByDiff": {
-      "normal": 434,
-      "hard": 637
+      "normal": 437,
+      "hard": 644
     },
     "audio": {
       "drums": "audio/garantido-treme-terra-drums.mp3?v=63dc23a5",
@@ -88,7 +88,7 @@
     },
     "notesByDiff": {
       "normal": 478,
-      "hard": 777
+      "hard": 775
     },
     "audio": {
       "drums": "audio/garantido-perreche-da-puraca-drums.mp3?v=dae8d7dc",
@@ -104,15 +104,15 @@
     "credits": "Rodrigo Barros / Naferson Cruz / Inaldo Medeiros / Fernando Feitoza",
     "bpm": 96,
     "duration": 203.629,
-    "notes": 353,
+    "notes": 349,
     "chart": "charts/garantido-deusa-das-aguas.json",
     "charts": {
       "normal": "charts/garantido-deusa-das-aguas.json",
       "hard": "charts/garantido-deusa-das-aguas-hard.json"
     },
     "notesByDiff": {
-      "normal": 353,
-      "hard": 556
+      "normal": 349,
+      "hard": 544
     },
     "audio": {
       "drums": "audio/garantido-deusa-das-aguas-drums.mp3?v=1e078ec2",
@@ -152,15 +152,15 @@
     "credits": "Eneas Dias / Arisson Mendonça",
     "bpm": 95.6,
     "duration": 218.882,
-    "notes": 518,
+    "notes": 523,
     "chart": "charts/garantido-miscigenacao.json",
     "charts": {
       "normal": "charts/garantido-miscigenacao.json",
       "hard": "charts/garantido-miscigenacao-hard.json"
     },
     "notesByDiff": {
-      "normal": 518,
-      "hard": 816
+      "normal": 523,
+      "hard": 825
     },
     "audio": {
       "drums": "audio/garantido-miscigenacao-drums.mp3?v=2149c821",
@@ -176,15 +176,15 @@
     "credits": "Eneas Dias / Adriano Aguiar",
     "bpm": 98,
     "duration": 211.624,
-    "notes": 396,
+    "notes": 402,
     "chart": "charts/garantido-o-baia.json",
     "charts": {
       "normal": "charts/garantido-o-baia.json",
       "hard": "charts/garantido-o-baia-hard.json"
     },
     "notesByDiff": {
-      "normal": 396,
-      "hard": 577
+      "normal": 402,
+      "hard": 585
     },
     "audio": {
       "drums": "audio/garantido-o-baia-drums.mp3?v=60c96366",
@@ -200,15 +200,15 @@
     "credits": "João Kennedy / Gabriel Victor / Eneas Dias",
     "bpm": 97,
     "duration": 227.488,
-    "notes": 539,
+    "notes": 540,
     "chart": "charts/garantido-portal-do-encantamento.json",
     "charts": {
       "normal": "charts/garantido-portal-do-encantamento.json",
       "hard": "charts/garantido-portal-do-encantamento-hard.json"
     },
     "notesByDiff": {
-      "normal": 539,
-      "hard": 843
+      "normal": 540,
+      "hard": 845
     },
     "audio": {
       "drums": "audio/garantido-portal-do-encantamento-drums.mp3?v=a435403f",
@@ -224,15 +224,15 @@
     "credits": "Bruno Bulcão / Jaércio Curuatá / Alessandra Reis",
     "bpm": 96,
     "duration": 199.874,
-    "notes": 508,
+    "notes": 507,
     "chart": "charts/garantido-perrecheiro.json",
     "charts": {
       "normal": "charts/garantido-perrecheiro.json",
       "hard": "charts/garantido-perrecheiro-hard.json"
     },
     "notesByDiff": {
-      "normal": 508,
-      "hard": 825
+      "normal": 507,
+      "hard": 828
     },
     "audio": {
       "drums": "audio/garantido-perrecheiro-drums.mp3?v=9ea1ed85",
@@ -248,15 +248,15 @@
     "credits": "Adriano Aguiar / Tomaz Miranda / Gean Souza — Caprichoso 2024",
     "bpm": 98,
     "duration": 242.319,
-    "notes": 619,
+    "notes": 620,
     "chart": "charts/caprichoso-malu-dudu.json",
     "charts": {
       "normal": "charts/caprichoso-malu-dudu.json",
       "hard": "charts/caprichoso-malu-dudu-hard.json"
     },
     "notesByDiff": {
-      "normal": 619,
-      "hard": 1001
+      "normal": 620,
+      "hard": 1000
     },
     "audio": {
       "drums": "audio/caprichoso-malu-dudu-drums.mp3?v=34edb20a",
@@ -280,7 +280,7 @@
     },
     "notesByDiff": {
       "normal": 370,
-      "hard": 609
+      "hard": 613
     },
     "audio": {
       "drums": "audio/caprichoso-ate-o-tucupi-drums.mp3?v=132e4079",
@@ -304,7 +304,7 @@
     },
     "notesByDiff": {
       "normal": 447,
-      "hard": 618
+      "hard": 616
     },
     "audio": {
       "drums": "audio/caprichoso-yurupari-drums.mp3?v=9d8003fa",
@@ -320,15 +320,15 @@
     "credits": "Uendel Pinheiro / Saullo Vianna / Adriano Aguiar",
     "bpm": 96,
     "duration": 196.116,
-    "notes": 460,
+    "notes": 459,
     "chart": "charts/caprichoso-rei-do-quilombo.json",
     "charts": {
       "normal": "charts/caprichoso-rei-do-quilombo.json",
       "hard": "charts/caprichoso-rei-do-quilombo-hard.json"
     },
     "notesByDiff": {
-      "normal": 460,
-      "hard": 761
+      "normal": 459,
+      "hard": 756
     },
     "audio": {
       "drums": "audio/caprichoso-rei-do-quilombo-drums.mp3?v=c8861823",
@@ -344,15 +344,15 @@
     "credits": "Adriano Aguiar",
     "bpm": 97,
     "duration": 202.763,
-    "notes": 448,
+    "notes": 449,
     "chart": "charts/caprichoso-brinquedo-que-canta.json",
     "charts": {
       "normal": "charts/caprichoso-brinquedo-que-canta.json",
       "hard": "charts/caprichoso-brinquedo-que-canta-hard.json"
     },
     "notesByDiff": {
-      "normal": 448,
-      "hard": 703
+      "normal": 449,
+      "hard": 706
     },
     "audio": {
       "drums": "audio/caprichoso-brinquedo-que-canta-drums.mp3?v=98945aab",
@@ -368,15 +368,15 @@
     "credits": "Adriano Aguiar / Erick Nakanome",
     "bpm": 94,
     "duration": 315.158,
-    "notes": 538,
+    "notes": 535,
     "chart": "charts/caprichoso-pode-avisar.json",
     "charts": {
       "normal": "charts/caprichoso-pode-avisar.json",
       "hard": "charts/caprichoso-pode-avisar-hard.json"
     },
     "notesByDiff": {
-      "normal": 538,
-      "hard": 872
+      "normal": 535,
+      "hard": 867
     },
     "audio": {
       "drums": "audio/caprichoso-pode-avisar-drums.mp3?v=d0509847",
@@ -392,15 +392,15 @@
     "credits": "Waltinho / Lindolfo Moreira / Felipe Sicsu / Adriano Aguiar",
     "bpm": 97,
     "duration": 271.72,
-    "notes": 594,
+    "notes": 591,
     "chart": "charts/caprichoso-tocaia.json",
     "charts": {
       "normal": "charts/caprichoso-tocaia.json",
       "hard": "charts/caprichoso-tocaia-hard.json"
     },
     "notesByDiff": {
-      "normal": 594,
-      "hard": 956
+      "normal": 591,
+      "hard": 951
     },
     "audio": {
       "drums": "audio/caprichoso-tocaia-drums.mp3?v=6da89702",
@@ -416,15 +416,15 @@
     "credits": "Ronaldo Barbosa / Ronaldo Barbosa Jr.",
     "bpm": 112.5,
     "duration": 226.028,
-    "notes": 455,
+    "notes": 452,
     "chart": "charts/caprichoso-trilha-do-curupira.json",
     "charts": {
       "normal": "charts/caprichoso-trilha-do-curupira.json",
       "hard": "charts/caprichoso-trilha-do-curupira-hard.json"
     },
     "notesByDiff": {
-      "normal": 455,
-      "hard": 635
+      "normal": 452,
+      "hard": 634
     },
     "audio": {
       "drums": "audio/caprichoso-trilha-do-curupira-drums.mp3?v=0c41b52d",
@@ -440,15 +440,15 @@
     "credits": "Guto Kawakami / Geovane Bastos / Adriano Aguiar",
     "bpm": 96,
     "duration": 204.849,
-    "notes": 436,
+    "notes": 433,
     "chart": "charts/caprichoso-viva-cultura-popular.json",
     "charts": {
       "normal": "charts/caprichoso-viva-cultura-popular.json",
       "hard": "charts/caprichoso-viva-cultura-popular-hard.json"
     },
     "notesByDiff": {
-      "normal": 436,
-      "hard": 748
+      "normal": 433,
+      "hard": 746
     },
     "audio": {
       "drums": "audio/caprichoso-viva-cultura-popular-drums.mp3?v=352fcae1",
@@ -472,7 +472,7 @@
     },
     "notesByDiff": {
       "normal": 614,
-      "hard": 841
+      "hard": 845
     },
     "audio": {
       "drums": "audio/caprichoso-waia-tore-drums.mp3?v=63b1644e",

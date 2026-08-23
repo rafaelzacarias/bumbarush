@@ -9,7 +9,8 @@ const toolsDir = path.dirname(fileURLToPath(import.meta.url));
 const workDir = path.resolve(process.env.TRAILER_WORK_DIR || path.join(toolsDir, 'work'));
 const outputDir = path.join(workDir, 'raw');
 const baseURL = process.env.TRAILER_URL || 'http://127.0.0.1:4173/';
-const clips = JSON.parse(fs.readFileSync(path.join(toolsDir, 'clips.json'), 'utf8'));
+const clipsFile = path.resolve(toolsDir, process.env.TRAILER_CLIPS_FILE || 'clips.json');
+const clips = JSON.parse(fs.readFileSync(clipsFile, 'utf8'));
 fs.mkdirSync(outputDir, { recursive: true });
 
 function findChromium() {
@@ -37,10 +38,14 @@ function findChromium() {
 }
 
 const only = process.env.CLIP;
+const forcedPlayStyle = process.env.TRAILER_PLAY_STYLE;
 const selected = only === 'probe'
   ? [{ ...clips[0], name: 'probe', duration: 2 }]
   : only ? clips.filter((clip) => clip.name === only) : clips;
 if (!selected.length) throw new Error(`Unknown CLIP: ${only}`);
+if (forcedPlayStyle === 'classic' || forcedPlayStyle === 'bateria') {
+  for (const clip of selected) clip.playStyle = forcedPlayStyle;
+}
 
 const browser = await chromium.launch({
   headless: false,
@@ -75,7 +80,9 @@ try {
   page.on('pageerror', (error) => console.error('[page]', error.message));
 
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => globalThis.__BM__?.charts?.['caprichoso-malu-dudu']);
+  await page.waitForFunction(() => globalThis.__BM__?.charts?.['caprichoso-malu-dudu']
+    && globalThis.__BM__?.songs?.length
+    && !document.getElementById('menu')?.classList.contains('hidden'));
   await page.bringToFront();
   const cdp = await context.newCDPSession(page);
   await cdp.send('Page.setWebLifecycleState', { state: 'active' });
@@ -86,6 +93,7 @@ try {
     settings.set('bloom', true);
     settings.set('volume', 0.95);
     game.applySettings();
+    game.perf.pacing = false;
   });
 
   // The game is split across WebGL, a HUD canvas, and DOM karaoke. Build one
@@ -119,6 +127,12 @@ try {
     const drawCurrentLyrics = () => {
       const current = document.getElementById('lyric-cur');
       if (!current?.textContent) return;
+      const clip = current.getBoundingClientRect();
+      if (!clip.width || !clip.height) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(clip.left, clip.top, clip.width, clip.height);
+      ctx.clip();
       for (const span of current.querySelectorAll('span')) {
         const rect = span.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
@@ -127,35 +141,85 @@ try {
         ctx.strokeText(text, rect.left, rect.top);
         ctx.fillText(text, rect.left, rect.top);
       }
+      ctx.restore();
     };
     const drawNextLyrics = () => {
       const next = document.getElementById('lyric-next');
       if (!next?.textContent) return;
       const rect = next.getBoundingClientRect();
+      if (!rect.width || !rect.height || getComputedStyle(next).display === 'none') return;
       applyTextStyle(next);
-      const words = textValue(next).split(/\s+/);
-      const lines = [];
-      let line = '';
-      for (const word of words) {
-        const candidate = line ? `${line} ${word}` : word;
-        if (line && ctx.measureText(candidate).width > rect.width) {
-          lines.push(line);
-          line = word;
-        } else {
-          line = candidate;
+      const full = textValue(next);
+      let text = full;
+      if (ctx.measureText(text).width > rect.width) {
+        let low = 0;
+        let high = full.length;
+        while (low < high) {
+          const mid = Math.ceil((low + high) * 0.5);
+          if (ctx.measureText(`${full.slice(0, mid).trimEnd()}…`).width <= rect.width) low = mid;
+          else high = mid - 1;
         }
+        text = `${full.slice(0, low).trimEnd()}…`;
       }
-      if (line) lines.push(line);
-      const style = getComputedStyle(next);
-      const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
       ctx.textAlign = 'center';
-      lines.forEach((value, index) => {
-        const x = rect.left + rect.width / 2;
-        const y = rect.top + index * lineHeight;
-        ctx.strokeText(value, x, y);
-        ctx.fillText(value, x, y);
-      });
+      const x = rect.left + rect.width / 2;
+      ctx.strokeText(text, x, rect.top);
+      ctx.fillText(text, x, rect.top);
       ctx.textAlign = 'left';
+    };
+    const drawBateriaZones = () => {
+      if (document.body.dataset.playStyle !== 'bateria') return;
+      const layer = document.querySelector('.bateria-zones');
+      const touch = document.getElementById('lane-touch')?.getBoundingClientRect();
+      const divider = document.querySelector('.bateria-zone-split')?.getBoundingClientRect();
+      if (!layer || !touch?.height || !divider || +getComputedStyle(layer).opacity < 0.01) return;
+
+      const labels = [...layer.querySelectorAll('span')];
+      const splitX = divider.left + divider.width * 0.5;
+      const paintHalf = (left, right, color) => {
+        const wash = ctx.createLinearGradient(0, touch.top, 0, touch.bottom);
+        wash.addColorStop(0, 'rgba(0,0,0,0)');
+        wash.addColorStop(1, color);
+        ctx.save();
+        ctx.globalAlpha = 0.13;
+        ctx.fillStyle = wash;
+        ctx.fillRect(left, touch.top, right - left, touch.height);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(left, touch.top + 0.5); ctx.lineTo(right, touch.top + 0.5); ctx.stroke();
+        ctx.restore();
+      };
+      paintHalf(0, splitX, getComputedStyle(labels[0]).color);
+      paintHalf(splitX, innerWidth, getComputedStyle(labels[1]).color);
+
+      const splitFade = ctx.createLinearGradient(0, touch.top, 0, touch.bottom);
+      splitFade.addColorStop(0, 'rgba(255,255,255,.62)');
+      splitFade.addColorStop(0.68, 'rgba(255,255,255,.18)');
+      splitFade.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = splitFade;
+      ctx.fillRect(splitX - 1, touch.top, 2, touch.height);
+
+      labels.forEach((label, index) => {
+        const rect = label.getBoundingClientRect();
+        const style = getComputedStyle(label);
+        const centerY = rect.top + rect.height * 0.5;
+        const iconX = rect.left + 15;
+        ctx.save();
+        ctx.strokeStyle = style.color;
+        ctx.fillStyle = index === 0 ? style.color : 'rgba(5,4,10,.70)';
+        ctx.lineWidth = 2;
+        ctx.shadowColor = style.color;
+        ctx.shadowBlur = 9;
+        ctx.beginPath(); ctx.arc(iconX, centerY, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.shadowColor = 'rgba(0,0,0,.95)';
+        ctx.shadowBlur = 10;
+        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        ctx.fillStyle = style.color;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(textValue(label), rect.left + 34, centerY);
+        ctx.restore();
+      });
     };
     const drawComposite = () => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -164,6 +228,7 @@ try {
       ctx.drawImage(gl, 0, 0, composite.width, composite.height);
       if (hud.width && hud.height) ctx.drawImage(hud, 0, 0, composite.width, composite.height);
       ctx.scale(scale, scale);
+      drawBateriaZones();
       drawCurrentLyrics();
       drawNextLyrics();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -186,6 +251,7 @@ try {
         autoplay: true,
         seek: config.seek,
         difficulty: config.difficulty,
+        playStyle: config.playStyle,
       });
       const game = bm.game;
       game.scoring.combo = config.combo;
@@ -241,6 +307,7 @@ try {
         width: canvas.width,
         height: canvas.height,
         chunks: chunkIndex,
+        playStyle: bm.game.playStyle,
         fps: bm.game.perf.fps,
         longFrames: bm.game.perf.longFrames,
       };

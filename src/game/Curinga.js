@@ -3,7 +3,7 @@
  *  CURINGA — the wildcard pads
  * ============================================================================
  *
- *  Three contextual FX the player fires by hand:
+ *  Two contextual FX the player fires by hand:
  *
  *    APITO  — the pea whistle that calls the bateria. On cue it does not blow
  *             once: it keeps a marching figure going — one long call answered
@@ -15,8 +15,6 @@
  *             the whole galera jumps in unison behind it. Nobody answers from
  *             the other side — the rival is sitting this toada out and it
  *             stays sitting.
- *    RIFF   — the guitar / charango chop that marks a turnaround.
- *
  *  The chart marks *cue beats*. Hit a pad inside its cue window and you bank a
  *  ×2 or ×4 multiplier for the next stretch; the pads glow gold when a cue is
  *  incoming so this is a rhythm decision, not a mash. Firing off-cue still
@@ -24,7 +22,7 @@
  *  Galera and locks the pad briefly, so spamming is strictly worse than timing.
  */
 
-export const FX_LIST = ['apito', 'galera', 'riff'];
+export const FX_LIST = ['apito', 'galera'];
 
 const CUE_LEAD = 1.25;       // seconds of "get ready" glow before the cue
 const OFFCUE_LOCK = 1.15;    // pad cooldown after a wasted press
@@ -115,7 +113,7 @@ export class Curinga {
     this.chart = null;
     this.side = 'garantido';
     this.cursor = 0;
-    this.lockUntil = { apito: 0, galera: 0, riff: 0 };
+    this.lockUntil = { apito: 0, galera: 0 };
     this.boostUntil = 0;
     // Song time the live boost was banked. Kept alongside boostUntil rather
     // than derived from it because a re-bank restarts the clock, so "how far
@@ -123,8 +121,8 @@ export class Curinga {
     // won — which is not always BOOST_SECONDS behind boostUntil in the past.
     this.boostStart = 0;
     this.boostMult = 1;
-    this.cueState = { apito: 0, galera: 0, riff: 0 }; // 0..1 proximity glow
-    this.cueHot = { apito: false, galera: false, riff: false }; // inside the scoring window
+    this.cueState = { apito: 0, galera: 0 }; // 0..1 proximity glow
+    this.cueHot = { apito: false, galera: false }; // inside the scoring window
     this.chantUntil = 0;  // song time the crowd is chanting until
     this.onFire = null;   // (fx, onCue, mult, cue)
   }
@@ -229,7 +227,7 @@ export class Curinga {
       } else {
         a.play('apito', { stem: 'fx', gain: gain * 0.9, rate: 0.98 + Math.random() * 0.05 });
       }
-    } else if (fx === 'galera') {
+    } else {
       if (onCue) {
         // The whoosh is the acknowledgement: the chant itself waits for the
         // next beat, and a press that makes no sound until then feels dead.
@@ -237,11 +235,6 @@ export class Curinga {
         this._chant(songTime);
       } else {
         a.play(this.side === 'garantido' ? 'grito' : 'gritoHi', { stem: 'fx', gain });
-      }
-    } else {
-      a.play(this.side === 'garantido' ? 'riffRed' : 'riffBlue', { stem: 'fx', gain: gain * 0.95 });
-      if (onCue && mult >= 4) {
-        a.play(this.side === 'garantido' ? 'riffBlue' : 'riffRed', { stem: 'fx', gain: 0.4, when: a.now + 0.09, rate: 1.005 });
       }
     }
     if (onCue) a.riser(0.35);

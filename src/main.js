@@ -6,7 +6,7 @@ import { haptics } from './game/Haptics.js';
 import { bus } from './core/EventBus.js';
 import { clamp } from './core/MathUtils.js';
 import { installQA } from './dev/qa.js';
-import { applyTranslations, language, locale, setLanguage, t } from './core/I18n.js';
+import { applyTranslations, language, locale, playStyleLabel, setLanguage, t } from './core/I18n.js';
 import { shareResultStory } from './ui/ResultShare.js';
 import { analytics } from './core/Analytics.js';
 
@@ -363,6 +363,7 @@ for (const button of langBtns) {
 
 window.addEventListener('bm:language', (event) => {
   syncLanguageControl();
+  syncPlayStyle();
   if (game) $('menu-note').textContent = describeDevice();
   if (!$('songs').classList.contains('hidden')) showSongs(currentSide);
   analytics.capture('language_changed', { language: event.detail.language });
@@ -477,8 +478,13 @@ function setPlayStyle(style) {
 
 function syncPlayStyle() {
   const style = shownStyle();
-  for (const b of styleBtns) b.setAttribute('aria-pressed', b.dataset.style === style ? 'true' : 'false');
+  for (const b of styleBtns) {
+    b.setAttribute('aria-pressed', b.dataset.style === style ? 'true' : 'false');
+    b.textContent = playStyleLabel(b.dataset.style, currentSide);
+  }
+  $('how-band-mode').textContent = playStyleLabel('bateria', currentSide);
 }
+syncPlayStyle();
 
 function setDifficulty(d) {
   if (d !== 'normal' && d !== 'hard') return;
@@ -592,7 +598,7 @@ function beginSongLoading(song) {
   $('song-load-title').textContent = song.title;
   $('song-load-boi').textContent = song.side === 'caprichoso' ? 'CAPRICHOSO' : 'GARANTIDO';
   $('song-load-diff').textContent = t(diffOf(song) === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
-  $('song-load-style').textContent = t(`playStyle.${shownStyle()}`);
+  $('song-load-style').textContent = playStyleLabel(shownStyle(), song.side);
   updateSongLoading(0.04, 'songLoading.chart', true);
   show('song-loading');
 }
@@ -879,7 +885,7 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   // Which chart was played. A score is only comparable against another score at
   // the same difficulty, so the number above never appears without this label.
   $('res-diff').textContent = t(chart?.difficulty === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
-  $('res-style').textContent = t(`playStyle.${game.playStyle === 'bateria' ? 'bateria' : 'classic'}`);
+  $('res-style').textContent = playStyleLabel(game.playStyle, chart?.side || game.side);
   drawTimingReport(scoring);
   setTimeout(() => show('results'), failed ? 250 : 900);
 });
