@@ -87,6 +87,7 @@ const STRAY_CD_LANE_MS = 400;
 const BIG_BOTH_HANDS = 0.060;
 const ROLL_MIN_GAP = 0.045;
 const ROLL_SCORE_INTERVAL = 0.09;
+const AUTOPLAY_HOLD_OWNER = -777;
 const ZONE_KIT = ['surdo1', 'caixa'];
 const ZONE_PAN = [1, 2];
 
@@ -1413,13 +1414,13 @@ export class Game {
       const delta = Math.min(st - n.time, WINDOWS.perfect);
 
       if (this.bateria && n.rollDur > 0) {
-        this._openRoll(n, GRADE.PERFECT, delta, st, n.zone, -777);
+        this._openRoll(n, GRADE.PERFECT, delta, st, n.zone, AUTOPLAY_HOLD_OWNER);
         if (n.big) this._claimBothHands(n.zone, st);
       } else if (n.type === 'hold') {
         n.state = NS.HOLDING;
         n.grade = GRADE.PERFECT;
         n.judgedAt = st;
-        n.holdOwner = -777;
+        n.holdOwner = AUTOPLAY_HOLD_OWNER;
         lanes[n.lane] = n;
         this.notes.setNoteState(n.id, NS.HOLDING, st);
         this.notes.setHoldState(n.id, NS.HOLDING, st);
