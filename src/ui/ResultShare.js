@@ -278,12 +278,17 @@ function drawWebsite(ctx, palette) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   line(ctx, 120, 1590, WIDTH - 120, 1590, '#ffffff24', 2);
+
+  ctx.fillStyle = '#f6f2ea';
+  fitText(ctx, t('share.cardChallenge'), 840, 42, 28);
+  ctx.fillText(t('share.cardChallenge'), WIDTH / 2, 1652);
+
   ctx.save();
   ctx.fillStyle = palette.secondary;
   ctx.shadowColor = palette.primary;
   ctx.shadowBlur = 24;
-  font(ctx, 58);
-  ctx.fillText('BUMBARUSH.COM', WIDTH / 2, 1692);
+  fitText(ctx, t('share.cardChallengeCta'), 900, 54, 32);
+  ctx.fillText(t('share.cardChallengeCta'), WIDTH / 2, 1722);
   ctx.restore();
 }
 
