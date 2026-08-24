@@ -550,7 +550,7 @@ export class Game {
     }
 
     if (bat && note.rollDur > 0) {
-      this._openRoll(note, grade, delta, st);
+      this._openRoll(note, grade, delta, st, lane, id);
     } else if (note.type === 'hold') {
       note.state = NS.HOLDING;
       note.grade = grade;
@@ -645,10 +645,12 @@ export class Game {
     return true;
   }
 
-  _openRoll(note, grade, delta, st) {
+  _openRoll(note, grade, delta, st, lane, id) {
     note.state = NS.HOLDING;
     note.grade = grade;
     note.judgedAt = st;
+    note.holdOwner = id;
+    this.judge.activeHolds[lane] = note;
     this.notes.setNoteState(note.id, NS.HOLDING, st);
     this.notes.setHoldState(note.id, NS.HOLDING, st);
     this._rolls.set(note.id, {
@@ -659,7 +661,7 @@ export class Game {
       endTime: note.time + note.rollDur,
       lastTick: st,
     });
-    haptics.roll();
+    haptics.startHold(note.big);
     this._award(note, grade, delta, true);
     if (note.big) {
       this._bigGrace[note.zone] = { until: st + BIG_BOTH_HANDS, note, points: this._lastPts };
@@ -702,6 +704,11 @@ export class Game {
     if (!roll) return;
     this._rolls.delete(id);
     const note = roll.note;
+    const lane = this._keyOf(note);
+    if (this.judge.activeHolds[lane] === note) {
+      this.judge.activeHolds[lane] = null;
+      haptics.stopHold();
+    }
     if (note.state !== NS.HOLDING) return;
     note.state = NS.HIT;
     this.notes.setNoteState(note.id, NS.HIT, st);
@@ -731,6 +738,7 @@ export class Game {
 
     haptics.stopHold();
     this.judge.activeHolds[lane] = null;
+    this._rolls.delete(held.id);
 
     if (st >= held.endTime - WINDOWS.holdRelease) {
       this._completeHold(held, st);
@@ -747,18 +755,23 @@ export class Game {
   }
 
   _completeHold(note, st) {
+    this._rolls.delete(note.id);
     note.state = NS.HIT;
     this.notes.setNoteState(note.id, NS.HIT, st);
     this.notes.setHoldState(note.id, NS.HIT, st);
     const kit = this._kit;
+    const key = this._keyOf(note);
+    const x = this._fxX(note);
     audio.openDrums(1, 0.008);
     audio.play(note.sample || kit.lanes[note.lane % 4], {
-      gain: HIT_LAYER * 0.55, pan: note.lane, rate: note.sample ? 1 : 0.94,
+      gain: HIT_LAYER * 0.55,
+      pan: this.bateria ? ZONE_PAN[key] : note.lane,
+      rate: note.sample ? 1 : 0.94,
     });
-    this.sparks.burst(laneX(note.lane, this.chart.lanes), 0.3, JUDGE_Z, 34, this.songTime, {
+    this.sparks.burst(x, 0.3, this.judgeZ, 34, this.songTime, {
       color: this.theme.accent, speed: 8.5, life: 0.8, size: 13, grav: 8,
     });
-    this.rings.fire(laneX(note.lane, this.chart.lanes), 0.25, JUDGE_Z, this.songTime, {
+    this.rings.fire(x, 0.25, this.judgeZ, this.songTime, {
       radius: 3.0, life: 0.55, thickness: 0.24, color: this.theme.accent,
     });
     this.stage.addShake(0.28);
@@ -1400,7 +1413,7 @@ export class Game {
       const delta = Math.min(st - n.time, WINDOWS.perfect);
 
       if (this.bateria && n.rollDur > 0) {
-        this._openRoll(n, GRADE.PERFECT, delta, st);
+        this._openRoll(n, GRADE.PERFECT, delta, st, n.zone, -777);
         if (n.big) this._claimBothHands(n.zone, st);
       } else if (n.type === 'hold') {
         n.state = NS.HOLDING;
@@ -1454,7 +1467,7 @@ export class Game {
       const step = this.side === 'garantido' ? 0.11 : 0.08;
       if (this._holdAccum[lane] >= step) {
         this._holdAccum[lane] = 0;
-        this.sparks.burst(laneX(lane, this.chart.lanes), 0.25, JUDGE_Z, 4, st, {
+        this.sparks.burst(this._fxX(n), 0.25, this.judgeZ, 4, st, {
           color: this.theme.accent, speed: 4.2, life: 0.42, size: 8, grav: 5, spread: 0.7,
         });
         this.highway.flashLane(lane, 0.28);

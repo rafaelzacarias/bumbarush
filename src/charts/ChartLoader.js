@@ -178,8 +178,9 @@ export function parseChart(json, src = 'inline') {
     });
   }
 
-  // BATERIA turns authored sustains into mashable rolls. Swipes remain aro
-  // gestures and therefore never own a tail.
+  // BATERIA renders authored sustains as drumrolls and accepts bonus re-strikes,
+  // but the originating press must remain held until the tail ends. Swipes
+  // remain aro gestures and therefore never own a tail.
   for (const note of notes) if (note.type === 'hold') note.rollDur = note.dur;
 
   /* ---- vocal line -------------------------------------------------------
