@@ -1,0 +1,49 @@
+name: Mobile Performance
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-performance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install benchmark Chromium
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Mobile performance gate
+        run: npm run test:perf
+        env:
+          VITE_BUILD_ID: ${{ github.sha }}
+
+      - name: Upload commit performance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-performance-${{ github.sha }}
+          path: .perf-results/*
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 90

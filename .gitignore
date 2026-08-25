@@ -1,5 +1,6 @@
 node_modules
 dist
+.perf-results/
 .DS_Store
 .venv-demucs
 .env

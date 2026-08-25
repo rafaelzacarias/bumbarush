@@ -1,0 +1,399 @@
+{
+  "protocolVersion": 1,
+  "commit": "e0a0615018bf",
+  "commitSha": "e0a0615018bfda4985a897458051a38e48c65afd",
+  "dirty": false,
+  "workingTreeDirty": true,
+  "generatedAt": "2026-08-25T05:52:46.630Z",
+  "profile": {
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "dpr": 2
+    },
+    "platform": "darwin",
+    "arch": "arm64",
+    "browser": "131.0.6778.33",
+    "angle": "swiftshader",
+    "rendererClass": "swiftshader"
+  },
+  "samples": 3,
+  "measuredFrames": 45,
+  "metrics": {
+    "classicNormalFrameCalibrationRatio": 15.1843,
+    "classicHardFrameCalibrationRatio": 15.3952,
+    "percussionHighFrameCalibrationRatio": 15.4705,
+    "percussionMediumFrameCalibrationRatio": 9.3214,
+    "burstFrameCalibrationRatio": 15.3185,
+    "tickCalibrationRatio": 0.0183,
+    "bundleBytes": 1368282
+  },
+  "resources": {
+    "drawCalls": 27,
+    "triangles": 52963,
+    "programs": 21,
+    "textures": 11,
+    "geometries": 20,
+    "domNodes": 342
+  },
+  "fixtures": [
+    {
+      "name": "classic-normal-high",
+      "song": "caprichoso-viva-cultura-popular",
+      "difficulty": "normal",
+      "playStyle": "classic",
+      "tier": "high",
+      "frameMs": 165.509,
+      "emptyFrameMs": 9.184,
+      "frameRatio": 18.021450348432055,
+      "tickP95Ms": 0.2,
+      "cpuCalibrationMs": 10.899999976158142,
+      "tickCalibrationRatio": 0.01834862389334544,
+      "burstIdleMs": 166.983,
+      "burstMs": 166.367,
+      "burstOverheadRatio": 1.0007161340795572,
+      "frameCalibrationSamples": [
+        16.8828,
+        15.3453,
+        15.1843
+      ],
+      "burstCalibrationSamples": [
+        16.9683,
+        15.338,
+        15.263
+      ],
+      "frameCalibrationSpreadPct": 11.19,
+      "burstCalibrationSpreadPct": 11.17,
+      "cadenceP95Ms": null,
+      "cadenceJankPct": null
+    },
+    {
+      "name": "classic-hard-high",
+      "song": "caprichoso-viva-cultura-popular",
+      "difficulty": "hard",
+      "playStyle": "classic",
+      "tier": "high",
+      "frameMs": 169.347,
+      "emptyFrameMs": 9.307,
+      "frameRatio": 18.17320296550983,
+      "tickP95Ms": 0.1,
+      "cpuCalibrationMs": 11,
+      "tickCalibrationRatio": 0.009090909090909092,
+      "burstIdleMs": 170.49,
+      "burstMs": 169.113,
+      "burstOverheadRatio": 0.9964220775412047,
+      "frameCalibrationSamples": [
+        14.987,
+        15.3952,
+        15.6609
+      ],
+      "burstCalibrationSamples": [
+        15.0336,
+        15.3739,
+        15.6428
+      ],
+      "frameCalibrationSpreadPct": 4.5,
+      "burstCalibrationSpreadPct": 4.05,
+      "cadenceP95Ms": null,
+      "cadenceJankPct": null
+    },
+    {
+      "name": "batucada-hard-high",
+      "song": "garantido-perrecheologia",
+      "difficulty": "hard",
+      "playStyle": "bateria",
+      "tier": "high",
+      "frameMs": 170.176,
+      "emptyFrameMs": 9.336,
+      "frameRatio": 18.355184233076265,
+      "tickP95Ms": 0.2,
+      "cpuCalibrationMs": 11,
+      "tickCalibrationRatio": 0.018181818181818184,
+      "burstIdleMs": 169.617,
+      "burstMs": 173.18,
+      "burstOverheadRatio": 1.0095781085130322,
+      "frameCalibrationSamples": [
+        15.5785,
+        15.4493,
+        15.4705
+      ],
+      "burstCalibrationSamples": [
+        15.4499,
+        15.7436,
+        16.178
+      ],
+      "frameCalibrationSpreadPct": 0.84,
+      "burstCalibrationSpreadPct": 4.71,
+      "cadenceP95Ms": null,
+      "cadenceJankPct": null
+    },
+    {
+      "name": "batucada-hard-medium",
+      "song": "garantido-perrecheologia",
+      "difficulty": "hard",
+      "playStyle": "bateria",
+      "tier": "med",
+      "frameMs": 100.671,
+      "emptyFrameMs": 3.673,
+      "frameRatio": 27.408385515927037,
+      "tickP95Ms": 0.2,
+      "cpuCalibrationMs": 10.799999952316284,
+      "tickCalibrationRatio": 0.01834862389334544,
+      "burstIdleMs": 98.747,
+      "burstMs": 100.136,
+      "burstOverheadRatio": 0.9993214983746342,
+      "frameCalibrationSamples": [
+        9.3214,
+        9.3832,
+        9.3068
+      ],
+      "burstCalibrationSamples": [
+        9.2719,
+        9.2224,
+        9.2083
+      ],
+      "frameCalibrationSpreadPct": 0.82,
+      "burstCalibrationSpreadPct": 0.69,
+      "cadenceP95Ms": null,
+      "cadenceJankPct": null
+    }
+  ],
+  "sampleRuns": [
+    {
+      "fixture": "classic-normal-high",
+      "tier": "high",
+      "actualTier": "high",
+      "frameMs": 165.451,
+      "emptyFrameMs": 10.453,
+      "burstMs": 166.289,
+      "tickP95Ms": 0.2,
+      "cpuCalibrationMs": 9.8,
+      "frameCalibrationRatio": 16.8828,
+      "burstCalibrationRatio": 16.9683,
+      "errors": []
+    },
+    {
+      "fixture": "classic-normal-high",
+      "tier": "high",
+      "actualTier": "high",
+      "frameMs": 167.264,
+      "emptyFrameMs": 9.133,
+      "burstMs": 167.184,
+      "tickP95Ms": 0.2,
+      "cpuCalibrationMs": 10.9,
+      "frameCalibrationRatio": 15.3453,
+      "burstCalibrationRatio": 15.338,
+      "errors": []
+    },
+    {
+      "fixture": "classic-normal-high",
+      "tier": "high",
+      "actualTier": "high",
+      "frameMs": 165.509,
+      "emptyFrameMs": 9.184,
+      "burstMs": 166.367,
+      "tickP95Ms": 0.1,
+      "cpuCalibrationMs": 10.9,
+      "frameCalibrationRatio": 15.1843,
+      "burstCalibrationRatio": 15.263,
+      "errors": []
+    },
+    {
+      "fixture": "classic-hard-high",
+      "tier": "high",
+      "actualTier": "high",
+      "frameMs": 169.353,
+      "emptyFrameMs": 9.167,
+      "burstMs": 169.88,
+      "tickP95Ms": 0.1,
+      "cpuCalibrationMs": 11.3,
+      "frameCalibrationRatio": 14.987,
+      "burstCalibrationRatio": 15.0336,
+      "errors": []
+    },
+    {
+      "fixture": "classic-hard-high",
+      "tier": "high",
+      "actualTier": "high",
+      "frameMs": 169.347,
+      "emptyFrameMs": 9.353,
+      "burstMs": 169.113,
+      "tickP95Ms": 0.1,
+      "cpuCalibrationMs": 11,
+      "frameCalibrationRatio": 15.3952,
+      "burstCalibrationRatio": 15.3739,
+      "errors": []
+    },
+    {
+      "fixture": "classic-hard-high",
+      "tier": "high",
+      "actualTier": "high",
+      "frameMs": 169.138,
+      "emptyFrameMs": 9.307,
+      "burstMs": 168.942,
+      "tickP95Ms": 0.2,
+      "cpuCalibrationMs": 10.8,
+      "frameCalibrationRatio": 15.6609,
+      "burstCalibrationRatio": 15.6428,
+      "errors": []
+    },
+    {
+      "fixture": "batucada-hard-high",
+      "tier": "high",
+      "actualTier": "high",
+      "frameMs": 171.364,
+      "emptyFrameMs": 9.336,
+      "burstMs": 169.949,
+      "tickP95Ms": 0.2,
+      "cpuCalibrationMs": 11,
+      "frameCalibrationRatio": 15.5785,
+      "burstCalibrationRatio": 15.4499,
+      "errors": []
+    },
+    {
+      "fixture": "batucada-hard-high",
+      "tier": "high",
+      "actualTier": "high",
+      "frameMs": 169.942,
+      "emptyFrameMs": 9.467,
+      "burstMs": 173.18,
+      "tickP95Ms": 0.2,
+      "cpuCalibrationMs": 11,
+      "frameCalibrationRatio": 15.4493,
+      "burstCalibrationRatio": 15.7436,
+      "errors": []
+    },
+    {
+      "fixture": "batucada-hard-high",
+      "tier": "high",
+      "actualTier": "high",
+      "frameMs": 170.176,
+      "emptyFrameMs": 9.222,
+      "burstMs": 177.958,
+      "tickP95Ms": 0.1,
+      "cpuCalibrationMs": 11,
+      "frameCalibrationRatio": 15.4705,
+      "burstCalibrationRatio": 16.178,
+      "errors": []
+    },
+    {
+      "fixture": "batucada-hard-medium",
+      "tier": "med",
+      "actualTier": "med",
+      "frameMs": 100.671,
+      "emptyFrameMs": 3.673,
+      "burstMs": 100.136,
+      "tickP95Ms": 0.1,
+      "cpuCalibrationMs": 10.8,
+      "frameCalibrationRatio": 9.3214,
+      "burstCalibrationRatio": 9.2719,
+      "errors": []
+    },
+    {
+      "fixture": "batucada-hard-medium",
+      "tier": "med",
+      "actualTier": "med",
+      "frameMs": 100.4,
+      "emptyFrameMs": 3.68,
+      "burstMs": 98.68,
+      "tickP95Ms": 0.2,
+      "cpuCalibrationMs": 10.7,
+      "frameCalibrationRatio": 9.3832,
+      "burstCalibrationRatio": 9.2224,
+      "errors": []
+    },
+    {
+      "fixture": "batucada-hard-medium",
+      "tier": "med",
+      "actualTier": "med",
+      "frameMs": 101.444,
+      "emptyFrameMs": 3.671,
+      "burstMs": 100.371,
+      "tickP95Ms": 0.2,
+      "cpuCalibrationMs": 10.9,
+      "frameCalibrationRatio": 9.3068,
+      "burstCalibrationRatio": 9.2083,
+      "errors": []
+    }
+  ],
+  "cadence": {
+    "p95Ms": null,
+    "jankPct": null,
+    "scored": false,
+    "collected": false
+  },
+  "bundle": {
+    "rawBytes": 1368282,
+    "gzipBytes": 409739,
+    "files": [
+      {
+        "file": "index.html",
+        "bytes": 18217,
+        "gzipBytes": 4926
+      },
+      {
+        "file": "assets/index-B6LC6ndC.css",
+        "bytes": 43471,
+        "gzipBytes": 9943
+      },
+      {
+        "file": "assets/index-OmCWWtr9.js",
+        "bytes": 596398,
+        "gzipBytes": 197155
+      },
+      {
+        "file": "assets/module-mxfX6AoJ.js",
+        "bytes": 245352,
+        "gzipBytes": 81438
+      },
+      {
+        "file": "assets/three-52VdESwi.js",
+        "bytes": 464844,
+        "gzipBytes": 116277
+      }
+    ]
+  },
+  "invariants": [
+    {
+      "name": "browser-errors",
+      "pass": true,
+      "message": "No browser errors"
+    },
+    {
+      "name": "context-live",
+      "pass": true,
+      "message": "WebGL context remained available"
+    },
+    {
+      "name": "viewport",
+      "pass": true,
+      "message": "Renderer remained 390x844 CSS pixels"
+    },
+    {
+      "name": "pixel-ratio",
+      "pass": true,
+      "message": "Measured at each fixture DPR"
+    },
+    {
+      "name": "fixture-mode",
+      "pass": true,
+      "message": "Fixture mode, difficulty, and quality matched"
+    },
+    {
+      "name": "resource-stability",
+      "pass": true,
+      "message": "Renderer resource counts stayed stable during each sample"
+    },
+    {
+      "name": "finite-measurements",
+      "pass": true,
+      "message": "All synchronized measurements were positive and finite"
+    },
+    {
+      "name": "sample-stability",
+      "pass": true,
+      "message": "Normalized frame samples stayed within 20% of each other"
+    }
+  ],
+  "baselineScore": 100
+}

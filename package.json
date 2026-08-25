@@ -7,6 +7,11 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
+    "test": "node --test",
+    "test:perf": "npm run build && node tools/perf/mobile-benchmark.mjs",
+    "perf:quick": "npm run build && PERF_SAMPLES=1 PERF_FRAMES=12 PERF_NO_GATE=1 node tools/perf/mobile-benchmark.mjs",
+    "perf:baseline": "npm run build && node tools/perf/mobile-benchmark.mjs --update-baseline",
+    "check": "npm test && npm run test:perf",
     "preview": "vite preview --host",
     "icons": "node tools/make-icons.mjs",
     "songs": "node tools/build-songs.mjs",
@@ -18,6 +23,7 @@
   },
   "devDependencies": {
     "glslang-validator-prebuilt-predownloaded": "^0.0.2",
+    "playwright-core": "^1.48.2",
     "vite": "^5.4.10"
   }
 }
