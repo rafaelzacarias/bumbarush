@@ -67,6 +67,25 @@ Use `npm run perf:baseline` only after reviewing an intentional performance trad
 
 For an interactive GPU-backed diagnostic run, set `PERF_HEADED=1`. For a different browser binary, set `CHROMIUM_PATH=/absolute/path/to/chromium`.
 
+## HUD visual smoke check
+
+With the dev server running at `http://localhost:5184`, run:
+
+```sh
+node tools/ui-smoke.mjs
+```
+
+This captures both bois and play styles at 320x568, 390x844, 844x390, and
+1440x900. It checks real pause/resume taps, seven-digit score fitting, HUD
+separation, the solid-gold Curinga cue, reduced-motion feedback, browser errors,
+and nonblank WebGL pixels. Screenshots and a JSON report go to `.perf-results/ui`.
+These are layout and interaction checks, not an iPhone FPS measurement.
+
+Set `UI_URL` for another server, `UI_OUTPUT_DIR` for another artifact directory,
+or `CHROMIUM_PATH` for a browser binary. The default is headed Chromium; set
+`UI_HEADLESS=1` on CI. To capture a previous CSS revision without modifying the
+working tree, set `UI_BEFORE=1 UI_BASE_REF=<commit> UI_OUTPUT_DIR=.perf-results/ui-before`.
+
 ## Reports
 
 Each run writes:
