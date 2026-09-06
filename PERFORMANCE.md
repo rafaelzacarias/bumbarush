@@ -1,5 +1,7 @@
 # Mobile Performance Gate
 
+[Project overview](README.md)
+
 The performance suite answers one question before a feature ships: did this commit make the mobile game materially more expensive?
 
 ## Standard profile
@@ -7,19 +9,24 @@ The performance suite answers one question before a feature ships: did this comm
 Every scored run uses the same browser scenario:
 
 - viewport: 390 x 844 CSS pixels
-- device pixel ratio: 2
+- browser device pixel ratio: 2
 - renderer: Chromium SwiftShader
-- quality: High, bloom enabled
-- fixture 1: Caprichoso, normal, Classic, High
-- fixture 2: Caprichoso, hard, Classic, High
-- fixture 3: Garantido, hard, Batucada, High
-- fixture 4: Garantido, hard, Batucada, Medium
 - samples: 3 fresh pages per fixture
 - measurement: 45 frames per synchronized sample
 
+| Fixture | Boi | Difficulty | Style | Quality | Render DPR | Bloom |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Caprichoso | Normal | Classic | High | 2 | On |
+| 2 | Caprichoso | Hard | Classic | High | 2 | On |
+| 3 | Garantido | Hard | Batucada | High | 2 | On |
+| 4 | Garantido | Hard | Batucada | Medium | 1.5 | Off |
+
 SwiftShader is deliberate. It makes local and GitHub-hosted runs use the same renderer class. It is not a claim about absolute iPhone FPS; the existing on-device diagnostic report remains the authority for that. This suite detects relative code regressions with a repeatable mobile-size workload.
 
-Playwright's lockfile pins the Chromium build. Raw frame and tick costs are divided by an in-page CPU calibration before scoring, allowing the same SwiftShader profile to run on macOS and Linux hosts. The report still records platform, architecture, browser, and raw milliseconds so host-specific anomalies remain diagnosable.
+The npm lockfile pins Playwright and its default Chromium revision. The harness
+can also use an installed fallback or `CHROMIUM_PATH`. Raw frame and tick costs
+are divided by an in-page CPU calibration before scoring. Reports record the
+actual browser, platform, architecture, and raw timings for comparison.
 
 ## Score
 
@@ -46,6 +53,8 @@ Real rAF cadence can be collected by setting `PERF_CADENCE_MS`, but is advisory 
 
 ## Commands
 
+After `npm ci`, install Chromium with `npx playwright-core install --with-deps chromium`.
+
 ```sh
 # Fast deterministic unit tests for score and gate behavior
 npm test
@@ -69,7 +78,13 @@ For an interactive GPU-backed diagnostic run, set `PERF_HEADED=1`. For a differe
 
 ## HUD visual smoke check
 
-With the dev server running at `http://localhost:5184`, run:
+Start a dev server at the smoke test's default URL in one terminal:
+
+```sh
+npm run dev -- --port 5184 --strictPort
+```
+
+In another terminal, run:
 
 ```sh
 node tools/ui-smoke.mjs
@@ -104,11 +119,13 @@ It also retains each individual sample and its normalized ratio. A run is invali
 
 ## CI policy
 
-- Pull requests and non-main branch pushes run `.github/workflows/performance.yml`.
+- Pull requests and pushes outside `main`/`master` run the [performance workflow](.github/workflows/performance.yml).
 - Main/master deployment runs the same gate before uploading the Pages artifact.
 - A failed performance gate blocks deployment.
 - Workflow runs are queued rather than cancelled, so each pushed commit gets a report.
 
 ## Baseline provenance
 
-The baseline lives at `performance/mobile-baseline.json`. It records the source commit, browser/profile, sample count, raw fixture medians, bundle sizes, resources, and invariants used to establish score 100.
+The [baseline](performance/mobile-baseline.json) records the source commit,
+browser/profile, sample count, raw fixture medians, bundle sizes, resources, and
+invariants used to establish score 100.

@@ -1,23 +1,31 @@
-# Bumba Rush analytics
+# Bumba Rush Analytics
 
-Bumba Rush uses PostHog for anonymous product analytics. The integration is
+[Project overview](README.md)
+
+Bumba Rush uses optional PostHog product analytics. The integration is
 manual: autocapture, person profiles, session replay, surveys, pageviews, and
-GeoIP enrichment are disabled.
+GeoIP enrichment are disabled, and Do Not Track is respected. The SDK uses
+localStorage persistence; disabling person profiles does not make collection
+identifier-free.
 
 ## Configuration
 
-Copy `.env.example` to `.env.local` and set the public project token and region:
+Use [.env.example](.env.example) as the template for an ignored `.env.local`.
+Set the public project token and the host for your project's region:
 
 ```env
 VITE_POSTHOG_KEY=phc_your_project_token
-VITE_POSTHOG_HOST=https://us.i.posthog.com
+VITE_POSTHOG_HOST=https://eu.i.posthog.com
 VITE_POSTHOG_ENABLE_DEV=false
 ```
 
 The project token is public by design. Never put a PostHog personal or secret
 API key in a `VITE_*` variable.
 
-Analytics run only in production unless `VITE_POSTHOG_ENABLE_DEV=true`. Players
+With no project token, analytics do not initialize. Otherwise they run only in
+production unless `VITE_POSTHOG_ENABLE_DEV=true`. The default host is EU; use
+`https://us.i.posthog.com` for a US project. Rebuild after changing these values.
+Players
 can disable collection in **Ajustes > Metricas anonimas de uso**. The preference
 is stored locally and prevents PostHog from initializing on later loads.
 
@@ -68,7 +76,7 @@ Useful filters are `install_mode`, `quality_tier`, `input_mode`, `language`,
 
 ### Festival note mapping
 
-The visible result follows Parintins' official 9.0–10.0 judging range while
+The visible result uses a 9.0–10.0 festival-style score while
 preserving the game's existing performance thresholds:
 
 | Note | Requirement | Phrase (PT) |
@@ -93,6 +101,5 @@ song_selected
 run_started
 ```
 
-Automated browsers are intentionally filtered by the PostHog SDK unless their
-automation marker is removed, so normal headless Playwright runs should not
-pollute production analytics.
+The PostHog SDK may filter automated browsers. Verify event delivery in a
+normal browser; a headless Playwright run is not proof of successful ingestion.
