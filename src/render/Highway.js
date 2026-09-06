@@ -238,10 +238,10 @@ export class Highway {
              uniform wash: once a glow has been added, nothing downstream can
              take it back out of the shadowed places. */
           float brush = bmNoise(vec2(x * 7.5, -z * 0.42 + uScroll * 0.05));
-          vec3 col = uDeep * (0.30 + 0.26 * fade);
+          vec3 col = mix(vec3(0.24, 0.25, 0.28), uDeep, 0.20) * (0.60 + 0.30 * fade);
           // anisotropic tooth in the lacquer, flattened out with distance: the
           // road narrows to a few pixels up there and the grain would boil
-          col *= mix(1.0, 0.80 + 0.40 * brush, fade);
+          col *= mix(1.0, 0.92 + 0.16 * brush, fade);
           // The rails are walls. A deck that holds the same brightness right up
           // to a wall has no thickness, and this is the cheapest depth cue on
           // the whole road: two smoothsteps and a multiply.
@@ -275,7 +275,7 @@ export class Highway {
           /* ---- side identity ---------------------------------------- */
           // GARANTIDO: fire wash from underneath + travelling bass swell
           float emberBand = smoothstep(0.55, 0.0, abs(fract(bz * 0.5) - 0.5)) * 0.22;
-          float heat = bmNoise(vec2(x * 2.4, -z * 0.9 + uSongTime * 1.6));
+          float heat = brush;
           vec3 fire = uPrimary * (0.04 + heat * 0.038) + uSecondary * emberBand * (0.07 + uEnergy * 0.11);
           float bassRing = smoothstep(0.32, 0.0, abs(fract((-z + uSongTime * 22.0) / 34.0) - 0.15));
           fire += uSecondary * bassRing * uBassPulse * 0.55;
@@ -489,7 +489,7 @@ export class Highway {
             float rr = min(dr, 1.0);
             float rr2 = rr * rr;
             float prof = rr2 * rr2 * rr;
-            float slope = prof * 0.90;
+            float slope = rr * 0.08 + prof * 0.82;
 
             // strike ripple: a wave leaving the centre and dying at the rim
             float rw = hitAge / 0.34;
@@ -532,7 +532,7 @@ export class Highway {
             // specular as well it kills the very highlight that proves the
             // skin is a surface and not a disc.
             float hoopShade = smoothstep(0.70, 0.93, dr) * clamp(dot(rd, keyL.xy) * 1.55, 0.0, 1.0);
-            float skinN = bmNoise(dp * 34.0);
+            float skinN = bmNoise(dp * 92.0);
 
             /* ---- value structure, and why it changed ------------------
                An art-director review measured this row at mean luminance 97.2
@@ -553,7 +553,7 @@ export class Highway {
                since it thresholds after the sRGB encode - while the body of
                the head sits between 0.014 and 0.081 linear, well under the
                0.23 where the bloom knee even starts to lift. */
-            vec3 headAlb = vec3(0.070, 0.068, 0.078);
+            vec3 headAlb = vec3(0.085, 0.088, 0.094);
             vec3 skin = headAlb * (0.20 + 0.10 * (1.0 - rr2) + ndl * 0.85)
                       * (1.0 - hoopShade * 0.55);
             skin *= 0.88 + 0.24 * skinN;                            // mylar tooth
@@ -565,38 +565,9 @@ export class Highway {
             // exactly what made the red side read as pink plastic.
             skin += hazeCol * (0.016 + 0.030 * prof);
 
-            /* ---- the key streak, anisotropic ---------------------------
-               The tangent runs RADIALLY, because that is the direction the
-               rods pull the coating, so the key smears into a stretched
-               streak running out from the centre instead of closing into the
-               round blob that read as a pale disc. GGX, normalised to peak at
-               1 instead of at the physical 1/(PI aT aB), so the gain below IS
-               the linear value it reaches and can be budgeted against the
-               bloom cut-in directly.
-
-               alphaT 0.34 against alphaB 0.085 is a 4:1 stretch either side of
-               the ~0.25 roughness this material wants. Written as a reciprocal
-               that is then squared, and the sum clamped first, because this
-               stage is mediump: the tangential term alone reaches ~138
-               off-axis, and squaring that raw is a needless walk toward the
-               fp16 ceiling.
-
-               The z epsilon is the same guard the atan above needs, for the
-               same reason: at the exact centre of the head rd is (0,0) AND
-               slope is 0, so this vector is (0,0,0), and normalize() of that
-               is 0/0. A NaN here does not stay local - it propagates through
-               skin, through drum, and lands as a stuck white or black pixel
-               dead centre on every pad. Caught by porting this block to JS
-               and running it over a grid, which is the only way to see a
-               single-pixel fault on a surface nothing can screenshot. */
-            vec3 tgR = normalize(vec3(rd, -slope) + vec3(0.0, 0.0, 1e-3));
-            vec3 tgC = vec3(tg, 0.0);                 // and the circumferential one
-            float toh = dot(tgR, keyH);
-            float coh = dot(tgC, keyH);
-            float dsum = min(toh * toh / 0.1156 + coh * coh / 0.007225 + ndh * ndh, 64.0);
-            float dinv = 1.0 / dsum;
-            float streak = dinv * dinv;
-            skin += vec3(1.00, 0.98, 0.94) * streak * (0.62 + 0.45 * hitAmt);
+            float rough2 = 0.076 + skinN * 0.004;
+            float headGGX = rough2 / (ndh * ndh * (rough2 - 1.0) + 1.0);
+            skin += vec3(0.92, 0.96, 1.00) * headGGX * headGGX * (0.48 + 0.30 * hitAmt);
             // the broad clearcoat sheen the streak sits in, kept low on
             // purpose: it covers most of the head, so anything spent here goes
             // straight onto the row's mean luminance without buying any shape

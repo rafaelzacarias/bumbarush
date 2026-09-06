@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import pw from 'playwright-core';
+
+const output = path.resolve(process.env.GRAPHICS_OUTPUT || '.perf-results/graphics');
+const urls = process.env.GRAPHICS_REFERENCE_URL
+  ? { before: process.env.GRAPHICS_REFERENCE_URL, after: process.env.GRAPHICS_URL || 'http://localhost:5184' }
+  : { after: process.env.GRAPHICS_URL || 'http://localhost:5184' };
+const cache = path.join(os.homedir(), 'Library/Caches/ms-playwright');
+const installed = fs.existsSync(cache) ? fs.readdirSync(cache)
+  .filter((name) => /^chromium-\d+$/.test(name))
+  .sort((left, right) => Number(right.split('-')[1]) - Number(left.split('-')[1])) : [];
+const executablePath = process.env.CHROMIUM_PATH || installed.flatMap((name) => [
+  'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
+  'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+].map((suffix) => path.join(cache, name, suffix))).find((file) => fs.existsSync(file));
+const browser = await pw.chromium.launch({
+  executablePath, headless: process.env.GRAPHICS_HEADLESS === '1',
+  args: ['--autoplay-policy=no-user-gesture-required', '--window-position=2400,1200',
+    ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])],
+});
+const fixtures = [
+  ...['garantido', 'caprichoso'].flatMap((side) => ['classic', 'bateria'].map((style) => ({
+    name: `${side}-${style}`, side, style, width: 390, height: 844, tier: 'high',
+  }))),
+  ...['med', 'low'].map((tier) => ({ name: `mobile-${tier}`, side: 'garantido', style: 'bateria', width: 390, height: 844, tier })),
+  { name: 'small-phone', side: 'caprichoso', style: 'classic', width: 320, height: 568, tier: 'low' },
+  { name: 'landscape', side: 'garantido', style: 'bateria', width: 844, height: 390, tier: 'high' },
+  ...['garantido', 'caprichoso'].map((side) => ({ name: `desktop-${side}`, side, style: 'classic', width: 1440, height: 900, tier: 'high' })),
+];
+const selected = process.env.GRAPHICS_FIXTURE ? fixtures.filter((fixture) => fixture.name === process.env.GRAPHICS_FIXTURE) : fixtures;
+assert.ok(selected.length, 'Unknown GRAPHICS_FIXTURE');
+fs.mkdirSync(output, { recursive: true });
+const reports = {};
+try {
+  for (const [version, url] of Object.entries(urls)) {
+    const versionOutput = path.join(output, version);
+    fs.mkdirSync(versionOutput, { recursive: true });
+    reports[version] = [];
+    for (const fixture of selected) {
+      const context = await browser.newContext({
+        viewport: { width: fixture.width, height: fixture.height }, deviceScaleFactor: 2,
+        isMobile: fixture.width < 1000, hasTouch: true, serviceWorkers: 'block',
+      });
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+      await page.goto(url);
+      const song = fixture.side === 'garantido' ? 'garantido-perrecheologia' : 'caprichoso-viva-cultura-popular';
+      await page.waitForFunction((id) => window.__BM__?.charts?.[id]
+        && !document.querySelector('#menu').classList.contains('hidden'), song);
+      await page.evaluate(async ({ fixture, song }) => {
+        const bm = window.__BM__;
+        bm.settings.set('volume', 0);
+        bm.settings.set('shake', false);
+        bm.settings.set('qualityTier', fixture.tier);
+        bm.settings.set('bloom', fixture.tier === 'high');
+        await bm.start(song, { autoplay: false, seek: 38.5, difficulty: 'hard', playStyle: fixture.style });
+        const game = bm.game;
+        cancelAnimationFrame(game._rafId);
+        game._rafId = 0;
+        game.music.stop();
+        game.conductor.running = false;
+        game.conductor._t = 38.5 + bm.audio.outputLatency + game.conductor.offsetSec;
+        game.state = 'countdown';
+        game.perf.pacing = false;
+        game.scoring.galera = 88;
+        game.scoring.combo = 32;
+        game.setSide(fixture.side);
+        game._lastFrame = 0;
+        for (let frame = 1; frame <= 120; frame++) game._tick(frame * 1000 / 60);
+        game.hud.setScore(234567);
+        game.hud.setCombo(32, false);
+        game.hud.el.banner.classList.remove('go');
+        for (const animation of document.getAnimations()) {
+          if (animation.effect?.getTiming().iterations !== Infinity) animation.finish();
+        }
+      }, { fixture, song });
+      for (const state of ['rest', 'hit', 'chant']) {
+        const result = await page.evaluate(({ fixture, state }) => {
+          const game = window.__BM__.game;
+          const time = 38.5;
+          const beat = game.chart.tempo.beatAtTime(time);
+          const chant = state === 'chant';
+          const hit = state !== 'rest';
+          const uniforms = game.highway.uniforms;
+          uniforms.uLaneHit.value.setScalar(hit ? .8 : 0);
+          uniforms.uLaneHitAmp.value.setScalar(hit ? 1 : 0);
+          uniforms.uLaneHitT.value.setScalar(hit ? time - .08 : -999);
+          game.arena.update(time, chant ? 1 : .85, chant ? .8 : .1, beat, chant ? 1 : 0);
+          game.ribbons.update(time, chant ? 1 : .85, chant ? .8 : .1, beat, chant ? 1 : 0);
+          game.stage.post.compMat.uniforms.uBloom.value = chant ? .6 : .48;
+          const renderer = game.stage.renderer;
+          const gl = renderer.getContext();
+          const width = gl.drawingBufferWidth;
+          const height = gl.drawingBufferHeight;
+          const sample = () => {
+            game.stage.render(time);
+            const pixels = new Uint8Array(width * height * 4);
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            return pixels;
+          };
+          const visible = sample();
+          game.notes.group.visible = false;
+          const withoutNotes = sample();
+          game.notes.group.visible = true;
+          const luminance = (pixels, index) => pixels[index] * .2126 + pixels[index + 1] * .7152 + pixels[index + 2] * .0722;
+          const notes = [];
+          const underneath = [];
+          let lit = 0;
+          let clipped = 0;
+          for (let index = 0; index < visible.length; index += 4) {
+            const peak = Math.max(visible[index], visible[index + 1], visible[index + 2]);
+            if (peak > 32) lit++;
+            if (peak > 250) clipped++;
+            const light = luminance(visible, index);
+            const background = luminance(withoutNotes, index);
+            if (light > background + 35) { notes.push(light); underneath.push(background); }
+          }
+          if (!notes.length) throw new Error('No visible notes in graphics fixture');
+          const percentile = (values, fraction) => values.sort((left, right) => left - right)[Math.floor((values.length - 1) * fraction)];
+          const noteP90 = percentile(notes, .9);
+          const backgroundP90 = percentile(underneath, .9);
+          const noteContrast = (noteP90 + 5) / (backgroundP90 + 5);
+          game.notes.update(time + 1 / 30, game.scrollUnits, game.pulse, game.curveAmp, game.curveTwist);
+          const moving = sample();
+          let changed = 0;
+          for (let index = 0; index < visible.length; index += 4) {
+            if (Math.abs(moving[index] - visible[index]) + Math.abs(moving[index + 1] - visible[index + 1]) + Math.abs(moving[index + 2] - visible[index + 2]) > 30) changed++;
+          }
+          game.notes.update(time, game.scrollUnits, game.pulse, game.curveAmp, game.curveTwist);
+          game.stage.render(time);
+          return {
+            name: fixture.name, state, tier: game.perf.tier, side: game.side, style: game.chart.playStyle,
+            width, height, litFraction: lit / (visible.length / 4), clippedFraction: clipped / (visible.length / 4),
+            noteP90, backgroundP90, noteContrast, movingPixels: changed,
+            draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
+            textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries,
+            programs: renderer.info.programs.length, contextLost: gl.isContextLost(),
+            camera: game.stage.camera.projectionMatrix.elements.slice(),
+          };
+        }, { fixture, state });
+        assert.equal(result.contextLost, false);
+        assert.equal(result.side, fixture.side);
+        assert.equal(result.style, fixture.style);
+        assert.equal(result.tier, fixture.tier);
+        assert.ok(result.litFraction > .15, 'Scene must be visible');
+        assert.ok(result.clippedFraction < .01, 'Highlights must not clip');
+        assert.ok(result.noteContrast > 2.5, 'Notes must separate from the road');
+        assert.ok(result.movingPixels > 20, 'Notes must move');
+        assert.deepEqual(errors, []);
+        if (version === 'after' && reports.before) {
+          const before = reports.before.find((item) => item.name === result.name && item.state === result.state);
+          for (const key of ['draws', 'triangles', 'textures', 'geometries', 'programs', 'width', 'height', 'camera']) {
+            assert.deepEqual(result[key], before[key], `${result.name}/${state}: ${key} changed`);
+          }
+        }
+        await page.screenshot({ path: path.join(versionOutput, `${fixture.name}-${state}.png`) });
+        reports[version].push(result);
+        console.log(`${version} ${fixture.name}/${state}: ${result.draws} draws, ${result.triangles} triangles, contrast ${result.noteContrast.toFixed(2)}, motion ${result.movingPixels}px`);
+      }
+      await context.close();
+    }
+  }
+  fs.writeFileSync(path.join(output, 'report.json'), `${JSON.stringify(reports, null, 2)}\n`);
+} finally {
+  await browser.close();
+}

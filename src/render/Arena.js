@@ -117,6 +117,16 @@ vec3 bmSoftCap(vec3 c, float knee, float top){
 }
 `;
 
+function steelColor(theme, color = new THREE.Color()) {
+   color.copy(theme.roof).lerp(theme.flood, 0.24);
+   const luminance = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
+   return color.setRGB(
+      luminance + (color.r - luminance) * 0.25,
+      luminance + (color.g - luminance) * 0.25,
+      luminance + (color.b - luminance) * 0.25,
+   );
+}
+
 export class Arena {
   constructor(theme, crowdCount = 99999) {
     this.group = new THREE.Group();
@@ -142,15 +152,7 @@ export class Arena {
         uRival: { value: theme.crowdB.clone() },
         uFlood: { value: theme.flood.clone() },
         uHaze: { value: theme.haze.clone() },
-        /* The building's steel and its roof sheeting: the rig spanning the
-           arena and the pitched metal roofs over the two banks. It is a
-           REFLECTANCE, not a light — everything painted with it is lit by
-           uFlood coming up off the arena floor, so it only ever appears as a
-           product. It is its own theme key because the rig is the whole top
-           of the frame and it has to change character between the two bois'
-           lighting rigs (warm tungsten against cold metal halide) without
-           dragging the crowd or the concrete with it. */
-        uRoof: { value: theme.roof.clone() },
+        uRoof: { value: steelColor(theme) },
         uMySide: { value: theme.key === 'garantido' ? -1 : 1 },
         uHazeAmt: { value: 0.55 + theme.hazeStrength },
         uTime: { value: 0 },
@@ -958,11 +960,10 @@ export class Arena {
                different hue, which is the invariant that keeps the two bois
                reading as two buildings rather than as two exposures.
 
-               uRoof is still the reflectance key — it is the building's own
-               steel, warm off-white under Garantido's tungsten and cold under
-               Caprichoso's metal halide — mixed a quarter of the way toward
-               the flood because the only light on this steel comes off the
-               arena floor twenty metres below it.
+               uRoof carries the CPU-prepared steel tint: mostly neutral,
+               with a little tungsten warmth or metal-halide coolness. The
+               flood mix is already included, without recolouring the painted
+               bank roofs or changing this light/dark ladder.
 
                  steelLt — a chord catching the floods square. Display ~100.
                  steelMd — the top chords and the far side of a tube, which see
@@ -993,7 +994,7 @@ export class Arena {
                the chant into a 15% lift instead of a 40% one, which is what a
                rig being pushed actually looks like: the LAMPS surge, the steel
                they are bolted to barely moves. */
-            vec3 steelHue = mix(uRoof, uFlood, 0.24);
+            vec3 steelHue = uRoof;
             vec3 steelLt = bmSoftCap(bmAtLuma(steelHue, (0.300 + lift * 0.235) * hudS),
                                      0.640, 0.730);
             vec3 steelMd = bmSoftCap(bmAtLuma(steelHue, (0.190 + lift * 0.115)
@@ -3224,7 +3225,7 @@ export class Arena {
              the room erupt, and the measured response to a chant was the frame
              mean moving 2.2 code values, seven percent, which is nothing. */
           vec3 house = mix(awayLamp, mix(uFlood, vShirt, drv * 0.55), mineF);
-          col += house * (0.156 + key * 0.20) * shade
+          col += house * (0.076 + key * 0.28) * shade
                * (0.72 + uHype * 0.42 - drv * 0.17 + uUnison * 0.34 * mineF)
                * (1.0 - onCloth * 0.42);
           /* The highway is a strip light at the foot of both banks, and on the
@@ -3688,7 +3689,7 @@ export class Arena {
     b.uRival.value.copy(theme.crowdB);
     b.uFlood.value.copy(theme.flood);
     b.uHaze.value.copy(theme.haze);
-    b.uRoof.value.copy(theme.roof);
+      steelColor(theme, b.uRoof.value);
     b.uHazeAmt.value = 0.55 + theme.hazeStrength;
     b.uMySide.value = side;
 

@@ -101,6 +101,23 @@ or `CHROMIUM_PATH` for a browser binary. The default is headed Chromium; set
 `UI_HEADLESS=1` on CI. To capture a previous CSS revision without modifying the
 working tree, set `UI_BEFORE=1 UI_BASE_REF=<commit> UI_OUTPUT_DIR=.perf-results/ui-before`.
 
+## Graphics comparison
+
+With the same dev server running, run `node tools/graphics-check.mjs` from the
+repository root. It captures 30 fixed-time states across both bois and styles,
+all quality tiers, portrait, landscape, and desktop. Checks cover shader errors,
+visible and moving notes, highlight clipping, and note/background separation.
+The contrast metric uses displayed pixel luminance; it is not a WCAG ratio.
+
+Set `GRAPHICS_REFERENCE_URL` to a separately served original build for paired
+captures and exact checks on camera projection, draw calls, triangles, textures,
+geometries, programs, and framebuffer size. This is an art/correctness check,
+not a timing benchmark. Outputs are under `.perf-results/graphics`.
+
+Overrides: `GRAPHICS_URL` (default `http://localhost:5184`), `GRAPHICS_OUTPUT`,
+`GRAPHICS_FIXTURE` (for example, `caprichoso-classic`), `CHROMIUM_PATH`, and
+`GRAPHICS_HEADLESS=1` for CI. Use the performance gate separately for timing.
+
 ## Reports
 
 Each run writes:

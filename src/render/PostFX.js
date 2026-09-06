@@ -234,7 +234,7 @@ export class PostFX {
         uChroma: { value: 0.0 },
         uFlash: { value: 0.0 },
         uFlashColor: { value: new THREE.Color(1, 1, 1) },
-        uGrain: { value: 0.030 },
+        uGrain: { value: 0.016 },
         uTime: { value: 0 },
         uGrainSeed: { value: 0 },
         uDesat: { value: 0.0 },
@@ -261,7 +261,7 @@ export class PostFX {
         // the curve rather than before it, so only the part of the range the
         // curve actually squeezed is affected. Now gamut-capped where it is
         // applied — see the note there.
-        uSat: { value: 1.14 },
+        uSat: { value: 1.08 },
         // Strength of the highlight chroma ceiling (the path to white). See
         // the note at the bottom of the composite for the measurements.
         uHiDesat: { value: 0.92 },
@@ -272,8 +272,8 @@ export class PostFX {
         // Split tone: shadows toward the violet of a river night, highlights
         // toward warm stage tungsten. Held inside 6% so it reads as a grade
         // and not as a colour cast on a game whose two teams are red and blue.
-        uLift: { value: new THREE.Vector3(0.95, 0.97, 1.06) },
-        uGain: { value: new THREE.Vector3(1.045, 1.005, 0.955) },
+        uLift: { value: new THREE.Vector3(0.985, 0.995, 1.015) },
+        uGain: { value: new THREE.Vector3(1.015, 1.005, 0.985) },
         // Baseline lens dispersion at the FRAME EDGE, in pixels of the backing
         // store. Was 1.15; cut ~4x along with the impact term, and it now only
         // ever reaches this value out past the dead zone. Game's impact chroma
