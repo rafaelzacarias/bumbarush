@@ -38,6 +38,7 @@ export class MusicDirector {
     this.chart = null;
     this.side = 'garantido';
     this.step = 0;          // absolute 16th index
+    this._secIdx = 0;
     this._timer = 0;
     this.running = false;
   }
@@ -45,6 +46,7 @@ export class MusicDirector {
   load(chart) {
     this.chart = chart;
     this.side = chart.side;
+    this._secIdx = 0;
   }
 
   start() {
@@ -54,6 +56,7 @@ export class MusicDirector {
     const beat = this.chart.tempo.beatAtTime(this.cond.rawTime);
     this.step = Math.max(-1, Math.floor(beat * 4) - 1);
     if (!isFinite(this.step)) this.step = -1;
+    this._secIdx = 0;
     this.running = true;
     this._loop();
   }
@@ -80,8 +83,10 @@ export class MusicDirector {
   _sectionAt(beat) {
     const secs = this.chart.sections;
     if (!secs || !secs.length) return null;
-    let i = 0;
+    let i = this._secIdx;
     while (i < secs.length - 1 && secs[i + 1].beat <= beat) i++;
+    while (i > 0 && secs[i].beat > beat) i--;
+    this._secIdx = i;
     return secs[i];
   }
 

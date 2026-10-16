@@ -221,6 +221,7 @@ export class Game {
     this._lastPts = 0;
     this._strayT = 0;                 // input time of the last billed stray, any lane
     this._strayLaneT = new Float64Array(8);   // ...and per lane
+    this._secIdx = 0;
     this.debugEl = document.getElementById('debug');
     this._debugNextAt = 0;
     this.autoplay = false;            // attract / stress mode
@@ -723,7 +724,7 @@ export class Game {
   }
 
   _closeAllRolls(st, show = false) {
-    for (const id of [...this._rolls.keys()]) this._closeRoll(id, st, show);
+    for (const id of this._rolls.keys()) this._closeRoll(id, st, show);
   }
 
   _onUp(lane, time, id) {
@@ -1017,6 +1018,8 @@ export class Game {
     this._bigGrace.fill(null);
     this._rolls.clear();
     this._pendingSwipe.clear();
+    this._secIdx = 0;
+    audio.stopVoices();
     this.input.setLanes(this.bateria ? 2 : chart.lanes);
     this.input.setStyle(this.playStyle);
     this.input.setSwipeEnabled(!this.bateria || chart.difficulty === 'hard');
@@ -1103,6 +1106,7 @@ export class Game {
     haptics.killAll();
     this.music.stop();
     this.conductor.stop();
+    audio.stopVoices('fx');
     audio.suspend();
     // Any sustain in progress is credited, not punished. Clearing activeHolds
     // without resolving the notes would leave them in HOLDING forever: the
@@ -1173,6 +1177,8 @@ export class Game {
     this.judge.advance(t);
     this.curinga.cursor = 0;
     this.curinga.update(t);
+    this._secIdx = 0;
+    audio.stopVoices();
     // Restarting the director re-seeks the arrangement cursor to the new clock.
     this.music.stop();
     this.music.start();
@@ -1368,8 +1374,10 @@ export class Game {
   _sectionEnergy(beat) {
     const secs = this.chart.sections;
     if (!secs.length) return 1;
-    let i = 0;
+    let i = this._secIdx;
     while (i < secs.length - 1 && secs[i + 1].beat <= beat) i++;
+    while (i > 0 && secs[i].beat > beat) i--;
+    this._secIdx = i;
     return secs[i].energy / 3;
   }
 

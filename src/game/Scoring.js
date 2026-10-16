@@ -54,6 +54,9 @@ export class Scoring {
     this.holdTicks = 0;
     this.rollTicks = 0;
     this.lastDeltaMs = 0;
+    this._deltaBuf = this._deltaBuf || new Float32Array(240);
+    this._deltaCount = 0;
+    this._deltaHead = 0;
     this.deltaHistory = [];
   }
 
@@ -76,8 +79,14 @@ export class Scoring {
     this.accSum += ACC_WEIGHT[grade];
     this.lastDeltaMs = deltaMs;
     if (grade !== GRADE.MISS) {
-      this.deltaHistory.push(deltaMs);
-      if (this.deltaHistory.length > 240) this.deltaHistory.shift();
+      this._deltaBuf[this._deltaHead] = deltaMs;
+      this._deltaHead = (this._deltaHead + 1) % 240;
+      if (this._deltaCount < 240) {
+        this._deltaCount++;
+        this.deltaHistory.push(deltaMs);
+      } else {
+        this.deltaHistory[this._deltaHead] = deltaMs;
+      }
     }
 
     if (grade === GRADE.MISS) {
@@ -216,22 +225,27 @@ export class Scoring {
 
   /** Standard-deviation of hit offsets — the honest "how tight are you" number. */
   get timingSpreadMs() {
-    const h = this.deltaHistory;
-    if (h.length < 4) return 0;
+    const n = this._deltaCount;
+    if (n < 4) return 0;
+    const h = this._deltaBuf;
     let mean = 0;
-    for (const v of h) mean += v;
-    mean /= h.length;
+    for (let i = 0; i < n; i++) mean += h[i];
+    mean /= n;
     let sq = 0;
-    for (const v of h) sq += (v - mean) * (v - mean);
-    return Math.sqrt(sq / h.length);
+    for (let i = 0; i < n; i++) {
+      const d = h[i] - mean;
+      sq += d * d;
+    }
+    return Math.sqrt(sq / n);
   }
 
   get meanOffsetMs() {
-    const h = this.deltaHistory;
-    if (!h.length) return 0;
+    const n = this._deltaCount;
+    if (!n) return 0;
+    const h = this._deltaBuf;
     let m = 0;
-    for (const v of h) m += v;
-    return m / h.length;
+    for (let i = 0; i < n; i++) m += h[i];
+    return m / n;
   }
 
   rank() {

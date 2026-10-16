@@ -21,6 +21,8 @@ export class ShockRings {
   constructor(theme, max = 28) {
     this.max = max;
     this.head = 0;
+    this._dirtyLo = Infinity;
+    this._dirtyHi = -1;
 
     // Subdivided, because the quad is domed in the vertex shader now and four
     // corners cannot carry a ridge. 18x18 is where the ridge stops faceting
@@ -29,22 +31,40 @@ export class ShockRings {
     // additive fill these already spend.
     const base = new THREE.PlaneGeometry(2, 2, 18, 18);
     base.rotateX(-Math.PI / 2);
+    const basePos = base.attributes.position.array;
+    const baseUv = base.attributes.uv.array;
+    const baseIdx = base.index.array;
+    const vPerInst = basePos.length / 3;
+    const iPerInst = baseIdx.length;
+    this._vertsPerRing = vPerInst;
+    const vTotal = max * vPerInst;
 
-    this.geo = new THREE.InstancedBufferGeometry();
-    this.geo.index = base.index;
-    this.geo.attributes.position = base.attributes.position;
-    this.geo.attributes.uv = base.attributes.uv;
+    const pos = new Float32Array(vTotal * 3);
+    const uv = new Float32Array(vTotal * 2);
+    const idx = vTotal > 65535 ? new Uint32Array(max * iPerInst) : new Uint16Array(max * iPerInst);
+    for (let i = 0; i < max; i++) {
+      pos.set(basePos, i * vPerInst * 3);
+      uv.set(baseUv, i * vPerInst * 2);
+      const v0 = i * vPerInst, iOff = i * iPerInst;
+      for (let k = 0; k < iPerInst; k++) idx[iOff + k] = v0 + baseIdx[k];
+    }
+    base.dispose();
+
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    this.geo.setIndex(new THREE.BufferAttribute(idx, 1));
     this.geo.instanceCount = max;
     this.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
 
-    this.aSpawn = new Float32Array(max).fill(-999);
-    this.aPos = new Float32Array(max * 3);
-    this.aColor = new Float32Array(max * 3);
-    this.aParam = new Float32Array(max * 4); // radius, life, thickness, shape
-    this.aSeed = new Float32Array(max);
+    this.aSpawn = new Float32Array(vTotal).fill(-999);
+    this.aPos = new Float32Array(vTotal * 3);
+    this.aColor = new Float32Array(vTotal * 3);
+    this.aParam = new Float32Array(vTotal * 4); // radius, life, thickness, shape
+    this.aSeed = new Float32Array(vTotal);
 
     const ia = (arr, n) => {
-      const a = new THREE.InstancedBufferAttribute(arr, n);
+      const a = new THREE.Float32BufferAttribute(arr, n);
       a.setUsage(THREE.DynamicDrawUsage);
       return a;
     };
@@ -210,22 +230,32 @@ export class ShockRings {
   fire(x, y, z, songTime, o = {}) {
     const i = this.head;
     this.head = (this.head + 1) % this.max;
+    if (i < this._dirtyLo) this._dirtyLo = i;
+    if (i > this._dirtyHi) this._dirtyHi = i;
     const c = o.color || this.theme.primary;
-    this.aSpawn[i] = songTime;
-    this.aPos[i * 3] = x;
-    this.aPos[i * 3 + 1] = y;
-    this.aPos[i * 3 + 2] = z;
-    this.aColor[i * 3] = c.r;
-    this.aColor[i * 3 + 1] = c.g;
-    this.aColor[i * 3 + 2] = c.b;
-    this.aParam[i * 4] = o.radius ?? 2.4;
-    this.aParam[i * 4 + 1] = o.life ?? 0.5;
-    this.aParam[i * 4 + 2] = o.thickness ?? 0.18;
-    this.aParam[i * 4 + 3] = o.shape ?? this.theme.ringShape;
-    // Drives the azimuthal dents. A Curinga fires one ring per lane on the same
-    // frame, so without a per-instance seed the four of them would be pixel
-    // copies of each other sitting side by side.
-    this.aSeed[i] = Math.random();
+    const rad = o.radius ?? 2.4;
+    const life = o.life ?? 0.5;
+    const thick = o.thickness ?? 0.18;
+    const shape = o.shape ?? this.theme.ringShape;
+    const seed = Math.random();
+    const vCount = this._vertsPerRing;
+    const v0 = i * vCount;
+    for (let k = 0; k < vCount; k++) {
+      const v = v0 + k;
+      const v3 = v * 3, v4 = v * 4;
+      this.aSpawn[v] = songTime;
+      this.aPos[v3] = x;
+      this.aPos[v3 + 1] = y;
+      this.aPos[v3 + 2] = z;
+      this.aColor[v3] = c.r;
+      this.aColor[v3 + 1] = c.g;
+      this.aColor[v3 + 2] = c.b;
+      this.aParam[v4] = rad;
+      this.aParam[v4 + 1] = life;
+      this.aParam[v4 + 2] = thick;
+      this.aParam[v4 + 3] = shape;
+      this.aSeed[v] = seed;
+    }
     this._dirty = true;
   }
 
@@ -238,14 +268,32 @@ export class ShockRings {
     u.uCurveAmp.value = curveAmp;
     u.uCurveTwist.value = curveTwist;
     if (this._dirty) {
-      for (const k of ['aSpawn', 'aPos', 'aColor', 'aParam', 'aSeed']) this.geo.attributes[k].needsUpdate = true;
+      const lo = this._dirtyLo, hi = this._dirtyHi;
+      const vCount = this._vertsPerRing;
+      const start = lo * vCount, count = (hi - lo + 1) * vCount;
+      const A = this.geo.attributes;
+      const mark = (attr, comps) => {
+        if (attr.addUpdateRange && hi >= lo) {
+          attr.clearUpdateRanges();
+          attr.addUpdateRange(start * comps, count * comps);
+        }
+        attr.needsUpdate = true;
+      };
+      mark(A.aSpawn, 1); mark(A.aPos, 3); mark(A.aColor, 3); mark(A.aParam, 4); mark(A.aSeed, 1);
       this._dirty = false;
+      this._dirtyLo = Infinity;
+      this._dirtyHi = -1;
     }
   }
 
   clear() {
     this.aSpawn.fill(-999);
-    this._dirty = true;
+    const attr = this.geo.attributes.aSpawn;
+    if (attr.clearUpdateRanges) attr.clearUpdateRanges();
+    attr.needsUpdate = true;
+    this._dirty = false;
+    this._dirtyLo = Infinity;
+    this._dirtyHi = -1;
   }
 
   dispose() { this.geo.dispose(); this.mat.dispose(); }

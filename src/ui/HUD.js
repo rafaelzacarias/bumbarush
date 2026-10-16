@@ -66,14 +66,16 @@ export class HUD {
 
     this.pads = {};
     for (const btn of this.el.rail.querySelectorAll('.curinga-pad')) {
-      this.pads[btn.dataset.fx] = { el: btn, cd: btn.querySelector('.pad-cd'), cue: 0, locked: 0, hot: false, lead: -1 };
+      this.pads[btn.dataset.fx] = { el: btn, cd: btn.querySelector('.pad-cd'), cue: 0, locked: 0, hot: false, lead: -1, cdVal: -1 };
     }
 
     this._lastScore = -1;
     this._lastCombo = -1;
+    this._lastFever = false;
     this._comboPopFlip = false;
     this._lastProgress = -1;
     this._flash = 0;
+    this._flashZero = true;
     this._drawAcc = 0;
     this.drawHz = 30;
 
@@ -127,9 +129,11 @@ export class HUD {
   }
 
   setCombo(n, fever) {
-    if (n === this._lastCombo) return;
+    const fv = !!fever;
+    if (n === this._lastCombo && fv === this._lastFever) return;
     const prev = this._lastCombo;
     this._lastCombo = n;
+    this._lastFever = fv;
     const stack = this.el.comboStack;
     if (n < 2) {
       stack.classList.remove('on');
@@ -137,16 +141,12 @@ export class HUD {
     }
     this.el.comboNumber.textContent = n;
     stack.classList.add('on');
-    stack.classList.toggle('fever', !!fever);
+    stack.classList.toggle('fever', fv);
     if (n > prev) {
       this._comboPopFlip = !this._comboPopFlip;
       stack.classList.remove('pop-a', 'pop-b');
       stack.classList.add(this._comboPopFlip ? 'pop-a' : 'pop-b');
     }
-    // The caption stays "COMBO" at every level. Fever used to relabel it
-    // "FEBRE!", which meant the one number the player tracks all run changed
-    // its name at the exact moment they were doing best. The `fever` class
-    // above still restyles it, so the state is visible without renaming it.
   }
 
   setProgress(p) {
@@ -211,7 +211,11 @@ export class HUD {
     // visible on a phone and every write costs a style recalc.
     const q = Math.round(cueGlow * 50) / 50;
     if (q !== pad.lead) { pad.el.style.setProperty('--cue', q); pad.lead = q; }
-    pad.cd.style.transform = `scaleX(${cooldown.toFixed(2)})`;
+    const cdQ = Math.round(cooldown * 100) / 100;
+    if (cdQ !== pad.cdVal) {
+      pad.cdVal = cdQ;
+      pad.cd.style.transform = `scaleX(${cdQ.toFixed(2)})`;
+    }
   }
 
   firePad(fx) {
@@ -231,8 +235,11 @@ export class HUD {
     if (this._flash > 0.001) {
       this._flash = Math.max(0, this._flash - dt * 4.2);
       this.el.flash.style.opacity = this._flash.toFixed(3);
-    } else if (this.el.flash.style.opacity !== '0') {
+      this._flashZero = false;
+    } else if (!this._flashZero) {
+      this._flash = 0;
       this.el.flash.style.opacity = '0';
+      this._flashZero = true;
     }
 
     this._galera = lerp(this._galera, state.galera, Math.min(1, dt * 9));
@@ -512,8 +519,10 @@ export class HUD {
   reset() {
     this._lastScore = -1;
     this._lastCombo = -1;
+    this._lastFever = false;
     this._lastProgress = -1;
     this._flash = 0;
+    this._flashZero = false;
     this._galera = 0.62;
     this._boost = 0;
     this._boostGlow = 0;

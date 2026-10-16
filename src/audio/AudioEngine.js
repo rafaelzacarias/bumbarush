@@ -124,6 +124,7 @@ export class AudioEngine {
     this._songBufs = null;     // { backing, drums } decoded stems
     this._songSrc = [];        // live stem sources, so they can be stopped
     this._songKey = '';        // which song is decoded right now
+    this._voices = new Set();  // live / scheduled one-shot voices
     this._activeVoices = 0;
     this._peakVoices = 0;
   }
@@ -555,6 +556,20 @@ export class AudioEngine {
       try { s.stop(); s.disconnect(); } catch { /* already finished */ }
     }
     this._songSrc.length = 0;
+    this.stopVoices();
+  }
+
+  stopVoices(stemFilter = null) {
+    for (const entry of this._voices) {
+      if (stemFilter && entry.stem !== stemFilter) continue;
+      this._voices.delete(entry);
+      if (entry.active) {
+        entry.active = false;
+        this._activeVoices = Math.max(0, this._activeVoices - 1);
+      }
+      try { entry.src.onended = null; entry.src.stop(); } catch { /* already finished */ }
+      try { entry.gain?.disconnect(); entry.src.disconnect(); } catch { /* already gone */ }
+    }
   }
 
   /**
@@ -594,22 +609,29 @@ export class AudioEngine {
     src.buffer = buf;
     if (o.rate) src.playbackRate.value = o.rate;
 
-    const g = ctx.createGain();
-    g.gain.value = o.gain != null ? o.gain : 1;
-    src.connect(g);
-
     const stem = o.stem || 'perc';
-    if (stem === 'perc') {
-      g.connect(this._panBuses[o.pan != null ? clamp(o.pan | 0, 0, 3) : 1]);
-    } else if (stem === 'fx') {
-      g.connect(o.dry ? this.fxGain : this.fxSend);
-    } else if (stem === 'melodic') {
-      g.connect(this.melodicLPF);
+    const dest = stem === 'perc'
+      ? this._panBuses[o.pan != null ? clamp(o.pan | 0, 0, 3) : 1]
+      : stem === 'fx'
+        ? (o.dry ? this.fxGain : this.fxSend)
+        : stem === 'melodic'
+          ? this.melodicLPF
+          : this.bus;
+
+    const needGain = (o.gain != null && o.gain !== 1) || (o.duration && (o.release ?? 0) > 0);
+    let g = null;
+    if (needGain) {
+      g = ctx.createGain();
+      g.gain.value = o.gain != null ? o.gain : 1;
+      src.connect(g);
+      g.connect(dest);
     } else {
-      g.connect(this.bus);
+      src.connect(dest);
     }
 
     src.start(when);
+    const entry = { src, gain: g, stem, active: true };
+    this._voices.add(entry);
     this._activeVoices++;
     this._peakVoices = Math.max(this._peakVoices, this._activeVoices);
     /* `duration` on its own is a hard stop, and cutting a sustained voice mid-
@@ -620,20 +642,20 @@ export class AudioEngine {
        figure it now plays needs each blast to clear before the next lands. */
     if (o.duration) {
       const rel = Math.min(o.release ?? 0, o.duration * 0.9);
-      if (rel > 0) {
+      if (rel > 0 && g) {
         const t0 = when + o.duration - rel;
         g.gain.setValueAtTime(g.gain.value, t0);
         g.gain.linearRampToValueAtTime(0.0001, when + o.duration);
       }
       src.stop(when + o.duration);
     }
-    let active = true;
     src.onended = () => {
-      if (active) {
-        active = false;
+      this._voices.delete(entry);
+      if (entry.active) {
+        entry.active = false;
         this._activeVoices = Math.max(0, this._activeVoices - 1);
       }
-      try { g.disconnect(); src.disconnect(); } catch { /* already gone */ }
+      try { g?.disconnect(); src.disconnect(); } catch { /* already gone */ }
     };
     return src;
   }

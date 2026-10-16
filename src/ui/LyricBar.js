@@ -42,6 +42,7 @@ export class LyricBar {
     this.cursor = 0;
     this._lineIdx = -1;
     this._sylIdx = -1;
+    this._lastOpacity = -1;
     this._spans = [];
     this.cur.textContent = '';
     this.next.textContent = '';
@@ -76,11 +77,10 @@ export class LyricBar {
     if (idx < 0) return;
 
     // which syllable is sounding now
-    let s = -1;
     const syl = line.syllables;
-    for (let i = 0; i < syl.length; i++) {
-      if (t >= syl[i].time) s = i; else break;
-    }
+    let s = this._sylIdx;
+    while (s + 1 < syl.length && t >= syl[s + 1].time) s++;
+    while (s >= 0 && t < syl[s].time) s--;
     if (s !== this._sylIdx) {
       if (this._sylIdx >= 0 && this._spans[this._sylIdx]) {
         this._spans[this._sylIdx].className = 'ly-done';
@@ -90,8 +90,11 @@ export class LyricBar {
     }
 
     // gentle lead-in fade so the line arrives rather than pops
-    const lead = clamp((t - (line.startTime - LEAD)) / 0.45, 0, 1);
-    this.el.style.opacity = lead.toFixed(2);
+    const lead = Math.round(clamp((t - (line.startTime - LEAD)) / 0.45, 0, 1) * 100) / 100;
+    if (lead !== this._lastOpacity) {
+      this._lastOpacity = lead;
+      this.el.style.opacity = lead.toFixed(2);
+    }
   }
 
   _rebuild(idx) {

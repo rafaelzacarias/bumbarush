@@ -77,17 +77,41 @@ export const NS = { PENDING: 0, HIT: 1, MISS: 2, HOLDING: 3, DROPPED: 4 };
  * @param {number} segL plane subdivisions along the track
  * @param {number} shift z-translation applied to the base plane
  */
-function makeInstancedGeo(segW, segL, shift = 0) {
+function makeBakedGeo(segW, segL, shift, count, attrs) {
   const base = new THREE.PlaneGeometry(1, 1, segW, segL);
   base.rotateX(-Math.PI / 2);
   if (shift) base.translate(0, 0, shift);
-  const geo = new THREE.InstancedBufferGeometry();
-  geo.index = base.index;
-  geo.attributes.position = base.attributes.position;
-  geo.attributes.uv = base.attributes.uv;
-  geo.instanceCount = 0;
+  const basePos = base.attributes.position.array;
+  const baseUv = base.attributes.uv.array;
+  const baseIdx = base.index.array;
+  const vPerInst = basePos.length / 3;
+  const iPerInst = baseIdx.length;
+  const vTotal = count * vPerInst;
+
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(vTotal * 3);
+  const uv = new Float32Array(vTotal * 2);
+  const idx = vTotal > 65535 ? new Uint32Array(count * iPerInst) : new Uint16Array(count * iPerInst);
+  for (let i = 0; i < count; i++) {
+    pos.set(basePos, i * vPerInst * 3);
+    uv.set(baseUv, i * vPerInst * 2);
+    const v0 = i * vPerInst;
+    const iOff = i * iPerInst;
+    for (let k = 0; k < iPerInst; k++) idx[iOff + k] = v0 + baseIdx[k];
+  }
+  base.dispose();
+
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  for (const [name, { array, size, dynamic }] of Object.entries(attrs)) {
+    const attr = new THREE.Float32BufferAttribute(array, size);
+    if (dynamic) attr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute(name, attr);
+  }
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.instanceCount = count;
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-  return geo;
+  return { geo, vPerInst };
 }
 
 export class Notes {
@@ -127,7 +151,12 @@ export class Notes {
     /* ---------------------------------------------------------------- */
     /* TILES                                                             */
     /* ---------------------------------------------------------------- */
-    this.tileGeo = makeInstancedGeo(1, 1);
+    this.tileGeo = new THREE.BufferGeometry();
+    this._tileVerts = 4;
+    this._dirtyLo = Infinity;
+    this._dirtyHi = -1;
+    this._holdDirtyLo = Infinity;
+    this._holdDirtyHi = -1;
 
     this.tileMat = new THREE.ShaderMaterial({
       defines: { BM_BATERIA: 0 },
@@ -180,6 +209,11 @@ export class Notes {
             alive = 0.0;                       // hold head consumed
           }
           alive *= step(uFarZ, z) * step(z, uNearZ);
+          if (alive < 0.5) {
+            vSpan = 1.0; vBody = 1.0; vPop = 0.0; vMiss = 0.0; vDist = 1.0; vFade = 0.0;
+            gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+            return;
+          }
 
           /* The impact is shaped up here and not in the fragment because the
              quad has to GROW before a shockwave can be drawn anywhere inside
@@ -784,7 +818,8 @@ export class Notes {
     /* HOLD BODIES                                                       */
     /* ---------------------------------------------------------------- */
     // uv.y 0..1 maps to z 0..1 along the tail
-    this.holdGeo = makeInstancedGeo(1, 14, 0.5);
+    this.holdGeo = new THREE.BufferGeometry();
+    this._holdVerts = 30;
 
     this.holdMat = new THREE.ShaderMaterial({
       uniforms: { ...common, uNoteW: { value: NOTE_W * 0.62 } },
@@ -817,6 +852,11 @@ export class Notes {
           // hide once the whole tail is behind the line
           alive *= step(uFarZ, z);
           alive *= 1.0 - step(aTime + aDur + 0.45, uSongTime);
+          if (alive < 0.5 && vHeld < 0.5) {
+            vAlong = 0.0; vDist = 1.0; vFade = 0.0;
+            gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+            return;
+          }
 
           /* Seconds from the head, and the only clock the running pattern in
              the fragment is allowed to use. A pattern driven by uSongTime alone
@@ -953,138 +993,212 @@ export class Notes {
     const notes = chart.notes;
     const n = notes.length;
     this.count = n;
+    const tv = 4;
+    this._tileVerts = tv;
 
-    const aTime = new Float32Array(n);
-    const aX = new Float32Array(n);
-    const aType = new Float32Array(n);
-    const aBig = new Float32Array(n);
-    const aDir = new Float32Array(n);
-    const aZone = new Float32Array(n);
-    const aState = new Float32Array(n * 2);
+    const aTime = new Float32Array(n * tv);
+    const aX = new Float32Array(n * tv);
+    const aType = new Float32Array(n * tv);
+    const aBig = new Float32Array(n * tv);
+    const aDir = new Float32Array(n * tv);
+    const aZone = new Float32Array(n * tv);
+    const aState = new Float32Array(n * tv * 2);
 
     const bateria = this.style === 'bateria';
     const bateriaSwipes = bateria && chart.difficulty === 'hard';
-    const holds = notes.filter((x) => bateria ? x.rollDur > 0 : x.type === 'hold');
+    const holds = [];
+    for (let i = 0; i < n; i++) {
+      const x = notes[i];
+      if (bateria ? x.rollDur > 0 : x.type === 'hold') holds.push(x);
+    }
     const hn = holds.length;
     this.holdCount = hn;
-    const hTime = new Float32Array(hn);
-    const hDur = new Float32Array(hn);
-    const hX = new Float32Array(hn);
-    const hBig = new Float32Array(hn);
-    const hState = new Float32Array(hn * 2);
+    const hv = 30;
+    this._holdVerts = hv;
+    const hTime = new Float32Array(hn * hv);
+    const hDur = new Float32Array(hn * hv);
+    const hX = new Float32Array(hn * hv);
+    const hBig = new Float32Array(hn * hv);
+    const hState = new Float32Array(hn * hv * 2);
     this._holdIndexById = new Map();
 
     for (let i = 0; i < n; i++) {
       const note = notes[i];
-      aTime[i] = note.time;
-      aX[i] = bateria ? 0 : laneX(note.lane, chart.lanes);
-      aType[i] = bateria
+      const time = note.time;
+      const nx = bateria ? 0 : laneX(note.lane, chart.lanes);
+      const type = bateria
         ? (bateriaSwipes && note.type === 'swipe' ? 2 : note.rollDur > 0 ? 1 : 0)
         : note.type === 'hold' ? 1 : note.type === 'swipe' ? 2 : 0;
-      aBig[i] = note.big ? 1 : 0;
-      aDir[i] = note.dir === 'L' ? -1 : note.dir === 'R' ? 1 : 0;
-      aZone[i] = note.zone;
-      aState[i * 2] = 0;
-      aState[i * 2 + 1] = -99;
+      const big = note.big ? 1 : 0;
+      const dir = note.dir === 'L' ? -1 : note.dir === 'R' ? 1 : 0;
+      const zone = note.zone;
+      const v0 = i * tv;
+      for (let c = 0; c < tv; c++) {
+        const v = v0 + c;
+        aTime[v] = time;
+        aX[v] = nx;
+        aType[v] = type;
+        aBig[v] = big;
+        aDir[v] = dir;
+        aZone[v] = zone;
+        aState[v * 2] = 0;
+        aState[v * 2 + 1] = -99;
+      }
     }
     for (let i = 0; i < hn; i++) {
       const note = holds[i];
-      hTime[i] = note.time;
-      hDur[i] = bateria ? note.rollDur : note.dur;
-      hX[i] = bateria ? 0 : laneX(note.lane, chart.lanes);
-      hBig[i] = note.big ? 1 : 0;
-      hState[i * 2] = 0;
-      hState[i * 2 + 1] = -99;
+      const time = note.time;
+      const dur = bateria ? note.rollDur : note.dur;
+      const nx = bateria ? 0 : laneX(note.lane, chart.lanes);
+      const big = note.big ? 1 : 0;
+      const v0 = i * hv;
+      for (let c = 0; c < hv; c++) {
+        const v = v0 + c;
+        hTime[v] = time;
+        hDur[v] = dur;
+        hX[v] = nx;
+        hBig[v] = big;
+        hState[v * 2] = 0;
+        hState[v * 2 + 1] = -99;
+      }
       this._holdIndexById.set(note.id, i);
     }
 
-    const ib = (arr, size) => new THREE.InstancedBufferAttribute(arr, size);
-
-    /* New geometries, not new attributes on the old ones — see makeInstancedGeo
-       for why reusing them silently truncates a longer chart. */
-    const tileGeo = makeInstancedGeo(1, 1);
-    tileGeo.setAttribute('aTime', ib(aTime, 1));
-    tileGeo.setAttribute('aX', ib(aX, 1));
-    tileGeo.setAttribute('aType', ib(aType, 1));
-    tileGeo.setAttribute('aBig', ib(aBig, 1));
-    tileGeo.setAttribute('aDir', ib(aDir, 1));
-    tileGeo.setAttribute('aZone', ib(aZone, 1));
-    tileGeo.setAttribute('aState', ib(aState, 2));
-    tileGeo.instanceCount = n;
+    const { geo: tileGeo } = makeBakedGeo(1, 1, 0, n, {
+      aTime: { array: aTime, size: 1 },
+      aX: { array: aX, size: 1 },
+      aType: { array: aType, size: 1 },
+      aBig: { array: aBig, size: 1 },
+      aDir: { array: aDir, size: 1 },
+      aZone: { array: aZone, size: 1 },
+      aState: { array: aState, size: 2, dynamic: true },
+    });
     this.tileGeo.dispose();
     this.tileGeo = tileGeo;
     this.tileMesh.geometry = tileGeo;
     this._tileState = aState;
+    this._dirty = false;
+    this._dirtyLo = Infinity;
+    this._dirtyHi = -1;
 
-    const holdGeo = makeInstancedGeo(1, 14, 0.5);
-    holdGeo.setAttribute('aTime', ib(hTime, 1));
-    holdGeo.setAttribute('aDur', ib(hDur, 1));
-    holdGeo.setAttribute('aX', ib(hX, 1));
-    holdGeo.setAttribute('aBig', ib(hBig, 1));
-    holdGeo.setAttribute('aState', ib(hState, 2));
-    holdGeo.instanceCount = hn;
+    const { geo: holdGeo } = makeBakedGeo(1, 14, 0.5, hn, {
+      aTime: { array: hTime, size: 1 },
+      aDur: { array: hDur, size: 1 },
+      aX: { array: hX, size: 1 },
+      aBig: { array: hBig, size: 1 },
+      aState: { array: hState, size: 2, dynamic: true },
+    });
     this.holdGeo.dispose();
     this.holdGeo = holdGeo;
     this.holdMesh.geometry = holdGeo;
     this._holdState = hState;
+    this._holdDirty = false;
+    this._holdDirtyLo = Infinity;
+    this._holdDirtyHi = -1;
   }
 
   /** Reset all instance state (retry) without rebuilding buffers. */
   resetStates() {
     if (!this._tileState) return;
-    for (let i = 0; i < this.count; i++) {
+    const tv = this.count * this._tileVerts;
+    for (let i = 0; i < tv; i++) {
       this._tileState[i * 2] = 0;
       this._tileState[i * 2 + 1] = -99;
     }
-    for (let i = 0; i < this.holdCount; i++) {
+    const hv = this.holdCount * this._holdVerts;
+    for (let i = 0; i < hv; i++) {
       this._holdState[i * 2] = 0;
       this._holdState[i * 2 + 1] = -99;
     }
-    this._dirty = this._holdDirty = true;
+    this._dirtyLo = 0;
+    this._dirtyHi = Math.max(0, this.count - 1);
+    this._holdDirtyLo = 0;
+    this._holdDirtyHi = Math.max(0, this.holdCount - 1);
+    this._dirty = this.count > 0;
+    this._holdDirty = this.holdCount > 0;
   }
 
   setNoteState(index, state, songTime) {
     if (!this._tileState || index < 0 || index >= this.count) return;
-    this._tileState[index * 2] = state;
-    this._tileState[index * 2 + 1] = songTime;
+    const tv = this._tileVerts;
+    const v0 = index * tv * 2;
+    for (let c = 0; c < tv; c++) {
+      this._tileState[v0 + c * 2] = state;
+      this._tileState[v0 + c * 2 + 1] = songTime;
+    }
+    if (index < this._dirtyLo) this._dirtyLo = index;
+    if (index > this._dirtyHi) this._dirtyHi = index;
     this._dirty = true;
   }
 
   setHoldState(noteId, state, songTime) {
     const i = this._holdIndexById?.get(noteId);
     if (i == null) return;
-    this._holdState[i * 2] = state;
-    this._holdState[i * 2 + 1] = songTime;
+    const hv = this._holdVerts;
+    const v0 = i * hv * 2;
+    for (let c = 0; c < hv; c++) {
+      this._holdState[v0 + c * 2] = state;
+      this._holdState[v0 + c * 2 + 1] = songTime;
+    }
+    if (i < this._holdDirtyLo) this._holdDirtyLo = i;
+    if (i > this._holdDirtyHi) this._holdDirtyHi = i;
     this._holdDirty = true;
   }
 
   setTheme(theme) {
     this.theme = theme;
-    for (const m of [this.tileMat, this.holdMat]) {
-      m.uniforms.uPrimary.value.copy(theme.primary);
-      m.uniforms.uSecondary.value.copy(theme.secondary);
-      m.uniforms.uAccent.value.copy(theme.accent);
-      m.uniforms.uDeep.value.copy(theme.deep);
-      m.uniforms.uRail.value.copy(theme.rail);
-    }
+    const tu = this.tileMat.uniforms;
+    tu.uPrimary.value.copy(theme.primary);
+    tu.uSecondary.value.copy(theme.secondary);
+    tu.uAccent.value.copy(theme.accent);
+    tu.uDeep.value.copy(theme.deep);
+    tu.uRail.value.copy(theme.rail);
+    const hu = this.holdMat.uniforms;
+    hu.uPrimary.value.copy(theme.primary);
+    hu.uSecondary.value.copy(theme.secondary);
+    hu.uAccent.value.copy(theme.accent);
+    hu.uDeep.value.copy(theme.deep);
+    hu.uRail.value.copy(theme.rail);
   }
 
   update(songTime, speed, pulse, curveAmp, curveTwist) {
-    for (const m of [this.tileMat, this.holdMat]) {
-      const u = m.uniforms;
-      u.uSongTime.value = songTime;
-      u.uSpeed.value = speed;
-      u.uPulse.value = pulse;
-      u.uCurveAmp.value = curveAmp;
-      u.uCurveTwist.value = curveTwist;
-    }
+    const tu = this.tileMat.uniforms;
+    tu.uSongTime.value = songTime;
+    tu.uSpeed.value = speed;
+    tu.uPulse.value = pulse;
+    tu.uCurveAmp.value = curveAmp;
+    tu.uCurveTwist.value = curveTwist;
+    const hu = this.holdMat.uniforms;
+    hu.uSongTime.value = songTime;
+    hu.uSpeed.value = speed;
+    hu.uPulse.value = pulse;
+    hu.uCurveAmp.value = curveAmp;
+    hu.uCurveTwist.value = curveTwist;
     if (this._dirty) {
-      this.tileGeo.attributes.aState.needsUpdate = true;
+      const attr = this.tileGeo.attributes.aState;
+      if (attr.addUpdateRange && this._dirtyHi >= this._dirtyLo) {
+        const lo = this._dirtyLo * this._tileVerts * 2;
+        const count = (this._dirtyHi - this._dirtyLo + 1) * this._tileVerts * 2;
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(lo, count);
+      }
+      attr.needsUpdate = true;
       this._dirty = false;
+      this._dirtyLo = Infinity;
+      this._dirtyHi = -1;
     }
     if (this._holdDirty) {
-      this.holdGeo.attributes.aState.needsUpdate = true;
+      const attr = this.holdGeo.attributes.aState;
+      if (attr.addUpdateRange && this._holdDirtyHi >= this._holdDirtyLo) {
+        const lo = this._holdDirtyLo * this._holdVerts * 2;
+        const count = (this._holdDirtyHi - this._holdDirtyLo + 1) * this._holdVerts * 2;
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(lo, count);
+      }
+      attr.needsUpdate = true;
       this._holdDirty = false;
+      this._holdDirtyLo = Infinity;
+      this._holdDirtyHi = -1;
     }
   }
 

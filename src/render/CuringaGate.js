@@ -103,6 +103,11 @@ export class CuringaGate {
             z = uJudgeZ;
           }
           alive *= step(uFarZ, z) * step(z, uNearZ);
+          if (alive < 0.5) {
+            vPop = 0.0; vFade = 0.0;
+            gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+            return;
+          }
           vPop = pop;
 
           vec3 p = position;
@@ -298,55 +303,69 @@ export class CuringaGate {
       `,
     });
 
-    this.geo = this._makeGeo();
+    this.geo = new THREE.BufferGeometry();
+    this._dirtyLo = Infinity;
+    this._dirtyHi = -1;
     this.mesh = new THREE.Mesh(this.geo, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;               // over the road, under the notes
-  }
-
-  /**
-   * Fresh geometry per chart, base attributes and all — three.js caches an
-   * InstancedBufferGeometry's instance ceiling on first draw and never raises
-   * it, so a reused geometry silently clamps every later song to the first
-   * one's cue count.
-   */
-  _makeGeo() {
-    const base = new THREE.PlaneGeometry(1, 1, 1, 1);
-    base.rotateX(-Math.PI / 2);
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.index = base.index;
-    geo.attributes.position = base.attributes.position;
-    geo.attributes.uv = base.attributes.uv;
-    geo.instanceCount = 0;
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-    return geo;
   }
 
   setChart(chart) {
     const cues = chart.curinga || [];
     const n = cues.length;
     this.count = n;
+    const vTotal = n * 4;
 
-    const aTime = new Float32Array(n);
-    const aFx = new Float32Array(n);
-    const aWin = new Float32Array(n);
-    this._state = new Float32Array(n * 2);
+    const base = new THREE.PlaneGeometry(1, 1, 1, 1);
+    base.rotateX(-Math.PI / 2);
+    const basePos = base.attributes.position.array;
+    const baseUv = base.attributes.uv.array;
+    const baseIdx = base.index.array;
+
+    const pos = new Float32Array(vTotal * 3);
+    const uv = new Float32Array(vTotal * 2);
+    const idx = new Uint16Array(n * 6);
+    const aTime = new Float32Array(vTotal);
+    const aFx = new Float32Array(vTotal);
+    const aWin = new Float32Array(vTotal);
+    this._state = new Float32Array(vTotal * 2);
 
     const FX_ID = { apito: 0, galera: 1 };
     for (let i = 0; i < n; i++) {
-      aTime[i] = cues[i].time;
-      aFx[i] = FX_ID[cues[i].fx] ?? 0;
-      aWin[i] = cues[i].window;
+      pos.set(basePos, i * 12);
+      uv.set(baseUv, i * 8);
+      const v0 = i * 4, i6 = i * 6;
+      for (let k = 0; k < 6; k++) idx[i6 + k] = v0 + baseIdx[k];
+      const time = cues[i].time;
+      const fx = FX_ID[cues[i].fx] ?? 0;
+      const win = cues[i].window;
+      for (let c = 0; c < 4; c++) {
+        const v = v0 + c;
+        aTime[v] = time;
+        aFx[v] = fx;
+        aWin[v] = win;
+      }
     }
+    base.dispose();
 
     const old = this.geo;
-    this.geo = this._makeGeo();
-    this.geo.setAttribute('aTime', new THREE.InstancedBufferAttribute(aTime, 1));
-    this.geo.setAttribute('aFx', new THREE.InstancedBufferAttribute(aFx, 1));
-    this.geo.setAttribute('aWin', new THREE.InstancedBufferAttribute(aWin, 1));
-    this.geo.setAttribute('aState', new THREE.InstancedBufferAttribute(this._state, 2));
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    this.geo.setAttribute('aTime', new THREE.Float32BufferAttribute(aTime, 1));
+    this.geo.setAttribute('aFx', new THREE.Float32BufferAttribute(aFx, 1));
+    this.geo.setAttribute('aWin', new THREE.Float32BufferAttribute(aWin, 1));
+    const stateAttr = new THREE.Float32BufferAttribute(this._state, 2);
+    stateAttr.setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('aState', stateAttr);
+    this.geo.setIndex(new THREE.BufferAttribute(idx, 1));
     this.geo.instanceCount = n;
+    this.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     this.mesh.geometry = this.geo;
+    this._dirty = false;
+    this._dirtyLo = Infinity;
+    this._dirtyHi = -1;
     old.dispose();
   }
 
@@ -357,8 +376,13 @@ export class CuringaGate {
   /** Blow the gate open — the cue has been spent. */
   consume(index, songTime) {
     if (!this._state || index < 0 || index >= this.count) return;
-    this._state[index * 2] = 1;
-    this._state[index * 2 + 1] = songTime;
+    const v0 = index * 4 * 2;
+    for (let c = 0; c < 4; c++) {
+      this._state[v0 + c * 2] = 1;
+      this._state[v0 + c * 2 + 1] = songTime;
+    }
+    if (index < this._dirtyLo) this._dirtyLo = index;
+    if (index > this._dirtyHi) this._dirtyHi = index;
     this._dirty = true;
   }
 
@@ -369,8 +393,15 @@ export class CuringaGate {
     u.uCurveAmp.value = curveAmp;
     u.uCurveTwist.value = curveTwist;
     if (this._dirty) {
-      this.geo.attributes.aState.needsUpdate = true;
+      const attr = this.geo.attributes.aState;
+      if (attr.addUpdateRange && this._dirtyHi >= this._dirtyLo) {
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(this._dirtyLo * 8, (this._dirtyHi - this._dirtyLo + 1) * 8);
+      }
+      attr.needsUpdate = true;
       this._dirty = false;
+      this._dirtyLo = Infinity;
+      this._dirtyHi = -1;
     }
   }
 

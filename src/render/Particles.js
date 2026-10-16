@@ -36,38 +36,49 @@ export class Sparks {
     this.head = 0;
     this._dirtyLo = Infinity;
     this._dirtyHi = -1;
+    this._dirtyLo2 = Infinity;
+    this._dirtyHi2 = -1;
     this.budget = 1;
 
-    this.aSpawn = new Float32Array(max).fill(-999);
-    this.aOrigin = new Float32Array(max * 3);
-    this.aVel = new Float32Array(max * 3);
-    this.aColor = new Float32Array(max * 3);
-    this.aSeed = new Float32Array(max * 3);   // wobble phase, wobble/flicker gain, kind
-    this.aSize = new Float32Array(max);
-    this.aLife = new Float32Array(max).fill(1);
-    this.aGrav = new Float32Array(max);
+    const vTotal = max * 4;
+    this.aSpawn = new Float32Array(vTotal).fill(-999);
+    this.aOrigin = new Float32Array(vTotal * 3);
+    this.aVel = new Float32Array(vTotal * 3);
+    this.aColor = new Float32Array(vTotal * 3);
+    this.aSeed = new Float32Array(vTotal * 3);   // wobble phase, wobble/flicker gain, kind
+    this.aSize = new Float32Array(vTotal);
+    this.aLife = new Float32Array(vTotal).fill(1);
+    this.aGrav = new Float32Array(vTotal);
 
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(QUAD), 3));
-    geo.setIndex(QUAD_INDEX);
-    const inst = (arr, size) => {
-      const a = new THREE.InstancedBufferAttribute(arr, size);
+    const pos = new Float32Array(vTotal * 3);
+    const idx = vTotal > 65535 ? new Uint32Array(max * 6) : new Uint16Array(max * 6);
+    for (let i = 0; i < max; i++) {
+      pos.set(QUAD, i * 12);
+      const v0 = i * 4, i6 = i * 6;
+      idx[i6] = v0 + QUAD_INDEX[0];
+      idx[i6 + 1] = v0 + QUAD_INDEX[1];
+      idx[i6 + 2] = v0 + QUAD_INDEX[2];
+      idx[i6 + 3] = v0 + QUAD_INDEX[3];
+      idx[i6 + 4] = v0 + QUAD_INDEX[4];
+      idx[i6 + 5] = v0 + QUAD_INDEX[5];
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    const dyn = (arr, size) => {
+      const a = new THREE.Float32BufferAttribute(arr, size);
       a.setUsage(THREE.DynamicDrawUsage);
       return a;
     };
-    geo.setAttribute('aOrigin', inst(this.aOrigin, 3));
-    geo.setAttribute('aVel', inst(this.aVel, 3));
-    geo.setAttribute('aColor', inst(this.aColor, 3));
-    geo.setAttribute('aSeed', inst(this.aSeed, 3));
-    geo.setAttribute('aSpawn', inst(this.aSpawn, 1));
-    geo.setAttribute('aSize', inst(this.aSize, 1));
-    geo.setAttribute('aLife', inst(this.aLife, 1));
-    geo.setAttribute('aGrav', inst(this.aGrav, 1));
-    // The pool is a fixed ring buffer, so instanceCount is set once here and
-    // never moves again. That matters: three.js latches _maxInstanceCount on a
-    // geometry's first draw and silently clamps every later draw to it — the
-    // same trap that truncated the note field on long charts. Allocating the
-    // whole pool up front means the latched ceiling is already the real one.
+    geo.setAttribute('aOrigin', dyn(this.aOrigin, 3));
+    geo.setAttribute('aVel', dyn(this.aVel, 3));
+    geo.setAttribute('aColor', dyn(this.aColor, 3));
+    geo.setAttribute('aSeed', dyn(this.aSeed, 3));
+    geo.setAttribute('aSpawn', dyn(this.aSpawn, 1));
+    geo.setAttribute('aSize', dyn(this.aSize, 1));
+    geo.setAttribute('aLife', dyn(this.aLife, 1));
+    geo.setAttribute('aGrav', dyn(this.aGrav, 1));
     geo.instanceCount = max;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     this.geo = geo;
@@ -276,9 +287,22 @@ export class Sparks {
 
     for (let i = 0; i < n; i++) {
       const idx = this.head;
-      this.head = (this.head + 1) % this.max;
-      if (idx < this._dirtyLo) this._dirtyLo = idx;
-      if (idx > this._dirtyHi) this._dirtyHi = idx;
+      const next = (idx + 1) % this.max;
+      this.head = next;
+      if (this._dirtyHi < 0) {
+        this._dirtyLo = idx;
+        this._dirtyHi = idx;
+      } else if (idx === this._dirtyHi + 1) {
+        this._dirtyHi = idx;
+      } else if (this._dirtyHi2 < 0 && idx < this._dirtyLo) {
+        this._dirtyLo2 = idx;
+        this._dirtyHi2 = idx;
+      } else if (this._dirtyHi2 >= 0 && idx === this._dirtyHi2 + 1) {
+        this._dirtyHi2 = idx;
+      } else {
+        if (idx < this._dirtyLo) this._dirtyLo = idx;
+        if (idx > this._dirtyHi) this._dirtyHi = idx;
+      }
 
       // Every burst is two populations. Shards are the fast thin sparks struck
       // off the head; embers are the slow fat debris that loiters and cools.
@@ -298,29 +322,39 @@ export class Sparks {
       // Shards rake low and flat along the road, embers loft and hang.
       const el = shard ? Math.pow(Math.random(), 2.0) * 0.9 : 0.5 + Math.random() * 1.5;
 
-      const i3 = idx * 3;
-      this.aOrigin[i3] = x + (Math.random() - 0.5) * 0.35;
-      this.aOrigin[i3 + 1] = y + Math.random() * 0.2;
-      this.aOrigin[i3 + 2] = z + (Math.random() - 0.5) * 0.35;
-      this.aVel[i3] = Math.cos(a) * sp * spread;
-      this.aVel[i3 + 1] = el * sp * up;
-      this.aVel[i3 + 2] = Math.sin(a) * sp * spread * 0.75;
+      const ox = x + (Math.random() - 0.5) * 0.35;
+      const oy = y + Math.random() * 0.2;
+      const oz = z + (Math.random() - 0.5) * 0.35;
+      const vx = Math.cos(a) * sp * spread;
+      const vy = el * sp * up;
+      const vz = Math.sin(a) * sp * spread * 0.75;
       const tint = 0.72 + Math.random() * 0.55;
-      this.aColor[i3] = col.r * tint;
-      this.aColor[i3 + 1] = col.g * tint;
-      this.aColor[i3 + 2] = col.b * tint;
-      this.aSeed[i3] = Math.random();
-      this.aSeed[i3 + 1] = Math.random();
-      this.aSeed[i3 + 2] = kind;
-      this.aSpawn[idx] = songTime;
-      // Size and lifetime are the two knobs that keep the populations apart,
-      // and both are set here rather than derived in the shader so the spread
-      // stays visible next to the speeds that produced it. The shader stretches
-      // by velocity, so a thin brief shard becomes a long sliver while a fat
-      // slow ember stays a blob at the same speed.
-      this.aSize[idx] = size * (shard ? 0.30 + Math.random() * 0.35 : 0.75 + Math.random() * 1.05);
-      this.aLife[idx] = life * (shard ? 0.30 + Math.random() * 0.38 : 0.85 + Math.random() * 0.75);
-      this.aGrav[idx] = grav;
+      const cr = col.r * tint, cg = col.g * tint, cb = col.b * tint;
+      const s0 = Math.random(), s1 = Math.random();
+      const sz = size * (shard ? 0.30 + Math.random() * 0.35 : 0.75 + Math.random() * 1.05);
+      const lf = life * (shard ? 0.30 + Math.random() * 0.38 : 0.85 + Math.random() * 0.75);
+
+      const v0 = idx * 4;
+      for (let c = 0; c < 4; c++) {
+        const v = v0 + c;
+        const v3 = v * 3;
+        this.aOrigin[v3] = ox;
+        this.aOrigin[v3 + 1] = oy;
+        this.aOrigin[v3 + 2] = oz;
+        this.aVel[v3] = vx;
+        this.aVel[v3 + 1] = vy;
+        this.aVel[v3 + 2] = vz;
+        this.aColor[v3] = cr;
+        this.aColor[v3 + 1] = cg;
+        this.aColor[v3 + 2] = cb;
+        this.aSeed[v3] = s0;
+        this.aSeed[v3 + 1] = s1;
+        this.aSeed[v3 + 2] = kind;
+        this.aSpawn[v] = songTime;
+        this.aSize[v] = sz;
+        this.aLife[v] = lf;
+        this.aGrav[v] = grav;
+      }
     }
   }
 
@@ -336,8 +370,13 @@ export class Sparks {
 
     if (this._dirtyHi < 0) return;
     const lo = this._dirtyLo, hi = this._dirtyHi, n = hi - lo + 1;
+    const lo2 = this._dirtyLo2, hi2 = this._dirtyHi2, n2 = hi2 >= lo2 ? hi2 - lo2 + 1 : 0;
     const mark = (attr, comps) => {
-      if (attr.addUpdateRange) { attr.clearUpdateRanges(); attr.addUpdateRange(lo * comps, n * comps); }
+      if (attr.addUpdateRange) {
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(lo * 4 * comps, n * 4 * comps);
+        if (n2 > 0) attr.addUpdateRange(lo2 * 4 * comps, n2 * 4 * comps);
+      }
       attr.needsUpdate = true;
     };
     const A = this.geo.attributes;
@@ -345,12 +384,20 @@ export class Sparks {
     mark(A.aSpawn, 1); mark(A.aSize, 1); mark(A.aLife, 1); mark(A.aGrav, 1);
     this._dirtyLo = Infinity;
     this._dirtyHi = -1;
+    this._dirtyLo2 = Infinity;
+    this._dirtyHi2 = -1;
   }
 
   clear() {
     this.aSpawn.fill(-999);
-    this.geo.attributes.aSpawn.needsUpdate = true;
+    const attr = this.geo.attributes.aSpawn;
+    if (attr.clearUpdateRanges) attr.clearUpdateRanges();
+    attr.needsUpdate = true;
     this.head = 0;
+    this._dirtyLo = Infinity;
+    this._dirtyHi = -1;
+    this._dirtyLo2 = Infinity;
+    this._dirtyHi2 = -1;
   }
 
   dispose() { this.geo.dispose(); this.mat.dispose(); }

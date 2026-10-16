@@ -125,6 +125,8 @@ export class Curinga {
     this.cueHot = { apito: false, galera: false }; // inside the scoring window
     this.chantUntil = 0;  // song time the crowd is chanting until
     this.onFire = null;   // (fx, onCue, mult, cue)
+    this._chantSources = [];
+    this._whistleSources = [];
   }
 
   setChart(chart) {
@@ -134,6 +136,8 @@ export class Curinga {
   }
 
   reset() {
+    this._stopFlourish('apito');
+    this._stopFlourish('galera');
     this.cursor = 0;
     this.boostUntil = 0;
     this.boostStart = 0;
@@ -141,6 +145,14 @@ export class Curinga {
     this.chantUntil = 0;
     for (const k of FX_LIST) { this.lockUntil[k] = 0; this.cueState[k] = 0; this.cueHot[k] = false; }
     if (this.chart) for (const c of this.chart.curinga) c.used = false;
+  }
+
+  _stopFlourish(fx) {
+    const list = fx === 'apito' ? this._whistleSources : this._chantSources;
+    for (let i = 0; i < list.length; i++) {
+      try { list[i]?.stop(); } catch { /* already ended */ }
+    }
+    list.length = 0;
   }
 
   /** Nearest live cue for this FX, or null. */
@@ -267,6 +279,7 @@ export class Curinga {
    * HEI-HEI-HEI, one syllable per beat, for the length of the boost.
    */
   _chant(songTime) {
+    this._stopFlourish('galera');
     const grid = this._flourishGrid(songTime);
     if (!grid) return;
     const { tempo, beat, beats } = grid;
@@ -277,11 +290,13 @@ export class Curinga {
     const lead = this.side === 'garantido' ? 1.0 : 1.055;
     for (let i = 0; i < beats; i++) {
       const when = this.cond.ctxTimeOf(tempo.timeAtBeat(beat + i)) - HEI_ATTACK;
-      this.audio.play('hei', { stem: 'fx', gain: HEI_GAIN, rate: lead * (0.995 + (i % 3) * 0.008), when });
+      const s1 = this.audio.play('hei', { stem: 'fx', gain: HEI_GAIN, rate: lead * (0.995 + (i % 3) * 0.008), when });
       // A second throat, quieter, a few milliseconds behind and slightly flat.
       // A stand does not arrive together; sample-locking it sounds like one man
       // with a megaphone.
-      this.audio.play('hei', { stem: 'fx', gain: HEI_GAIN * 0.45, rate: lead * 0.955, when: when + 0.026 });
+      const s2 = this.audio.play('hei', { stem: 'fx', gain: HEI_GAIN * 0.45, rate: lead * 0.955, when: when + 0.026 });
+      if (s1) this._chantSources.push(s1);
+      if (s2) this._chantSources.push(s2);
     }
     this.chantUntil = tempo.timeAtBeat(beat + beats - 1) + 0.3;
   }
@@ -290,6 +305,7 @@ export class Curinga {
    * The apito's marching figure, repeated for the length of the boost.
    */
   _whistle(songTime) {
+    this._stopFlourish('apito');
     const grid = this._flourishGrid(songTime);
     if (!grid) return;
     const { tempo, beat, beats } = grid;
@@ -299,7 +315,7 @@ export class Curinga {
         const off = cycle + hit.beat;
         if (off >= beats) break;
         const when = this.cond.ctxTimeOf(tempo.timeAtBeat(beat + off));
-        this.audio.play('apito', {
+        const s = this.audio.play('apito', {
           stem: 'fx',
           gain: APITO_GAIN * hit.gain,
           // a hair of detune per blast: a real whistle is never twice the same
@@ -315,6 +331,7 @@ export class Curinga {
           dry: true,
           when,
         });
+        if (s) this._whistleSources.push(s);
       }
     }
   }

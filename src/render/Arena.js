@@ -2223,11 +2223,11 @@ export class Arena {
   _buildCrowd(theme, count) {
     const base = new THREE.PlaneGeometry(1, 1);
     base.translate(0, 0.5, 0);
+    const basePos = base.attributes.position.array;
+    const baseUv = base.attributes.uv.array;
+    const baseIdx = base.index.array;
 
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.index = base.index;
-    geo.attributes.position = base.attributes.position;
-    geo.attributes.uv = base.attributes.uv;
+    const geo = new THREE.BufferGeometry();
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
 
     /* Seats, not scatter.
@@ -2476,28 +2476,48 @@ export class Arena {
     const total = all.length;
     this.maxCrowd = total;
     this.baseCrowd = nBase;
-    const aPos = new Float32Array(total * 3);
-    const aSeed = new Float32Array(total * 3);
-    const aOcc = new Float32Array(total * 3);
-    const aSide = new Float32Array(total);
+    const vTotal = total * 4;
+    const pos = new Float32Array(vTotal * 3);
+    const uv = new Float32Array(vTotal * 2);
+    const aPos = new Float32Array(vTotal * 3);
+    const aSeed = new Float32Array(vTotal * 3);
+    const aOcc = new Float32Array(vTotal * 3);
+    const aSide = new Float32Array(vTotal);
+    const index = vTotal > 65535 ? new Uint32Array(total * 6) : new Uint16Array(total * 6);
     for (let i = 0; i < total; i++) {
       const [x, y, z, s, ao, skyVis, crest] = all[i];
-      aPos[i * 3] = x; aPos[i * 3 + 1] = y; aPos[i * 3 + 2] = z;
-      aSeed[i * 3] = rand(); aSeed[i * 3 + 1] = rand(); aSeed[i * 3 + 2] = rand();
-      aOcc[i * 3] = ao; aOcc[i * 3 + 1] = skyVis; aOcc[i * 3 + 2] = crest;
-      aSide[i] = s;
+      const s0 = rand(), s1 = rand(), s2 = rand();
+      const v0 = i * 4;
+      for (let c = 0; c < 4; c++) {
+        const v = v0 + c;
+        const v3 = v * 3, c3 = c * 3, v2 = v * 2, c2 = c * 2;
+        pos[v3] = basePos[c3]; pos[v3 + 1] = basePos[c3 + 1]; pos[v3 + 2] = basePos[c3 + 2];
+        uv[v2] = baseUv[c2]; uv[v2 + 1] = baseUv[c2 + 1];
+        aPos[v3] = x; aPos[v3 + 1] = y; aPos[v3 + 2] = z;
+        aSeed[v3] = s0; aSeed[v3 + 1] = s1; aSeed[v3 + 2] = s2;
+        aOcc[v3] = ao; aOcc[v3 + 1] = skyVis; aOcc[v3 + 2] = crest;
+        aSide[v] = s;
+      }
+      const i6 = i * 6;
+      index[i6] = v0 + baseIdx[0];
+      index[i6 + 1] = v0 + baseIdx[1];
+      index[i6 + 2] = v0 + baseIdx[2];
+      index[i6 + 3] = v0 + baseIdx[3];
+      index[i6 + 4] = v0 + baseIdx[4];
+      index[i6 + 5] = v0 + baseIdx[5];
     }
+    base.dispose();
 
-    const ia = (arr, n) => new THREE.InstancedBufferAttribute(arr, n);
-    geo.setAttribute('aPos', ia(aPos, 3));
-    geo.setAttribute('aSeed', ia(aSeed, 3));
-    geo.setAttribute('aOcc', ia(aOcc, 3));
-    geo.setAttribute('aSide', ia(aSide, 1));
-    // The seating plan is the real ceiling, not whatever budget was asked for:
-    // an instanceCount past the end of the attributes is a draw three.js can
-    // only save us from by clamping against a private field.
-    this.maxCrowd = total;
-    geo.instanceCount = Math.max(40, Math.min(total, count));
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('aPos', new THREE.Float32BufferAttribute(aPos, 3));
+    geo.setAttribute('aSeed', new THREE.Float32BufferAttribute(aSeed, 3));
+    geo.setAttribute('aOcc', new THREE.Float32BufferAttribute(aOcc, 3));
+    geo.setAttribute('aSide', new THREE.Float32BufferAttribute(aSide, 1));
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
+    const want = Math.max(40, Math.min(total, count));
+    geo.instanceCount = want;
+    geo.setDrawRange(0, want * 6);
 
     const mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -2537,6 +2557,14 @@ export class Arena {
         varying vec4 vProp;   // hat (-cap / +cocar), flag, flash, flag wave phase
         varying vec2 vRow;    // crest against the sky, sky visibility (the fill mask)
         void main(){
+          vec4 mv0 = modelViewMatrix * vec4(aPos, 1.0);
+          float d0 = -mv0.z;
+          if (d0 <= 0.35 || abs(projectionMatrix[0][0] * mv0.x) > d0 + 1.8 || projectionMatrix[1][1] * mv0.y < -d0 - 3.2 || projectionMatrix[1][1] * mv0.y > d0 + 1.8) {
+            vUv = vec2(0.0); vShirt = vec3(0.0); vSkinC = vec3(0.0);
+            vBody = vec4(0.0); vLit = vec4(0.0); vProp = vec4(0.0); vRow = vec2(0.0);
+            gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+            return;
+          }
           vUv = uv;
           float mine = step(0.0, aSide * uMySide);
 
@@ -3434,22 +3462,35 @@ export class Arena {
     const bays = [20, 21, 22];
     const count = bays.length;
     const base = new THREE.PlaneGeometry(1, 1);
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.index = base.index;
-    geo.attributes.position = base.attributes.position;
-    geo.attributes.uv = base.attributes.uv;
-    const aSeed = new Float32Array(count * 3);
-    const aBay = new Float32Array(count);
+    const basePos = base.attributes.position.array;
+    const baseUv = base.attributes.uv.array;
+    const baseIdx = base.index.array;
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(count * 4 * 3);
+    const uv = new Float32Array(count * 4 * 2);
+    const aSeed = new Float32Array(count * 4 * 3);
+    const aBay = new Float32Array(count * 4);
+    const index = new Uint16Array(count * 6);
     const rand = rng(0x5907);
     for (let i = 0; i < count; i++) {
-      aBay[i] = bays[i];
-      // x: cone class and sweep rate, y: size class, z: lean and phase. No
-      // world position rides in any more — the shader derives it from the bay,
-      // so the root cannot drift off its housing if either end is retuned.
-      aSeed[i * 3] = rand(); aSeed[i * 3 + 1] = rand(); aSeed[i * 3 + 2] = rand();
+      const s0 = rand(), s1 = rand(), s2 = rand();
+      const bay = bays[i];
+      const v0 = i * 4;
+      for (let c = 0; c < 4; c++) {
+        const v = v0 + c;
+        pos[v * 3] = basePos[c * 3]; pos[v * 3 + 1] = basePos[c * 3 + 1]; pos[v * 3 + 2] = basePos[c * 3 + 2];
+        uv[v * 2] = baseUv[c * 2]; uv[v * 2 + 1] = baseUv[c * 2 + 1];
+        aSeed[v * 3] = s0; aSeed[v * 3 + 1] = s1; aSeed[v * 3 + 2] = s2;
+        aBay[v] = bay;
+      }
+      for (let k = 0; k < 6; k++) index[i * 6 + k] = v0 + baseIdx[k];
     }
-    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(aSeed, 3));
-    geo.setAttribute('aBay', new THREE.InstancedBufferAttribute(aBay, 1));
+    base.dispose();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('aSeed', new THREE.Float32BufferAttribute(aSeed, 3));
+    geo.setAttribute('aBay', new THREE.Float32BufferAttribute(aBay, 1));
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
     geo.instanceCount = count;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
 
@@ -3724,6 +3765,7 @@ export class Arena {
   setCrowdBudget(n) {
     const want = Math.max(40, Math.min(this.maxCrowd, n | 0));
     this.crowdGeo.instanceCount = want;
+    this.crowdGeo.setDrawRange(0, want * 6);
     /* Tell the bank and the billboards how thin the crowd just got. The low
        tier draws 2,600 seats, and measured off the frame that took the crowd
        band from mean 51.6 / p50 30 to mean 28.9 / p50 7: visually a packed wall
