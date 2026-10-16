@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SDF_CHUNK } from './shaders.js';
+import { buildBakedPlaneGeo } from './geometry.js';
 import { rng } from '../core/MathUtils.js';
 
 /**
@@ -30,8 +31,6 @@ import { rng } from '../core/MathUtils.js';
  *  floods that light the concrete. That single shared ramp is what makes the
  *  place read as a stadium rather than as three flat layers.
  */
-
-const SD_SEG = ''; // bmSeg now lives in the shared SDF chunk
 
 /**
  * Arena-local GLSL. Everything in here is a precision fix or a shape helper
@@ -2221,14 +2220,6 @@ export class Arena {
 
   /* ------------------------------------------------------------------ */
   _buildCrowd(theme, count) {
-    const base = new THREE.PlaneGeometry(1, 1);
-    base.translate(0, 0.5, 0);
-    const basePos = base.attributes.position.array;
-    const baseUv = base.attributes.uv.array;
-    const baseIdx = base.index.array;
-
-    const geo = new THREE.BufferGeometry();
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
 
     /* Seats, not scatter.
        This used to drop everyone at a random point inside the volume of the
@@ -2477,44 +2468,34 @@ export class Arena {
     this.maxCrowd = total;
     this.baseCrowd = nBase;
     const vTotal = total * 4;
-    const pos = new Float32Array(vTotal * 3);
-    const uv = new Float32Array(vTotal * 2);
     const aPos = new Float32Array(vTotal * 3);
     const aSeed = new Float32Array(vTotal * 3);
     const aOcc = new Float32Array(vTotal * 3);
     const aSide = new Float32Array(vTotal);
-    const index = vTotal > 65535 ? new Uint32Array(total * 6) : new Uint16Array(total * 6);
     for (let i = 0; i < total; i++) {
       const [x, y, z, s, ao, skyVis, crest] = all[i];
       const s0 = rand(), s1 = rand(), s2 = rand();
       const v0 = i * 4;
       for (let c = 0; c < 4; c++) {
         const v = v0 + c;
-        const v3 = v * 3, c3 = c * 3, v2 = v * 2, c2 = c * 2;
-        pos[v3] = basePos[c3]; pos[v3 + 1] = basePos[c3 + 1]; pos[v3 + 2] = basePos[c3 + 2];
-        uv[v2] = baseUv[c2]; uv[v2 + 1] = baseUv[c2 + 1];
+        const v3 = v * 3;
         aPos[v3] = x; aPos[v3 + 1] = y; aPos[v3 + 2] = z;
         aSeed[v3] = s0; aSeed[v3 + 1] = s1; aSeed[v3 + 2] = s2;
         aOcc[v3] = ao; aOcc[v3 + 1] = skyVis; aOcc[v3 + 2] = crest;
         aSide[v] = s;
       }
-      const i6 = i * 6;
-      index[i6] = v0 + baseIdx[0];
-      index[i6 + 1] = v0 + baseIdx[1];
-      index[i6 + 2] = v0 + baseIdx[2];
-      index[i6 + 3] = v0 + baseIdx[3];
-      index[i6 + 4] = v0 + baseIdx[4];
-      index[i6 + 5] = v0 + baseIdx[5];
     }
-    base.dispose();
 
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setAttribute('aPos', new THREE.Float32BufferAttribute(aPos, 3));
-    geo.setAttribute('aSeed', new THREE.Float32BufferAttribute(aSeed, 3));
-    geo.setAttribute('aOcc', new THREE.Float32BufferAttribute(aOcc, 3));
-    geo.setAttribute('aSide', new THREE.Float32BufferAttribute(aSide, 1));
-    geo.setIndex(new THREE.BufferAttribute(index, 1));
+    const { geo } = buildBakedPlaneGeo({
+      translateY: 0.5,
+      count: total,
+      attributes: {
+        aPos: { array: aPos, size: 3 },
+        aSeed: { array: aSeed, size: 3 },
+        aOcc: { array: aOcc, size: 3 },
+        aSide: { array: aSide, size: 1 },
+      },
+    });
     const want = Math.max(40, Math.min(total, count));
     geo.instanceCount = want;
     geo.setDrawRange(0, want * 6);
@@ -2910,7 +2891,6 @@ export class Arena {
       fragmentShader: /* glsl */ `
         precision mediump float;
         ${SDF_CHUNK}
-        ${SD_SEG}
         uniform highp float uHype;
         /* uUnison is read in BOTH stages now, so its precision has to match in
            both. The vertex stage has no precision statement, which makes its
@@ -3461,16 +3441,8 @@ export class Arena {
      */
     const bays = [20, 21, 22];
     const count = bays.length;
-    const base = new THREE.PlaneGeometry(1, 1);
-    const basePos = base.attributes.position.array;
-    const baseUv = base.attributes.uv.array;
-    const baseIdx = base.index.array;
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(count * 4 * 3);
-    const uv = new Float32Array(count * 4 * 2);
     const aSeed = new Float32Array(count * 4 * 3);
     const aBay = new Float32Array(count * 4);
-    const index = new Uint16Array(count * 6);
     const rand = rng(0x5907);
     for (let i = 0; i < count; i++) {
       const s0 = rand(), s1 = rand(), s2 = rand();
@@ -3478,21 +3450,17 @@ export class Arena {
       const v0 = i * 4;
       for (let c = 0; c < 4; c++) {
         const v = v0 + c;
-        pos[v * 3] = basePos[c * 3]; pos[v * 3 + 1] = basePos[c * 3 + 1]; pos[v * 3 + 2] = basePos[c * 3 + 2];
-        uv[v * 2] = baseUv[c * 2]; uv[v * 2 + 1] = baseUv[c * 2 + 1];
         aSeed[v * 3] = s0; aSeed[v * 3 + 1] = s1; aSeed[v * 3 + 2] = s2;
         aBay[v] = bay;
       }
-      for (let k = 0; k < 6; k++) index[i * 6 + k] = v0 + baseIdx[k];
     }
-    base.dispose();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setAttribute('aSeed', new THREE.Float32BufferAttribute(aSeed, 3));
-    geo.setAttribute('aBay', new THREE.Float32BufferAttribute(aBay, 1));
-    geo.setIndex(new THREE.BufferAttribute(index, 1));
-    geo.instanceCount = count;
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    const { geo } = buildBakedPlaneGeo({
+      count,
+      attributes: {
+        aSeed: { array: aSeed, size: 3 },
+        aBay: { array: aBay, size: 1 },
+      },
+    });
 
     const mat = new THREE.ShaderMaterial({
       uniforms: {

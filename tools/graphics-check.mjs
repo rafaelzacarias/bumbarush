@@ -1,21 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import pw from 'playwright-core';
+import { findChromium } from './lib/chromium.mjs';
 
 const output = path.resolve(process.env.GRAPHICS_OUTPUT || '.perf-results/graphics');
 const urls = process.env.GRAPHICS_REFERENCE_URL
   ? { before: process.env.GRAPHICS_REFERENCE_URL, after: process.env.GRAPHICS_URL || 'http://localhost:5184' }
   : { after: process.env.GRAPHICS_URL || 'http://localhost:5184' };
-const cache = path.join(os.homedir(), 'Library/Caches/ms-playwright');
-const installed = fs.existsSync(cache) ? fs.readdirSync(cache)
-  .filter((name) => /^chromium-\d+$/.test(name))
-  .sort((left, right) => Number(right.split('-')[1]) - Number(left.split('-')[1])) : [];
-const executablePath = process.env.CHROMIUM_PATH || installed.flatMap((name) => [
-  'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
-  'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
-].map((suffix) => path.join(cache, name, suffix))).find((file) => fs.existsSync(file));
+const executablePath = findChromium();
 const browser = await pw.chromium.launch({
   executablePath, headless: process.env.GRAPHICS_HEADLESS === '1',
   args: ['--autoplay-policy=no-user-gesture-required', '--window-position=2400,1200',

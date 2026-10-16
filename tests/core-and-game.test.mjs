@@ -1,0 +1,193 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { clamp, lerp, damp, median, rng } from '../src/core/MathUtils.js';
+import { EventBus } from '../src/core/EventBus.js';
+import { parseChart, TempoMap } from '../src/charts/ChartLoader.js';
+import { Judge, GRADE, WINDOWS } from '../src/game/Judge.js';
+import { Scoring } from '../src/game/Scoring.js';
+import { Curinga } from '../src/game/Curinga.js';
+import { LANE_W, laneX, highwayWidth, noteKeyScale, bendCPU } from '../src/render/layout.js';
+import { buildBakedPlaneGeo } from '../src/render/geometry.js';
+
+test('MathUtils: clamp, lerp, damp, median, and deterministic rng', () => {
+  assert.equal(clamp(-5, 0, 10), 0);
+  assert.equal(clamp(15, 0, 10), 10);
+  assert.equal(clamp(4, 0, 10), 4);
+  assert.equal(lerp(10, 20, 0.25), 12.5);
+  assert.ok(damp(0, 10, 8, 0.1) > 0 && damp(0, 10, 8, 0.1) < 10);
+
+  const input = [9, 1, 5, 3];
+  assert.equal(median([]), 0);
+  assert.equal(median([7]), 7);
+  assert.equal(median([9, 1, 5]), 5);
+  assert.equal(median(input), 4);
+  assert.deepEqual(input, [9, 1, 5, 3], 'median must not mutate caller array');
+
+  const r1 = rng(12345);
+  const r2 = rng(12345);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(r1(), r2());
+  }
+});
+
+test('EventBus: subscribe, emit without allocation, and unsubscribe', () => {
+  const bus = new EventBus();
+  const seen = [];
+  const off = bus.on('hit', (a, b, c) => seen.push([a, b, c]));
+  bus.emit('hit', 1, 'perfect', 300);
+  assert.deepEqual(seen, [[1, 'perfect', 300]]);
+  off();
+  bus.emit('hit', 2, 'good', 100);
+  assert.equal(seen.length, 1);
+});
+
+test('TempoMap and parseChart: beat-to-second resolution, pattern expansion, and deduplication', () => {
+  const tm = new TempoMap([
+    { beat: 0, bpm: 120 },
+    { beat: 4, bpm: 60 },
+  ]);
+  assert.equal(tm.timeAtBeat(0), 0);
+  assert.equal(tm.timeAtBeat(4), 2.0);
+  assert.equal(tm.timeAtBeat(6), 4.0);
+  assert.ok(Math.abs(tm.beatAtTime(4.0) - 6) < 1e-6);
+
+  const chart = parseChart({
+    id: 'test-song',
+    title: 'Toada Teste',
+    side: 'garantido',
+    difficulty: 'hard',
+    lanes: 4,
+    tempo: [{ beat: 0, bpm: 120 }],
+    percKit: ['surdo1', 'caixa'],
+    patterns: {
+      main: {
+        length: 2,
+        notes: [
+          { b: 0, lane: 0, type: 'tap', s: 0, big: true },
+          { b: 1, lane: 2, type: 'swipe', dir: 'R', s: 1 },
+        ],
+      },
+    },
+    timeline: [
+      { beat: 0, pattern: 'main', repeat: 2 },
+    ],
+    notes: [
+      { b: 0, lane: 0, type: 'tap', s: 0 }, // duplicate at beat 0 lane 0 -> dropped
+      { b: 4, lane: 1, type: 'hold', dur: 2, s: 0 },
+    ],
+    curinga: [{ b: 4, fx: 'galera', mult: 4 }],
+    sections: [{ beat: 0, length: 8, energy: 3 }],
+    lyrics: [{ time: 1.0, text: 'Boi Garantido' }],
+  });
+
+  assert.equal(chart.notes.length, 5);
+  assert.equal(chart.notes[0].big, true);
+  assert.equal(chart.notes[0].zone, 0);
+  assert.equal(chart.notes[1].type, 'swipe');
+  assert.equal(chart.notes[1].zone, 1);
+  assert.equal(chart.notes[4].type, 'hold');
+  assert.equal(chart.notes[4].rollDur, chart.notes[4].dur);
+  assert.equal(chart.lyricLines.length, 1);
+  assert.equal(chart.curinga.length, 1);
+});
+
+test('Scoring: ring buffer wraparound preserves exact 240-sample synchronization', () => {
+  const scoring = new Scoring();
+  for (let i = 1; i <= 250; i++) {
+    scoring.judge(GRADE.PERFECT, i, false);
+  }
+  assert.equal(scoring.deltaHistory.length, 240);
+  // After 250 hits, slots 0..9 were overwritten with 241..250, and slots 10..239 hold 11..240
+  assert.equal(scoring.deltaHistory[0], 241);
+  assert.equal(scoring.deltaHistory[9], 250);
+  assert.equal(scoring.deltaHistory[10], 11);
+
+  const expectedMean = (250 * 251 / 2 - 10 * 11 / 2) / 240;
+  assert.ok(Math.abs(scoring.meanOffsetMs - expectedMean) < 1e-3);
+  assert.ok(scoring.timingSpreadMs > 0);
+});
+
+test('Judge: hit windows, thumb assist, and miss collection', () => {
+  const chart = parseChart({
+    id: 'judge-test',
+    lanes: 4,
+    tempo: [{ beat: 0, bpm: 60 }],
+    notes: [
+      { b: 1, lane: 1, type: 'tap' },
+      { b: 2, lane: 2, type: 'swipe', dir: 'R' },
+    ],
+  });
+  const judge = new Judge();
+  judge.setChart(chart);
+
+  assert.equal(judge.gradeFor(0.02, false), GRADE.PERFECT);
+  assert.equal(judge.gradeFor(0.07, false), GRADE.GREAT);
+  assert.equal(judge.gradeFor(0.12, false), GRADE.GOOD);
+  assert.equal(judge.gradeFor(0.20, false), GRADE.MISS);
+
+  // Thumb assist near boundary of lane 0 -> lane 1
+  const assisted = judge.findCandidate(0, 1.0, 0.23);
+  assert.equal(assisted?.id, 0);
+
+  const misses = [];
+  judge.collectMisses(1.0 + WINDOWS.miss + 0.05, (n) => misses.push(n.id));
+  assert.deepEqual(misses, [0]);
+});
+
+test('Curinga: cue matching, off-cue lock, and flourish voice cancellation on reset', () => {
+  const stopped = [];
+  const fakeAudio = {
+    play: () => ({ stop: () => stopped.push(true) }),
+    riser: () => {},
+  };
+  const scoring = new Scoring();
+  const cond = { ctxTimeOf: (t) => t + 10 };
+  const chart = parseChart({
+    id: 'curinga-test',
+    tempo: [{ beat: 0, bpm: 96 }],
+    curinga: [{ b: 4, fx: 'galera', mult: 4, window: 0.2 }],
+  });
+  const curinga = new Curinga(fakeAudio, scoring, cond);
+  curinga.setChart(chart);
+  const cueTime = chart.curinga[0].time;
+  curinga.update(cueTime);
+  assert.equal(curinga.cueHot.galera, true);
+
+  const res = curinga.fire('galera', cueTime);
+  assert.equal(res.onCue, true);
+  assert.equal(res.mult, 4);
+  assert.ok(curinga.boostFrac(cueTime + 2) > 0.7);
+
+  curinga.reset();
+  assert.ok(stopped.length > 0, 'reset must stop scheduled flourish sources');
+});
+
+test('layout and geometry: buildBakedPlaneGeo expands quads with matching indices and attributes', () => {
+  assert.equal(laneX(0, 4), -1.5 * LANE_W);
+  assert.equal(laneX(3, 4), 1.5 * LANE_W);
+  assert.ok(highwayWidth(4) > 4 * LANE_W);
+  assert.equal(noteKeyScale(1), 1);
+  assert.ok(noteKeyScale(1.5) > 1);
+  const bent = bendCPU(0, 0, -40, 3.0, 0.5, 10);
+  assert.equal(bent.z, -40);
+
+  const aVal = new Float32Array(3 * 4);
+  for (let i = 0; i < 3; i++) {
+    for (let c = 0; c < 4; c++) aVal[i * 4 + c] = i + 1;
+  }
+  const { geo, vPerInst, iPerInst } = buildBakedPlaneGeo({
+    rotateX: true,
+    count: 3,
+    attributes: {
+      aVal: { array: aVal, size: 1, dynamic: true },
+    },
+  });
+  assert.equal(vPerInst, 4);
+  assert.equal(iPerInst, 6);
+  assert.equal(geo.instanceCount, 3);
+  assert.equal(geo.attributes.position.count, 12);
+  assert.equal(geo.index.count, 18);
+  assert.equal(geo.attributes.aVal.array[0], 1);
+  assert.equal(geo.attributes.aVal.array[11], 3);
+});

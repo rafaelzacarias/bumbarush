@@ -4,10 +4,13 @@ import { audio } from './audio/AudioEngine.js';
 import { settings } from './core/Settings.js';
 import { haptics } from './game/Haptics.js';
 import { bus } from './core/EventBus.js';
-import { clamp } from './core/MathUtils.js';
+import { clamp, median } from './core/MathUtils.js';
 import { installQA } from './dev/qa.js';
 import { applyTranslations, language, locale, playStyleLabel, setLanguage, t } from './core/I18n.js';
 import { shareResultStory } from './ui/ResultShare.js';
+import { drawTimingReport } from './ui/TimingReport.js';
+import { createCalibrationController } from './ui/LatencyCalibration.js';
+import { createScreenNavigator } from './ui/ScreenNav.js';
 import { analytics } from './core/Analytics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,17 +18,27 @@ applyTranslations();
 $('app-version').textContent = `v${__APP_VERSION__} (${__BUILD_DATE__}) · ${__BUILD_ID__}`;
 const screens = ['loading', 'song-loading', 'menu', 'songs', 'options', 'howto', 'calibrate', 'pause', 'results'];
 
-function show(id) {
-  for (const s of screens) $(s).classList.toggle('hidden', s !== id);
-  requestAnimationFrame(() => focusFirstControl(id));
-}
-function hideAll() { for (const s of screens) $(s).classList.add('hidden'); }
-
 /* ========================================================================== */
 /* boot                                                                       */
 /* ========================================================================== */
 
 let game = null;
+
+let calibration = null;
+const nav = createScreenNavigator({
+  screens,
+  getGame: () => game,
+  onLeaveCalibrate: () => calibration?.stop(),
+});
+const { show, hideAll } = nav;
+calibration = createCalibrationController({
+  audio,
+  haptics,
+  settings,
+  analytics,
+  getGame: () => game,
+  showScreen: show,
+});
 // `songs` is the generated index (tools/build-songs.mjs), `charts` the parsed
 // charts by song id. There is more than one toada per boi now, so nothing here
 // is keyed by side any more — the side is just how the menu groups them.
@@ -55,7 +68,7 @@ async function boot() {
   try {
     step(0.04, t('loading.arena'));
     game = new Game();
-    setupGamepadNavigation();
+    nav.bindGamepad(game);
     game.applySettings();
     window.__BM__.qa = installQA(game, audio, settings);
     await frame();
@@ -212,129 +225,6 @@ function describeDevice() {
   bits.push(t('device.latency', { value: (audio.outputLatency * 1000).toFixed(0) }));
   return bits.join(' · ');
 }
-
-/* ========================================================================== */
-/* gamepad menu navigation                                                    */
-/* ========================================================================== */
-
-const focusableSelector = 'button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden])';
-
-function controlsFor(screenId = visibleScreen()) {
-  const screen = screenId ? $(screenId) : null;
-  if (!screen) return [];
-  return [...screen.querySelectorAll(focusableSelector)].filter((el) => {
-    const style = getComputedStyle(el);
-    const rect = el.getBoundingClientRect();
-    return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
-  });
-}
-
-function visibleScreen() {
-  return screens.find((id) => !$(id).classList.contains('hidden')) || null;
-}
-
-function focusFirstControl(screenId = visibleScreen()) {
-  const controls = controlsFor(screenId);
-  if (controls.length && !controls.includes(document.activeElement)) controls[0].focus({ preventScroll: true });
-}
-
-function moveGamepadFocus(direction) {
-  const controls = controlsFor();
-  if (!controls.length) return;
-  const current = controls.includes(document.activeElement) ? document.activeElement : controls[0];
-  if (current !== document.activeElement) {
-    current.focus({ preventScroll: true });
-    return;
-  }
-
-  const from = current.getBoundingClientRect();
-  const fx = from.left + from.width / 2;
-  const fy = from.top + from.height / 2;
-  const vertical = direction === 'up' || direction === 'down';
-  const sign = direction === 'up' || direction === 'left' ? -1 : 1;
-  let best = null;
-  let bestScore = Infinity;
-  for (const candidate of controls) {
-    if (candidate === current) continue;
-    const rect = candidate.getBoundingClientRect();
-    const dx = rect.left + rect.width / 2 - fx;
-    const dy = rect.top + rect.height / 2 - fy;
-    const primary = vertical ? dy : dx;
-    if (primary * sign <= 1) continue;
-    const cross = vertical ? dx : dy;
-    const score = Math.abs(primary) + Math.abs(cross) * 2.5;
-    if (score < bestScore) {
-      best = candidate;
-      bestScore = score;
-    }
-  }
-  if (!best) {
-    const index = controls.indexOf(current);
-    best = controls[(index + sign + controls.length) % controls.length];
-  }
-  best.focus({ preventScroll: false });
-}
-
-function gamepadBack() {
-  const screen = visibleScreen();
-  if (screen === 'songs') show('menu');
-  else if (screen === 'options' || screen === 'howto' || screen === 'calibrate') {
-    stopCalibration();
-    show(game?.state === 'paused' ? 'pause' : 'menu');
-  } else if (screen === 'pause') $('btn-resume').click();
-  else if (screen === 'results') $('btn-menu').click();
-}
-
-function setupGamepadNavigation() {
-  let connectedGamepad = null;
-  const renderGamepadStatus = () => {
-    const status = $('gamepad-status');
-    status.textContent = connectedGamepad
-      ? t('gamepad.connected', {
-        name: connectedGamepad.id,
-        standard: connectedGamepad.mapping === 'standard' ? t('gamepad.standard') : '',
-      })
-      : t('gamepad.connect');
-  };
-  game.gamepad.onConnectionChange = (info) => {
-    connectedGamepad = info;
-    renderGamepadStatus();
-  };
-  window.addEventListener('bm:language', renderGamepadStatus);
-  game.gamepad.onMenuAction = (action) => {
-    document.body.classList.add('gamepad-active');
-    if (action === 'options') {
-      if (game.state === 'playing') {
-        game.pause();
-        show('pause');
-      } else if (visibleScreen() === 'pause') {
-        $('btn-resume').click();
-      } else if (visibleScreen() === 'options' || visibleScreen() === 'howto' || visibleScreen() === 'calibrate') {
-        gamepadBack();
-      }
-      return;
-    }
-    if (action === 'back') {
-      gamepadBack();
-      return;
-    }
-    if (action === 'confirm') {
-      const controls = controlsFor();
-      if (!controls.includes(document.activeElement)) focusFirstControl();
-      else document.activeElement.click();
-      return;
-    }
-    moveGamepadFocus(action);
-  };
-}
-
-const keyboardNavigationKeys = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-window.addEventListener('keydown', (event) => {
-  if (keyboardNavigationKeys.has(event.key)) document.body.classList.add('keyboard-active');
-});
-window.addEventListener('pointerdown', () => {
-  document.body.classList.remove('keyboard-active', 'gamepad-active');
-}, { passive: true });
 
 /* ========================================================================== */
 /* menu                                                                       */
@@ -686,10 +576,11 @@ $('btn-songs-back').addEventListener('click', () => show('menu'));
 
 $('btn-options').addEventListener('click', () => show('options'));
 $('btn-howto').addEventListener('click', () => show('howto'));
-$('btn-calibrate').addEventListener('click', () => startCalibration());
+$('btn-calibrate').addEventListener('click', () => calibration.start());
+$('cal-apply').addEventListener('click', () => calibration.apply());
 for (const b of document.querySelectorAll('[data-close-sheet]')) {
   b.addEventListener('click', () => {
-    stopCalibration();
+    calibration.stop();
     show(game && game.state === 'paused' ? 'pause' : 'menu');
   });
 }
@@ -886,7 +777,7 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   // the same difficulty, so the number above never appears without this label.
   $('res-diff').textContent = t(chart?.difficulty === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
   $('res-style').textContent = playStyleLabel(game.playStyle, chart?.side || game.side);
-  drawTimingReport(scoring);
+  drawTimingReport(scoring, settings, game);
   setTimeout(() => show('results'), failed ? 250 : 900);
 });
 
@@ -930,117 +821,6 @@ $('btn-share-result').addEventListener('click', async () => {
   }
 });
 
-/**
- * TIMING REPORT — a histogram of every hit offset in the run.
- *
- *  The useful part is not the picture, it is the conclusion drawn from it: if a
- *  player's offsets cluster consistently off-centre, that is not a skill
- *  problem, it is an uncalibrated device. We measure the median (robust against
- *  the handful of panic taps every run contains) and offer it as a one-tap
- *  correction — real play is a far better calibration source than a menu that
- *  makes you tap along to a metronome for 12 beats.
- */
-function drawTimingReport(scoring) {
-  const box = $('res-timing');
-  const h = scoring.deltaHistory;
-  const btn = $('res-calib');
-  btn.hidden = true;
-
-  if (h.length < 8) { box.hidden = true; return; }
-  box.hidden = false;
-
-  const med = medianOf(h);
-  const sd = scoring.timingSpreadMs;
-  $('res-spread').textContent = `σ ${sd.toFixed(0)} ms`;
-
-  const cv = $('res-hist');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const W = cv.clientWidth || 320, H = 75;
-  cv.width = Math.floor(W * dpr);
-  cv.height = Math.floor(H * dpr);
-  const c = cv.getContext('2d');
-  c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  c.clearRect(0, 0, W, H);
-
-  const RANGE = 185;               // the miss window, i.e. the full playable span
-  const BINS = 41;
-  const bins = new Int32Array(BINS);
-  for (const d of h) {
-    const t = clamp((d + RANGE) / (RANGE * 2), 0, 0.9999);
-    bins[Math.floor(t * BINS)]++;
-  }
-  let peak = 1;
-  for (const b of bins) if (b > peak) peak = b;
-
-  const style = getComputedStyle(document.body);
-  const c1 = style.getPropertyValue('--side-1').trim() || '#ff2d3e';
-
-  // judgement bands behind the bars
-  const toX = (ms) => ((ms + RANGE) / (RANGE * 2)) * W;
-  // full-width baseline so the ±185 ms axis is legible even when every hit
-  // lands inside the middle third
-  c.fillStyle = 'rgba(255,255,255,.07)';
-  c.fillRect(0, H - 15, W, 1);
-  c.fillStyle = 'rgba(255,255,255,.05)';
-  c.fillRect(toX(-92), 0, toX(92) - toX(-92), H - 14);
-  c.fillStyle = 'rgba(255,243,176,.10)';
-  c.fillRect(toX(-48), 0, toX(48) - toX(-48), H - 14);
-
-  // bars
-  const bw = W / BINS;
-  for (let i = 0; i < BINS; i++) {
-    if (!bins[i]) continue;
-    const bh = (bins[i] / peak) * (H - 20);
-    const centre = (i + 0.5) / BINS * (RANGE * 2) - RANGE;
-    const a = Math.abs(centre);
-    c.fillStyle = a <= 48 ? '#fff3b0' : a <= 92 ? '#9ff5c6' : '#b9c6ff';
-    c.fillRect(i * bw + 0.5, H - 14 - bh, bw - 1, bh);
-  }
-
-  // centre line + median marker
-  c.fillStyle = 'rgba(255,255,255,.75)';
-  c.fillRect(toX(0) - 0.5, 0, 1, H - 12);
-  c.fillStyle = c1;
-  c.fillRect(toX(clamp(med, -RANGE, RANGE)) - 1, 0, 2, H - 12);
-
-  c.fillStyle = 'rgba(255,255,255,.42)';
-  c.font = '9px system-ui, sans-serif';
-  c.textAlign = 'left';
-  c.fillText(t('timing.early'), 2, H - 3);
-  c.textAlign = 'right';
-  c.fillText(t('timing.late'), W - 2, H - 3);
-  c.textAlign = 'center';
-  c.fillText('0', toX(0), H - 3);
-
-  const dir = t(med > 0 ? 'timing.behind' : 'timing.ahead');
-  if (Math.abs(med) >= 12) {
-    $('res-hint').innerHTML = t('timing.hint', {
-      amount: Math.abs(med).toFixed(0),
-      direction: dir,
-    });
-    const next = clamp(Math.round(settings.get('audioOffsetMs') + med), -300, 300);
-    btn.hidden = false;
-    btn.textContent = t('timing.adjust', { value: `${next > 0 ? '+' : ''}${next}` });
-    btn.onclick = () => {
-      settings.set('audioOffsetMs', next);
-      $('opt-offset').value = next;
-      $('opt-offset-val').textContent = `${next > 0 ? '+' : ''}${next} ms`;
-      game.applySettings();
-      btn.textContent = t('timing.applied');
-      btn.disabled = true;
-    };
-    btn.disabled = false;
-  } else {
-    $('res-hint').innerHTML = t('timing.centered', { amount: med.toFixed(0) });
-  }
-}
-
-function medianOf(arr) {
-  const a = arr.slice().sort((x, y) => x - y);
-  const m = a.length >> 1;
-  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
-}
-
 $('btn-again').addEventListener('click', async () => {
   if (!currentChart) return;
   hideAll();
@@ -1049,112 +829,6 @@ $('btn-again').addEventListener('click', async () => {
 });
 $('btn-menu').addEventListener('click', () => {
   game.stop();
-  show('menu');
-});
-
-/* ========================================================================== */
-/* latency calibration                                                        */
-/* ========================================================================== */
-
-let cal = null;
-
-async function startCalibration() {
-  show('calibrate');
-  await audio.resume();
-
-  const period = 0.6;
-  const count = 24;
-  const startCtx = audio.now + 1.0;
-  const perfAtCtx0 = performance.now();
-  const beats = [];
-  for (let i = 0; i < count; i++) {
-    const when = startCtx + i * period;
-    audio.play('surdo1', { when, gain: 0.95, pan: 1 });
-    if (i % 4 === 0) audio.play('agogo', { when, gain: 0.4, pan: 2 });
-    // wall-clock instant the player will HEAR this beat
-    beats.push(perfAtCtx0 + (when - audio.now) * 1000 + audio.outputLatency * 1000);
-  }
-
-  cal = { beats, deltas: [], raf: 0, done: false, endsAt: performance.now() + (count * period + 1.4) * 1000 };
-  $('cal-count').textContent = '0';
-  $('cal-avg').textContent = '—';
-  $('cal-apply').disabled = true;
-
-  const dot = $('cal-dot');
-  const loop = () => {
-    if (!cal) return;
-    cal.raf = requestAnimationFrame(loop);
-    const now = performance.now();
-    let nearest = Infinity;
-    for (const b of cal.beats) { const d = Math.abs(now - b); if (d < nearest) nearest = d; }
-    if (nearest < 60 && !dot.classList.contains('pulse')) {
-      dot.classList.add('pulse');
-      setTimeout(() => dot.classList.remove('pulse'), 340);
-    }
-    if (now > cal.endsAt) finishCalibration();
-  };
-  cal.raf = requestAnimationFrame(loop);
-
-  const surface = $('cal-tap');
-  cal.handler = (e) => {
-    e.preventDefault();
-    if (!cal || cal.done) return;
-    const t = typeof e.timeStamp === 'number' && Math.abs(e.timeStamp - performance.now()) < 4000
-      ? e.timeStamp : performance.now();
-    let best = Infinity;
-    for (const b of cal.beats) {
-      const d = t - b;
-      if (Math.abs(d) < Math.abs(best)) best = d;
-    }
-    if (Math.abs(best) > 280) return;   // clearly not aimed at a beat
-    cal.deltas.push(best);
-    $('cal-count').textContent = Math.min(12, cal.deltas.length);
-    const med = median(cal.deltas);
-    $('cal-avg').textContent = `${med > 0 ? '+' : ''}${med.toFixed(0)} ms`;
-    haptics.hit(0, false);
-    if (cal.deltas.length >= 12) {
-      $('cal-apply').disabled = false;
-    }
-  };
-  surface.addEventListener('pointerdown', cal.handler, { passive: false });
-  $('calibrate').addEventListener('pointerdown', cal.handler, { passive: false });
-}
-
-function median(arr) {
-  const a = arr.slice().sort((x, y) => x - y);
-  const m = a.length >> 1;
-  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
-}
-
-function finishCalibration() {
-  if (!cal || cal.done) return;
-  cal.done = true;
-  cancelAnimationFrame(cal.raf);
-  if (cal.deltas.length >= 4) $('cal-apply').disabled = false;
-}
-
-function stopCalibration() {
-  if (!cal) return;
-  cancelAnimationFrame(cal.raf);
-  $('cal-tap').removeEventListener('pointerdown', cal.handler);
-  $('calibrate').removeEventListener('pointerdown', cal.handler);
-  cal = null;
-}
-
-$('cal-apply').addEventListener('click', () => {
-  if (!cal || cal.deltas.length < 4) return;
-  const med = median(cal.deltas);
-  const next = clamp(Math.round(settings.get('audioOffsetMs') + med), -300, 300);
-  settings.set('audioOffsetMs', next);
-  analytics.capture('calibration_completed', {
-    sample_count: cal.deltas.length,
-    measured_offset_ms: Math.round(med),
-    applied_offset_ms: next,
-  });
-  $('opt-offset').value = next;
-  $('opt-offset-val').textContent = `${next > 0 ? '+' : ''}${next} ms`;
-  game.applySettings();
-  stopCalibration();
   show('menu');
 });
 

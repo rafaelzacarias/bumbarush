@@ -1,0 +1,45 @@
+# Tools Inventory
+
+[Project overview](../README.md) · [Architecture](../docs/ARCHITECTURE.md) · [Content pipeline](../docs/CONTENT.md) · [Performance gate](../PERFORMANCE.md)
+
+The scripts under `tools/` are split between **content generation** (used only when adding or updating songs/icons) and **automated QA & performance verification** (used in CI and local pre-commit checks).
+
+## Summary
+
+| Script | Category | npm script | Purpose |
+| --- | --- | --- | --- |
+| [`perf/mobile-benchmark.mjs`](perf/mobile-benchmark.mjs) | Performance | `npm run test:perf` / `perf:quick` / `perf:baseline` | Runs the 4-fixture mobile performance benchmark in Chromium SwiftShader and compares against [`performance/mobile-baseline.json`](../performance/mobile-baseline.json). |
+| [`perf/score.mjs`](perf/score.mjs) | Performance | `npm test` | Pure geometric scoring, resource-allowance checks, profile matching, and Markdown report formatter for the benchmark gate. |
+| [`graphics-check.mjs`](graphics-check.mjs) | Visual QA | — | Captures 30 deterministic WebGL states across both bois, play styles, quality tiers, and viewports; verifies shader compilation, note contrast, motion, and highlight clipping. |
+| [`ui-smoke.mjs`](ui-smoke.mjs) | UI QA | — | Verifies pause/resume interaction, HUD layout bounds, 7-digit score fitting, Curinga pad states, and reduced-motion behavior across 5 viewports. |
+| [`lib/chromium.mjs`](lib/chromium.mjs) | Shared QA | — | Locates Playwright Chromium across `CHROMIUM_PATH`, Playwright's bundled binary, and macOS/Linux Playwright caches. |
+| [`build-songs.mjs`](build-songs.mjs) | Content | `npm run songs` / `songs:force` | End-to-end song builder: Demucs stem separation, MIDI transcription, normal/hard chart generation, MP3 stem encoding, `audioV` hashing, and `public/songs.json` indexing. |
+| [`midi-from-audio.mjs`](midi-from-audio.mjs) | Content | *(called by `build-songs.mjs`)* | Transcribes separated drum/backing stems into percussion and melodic MIDI events. |
+| [`chart-from-midi.mjs`](chart-from-midi.mjs) | Content | *(called by `build-songs.mjs`)* | Converts transcribed MIDI and song metadata into playable normal and hard JSON charts. |
+| [`curinga-plan.mjs`](curinga-plan.mjs) | Content | *(called by `chart-from-midi.mjs`)* | Places `apito` and `galera` Curinga wildcard cues at structural musical peaks. |
+| [`melody.mjs`](melody.mjs) | Content | *(called by `chart-from-midi.mjs`)* | Extracts vocal/melodic phrasing and syllable timing helpers for chart generation. |
+| [`make-icons.mjs`](make-icons.mjs) | Assets | `npm run icons` | Generates PWA icons (`public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png`). |
+| [`make-hei.mjs`](make-hei.mjs) | Assets | — | Utility to cut and normalize `public/audio/hei.wav` crowd chant one-shot from a source recording. |
+
+## Common workflows
+
+### 1. Run unit and performance gates
+```sh
+npm test
+npm run perf:quick
+npm run check
+```
+
+### 2. Run visual and HUD smoke checks
+Start the preview or dev server on port `5184` in one terminal, then run both checks:
+```sh
+npx vite preview --host 127.0.0.1 --port 5184 --strictPort
+GRAPHICS_HEADLESS=1 GRAPHICS_URL=http://127.0.0.1:5184 node tools/graphics-check.mjs
+UI_HEADLESS=1 UI_URL=http://127.0.0.1:5184 node tools/ui-smoke.mjs
+```
+
+### 3. Rebuild a single song
+Requires local master audio under `songs/` plus Python/Demucs and FFmpeg (see [`docs/CONTENT.md`](../docs/CONTENT.md)):
+```sh
+npm run songs -- --only garantido-perrecheologia
+```

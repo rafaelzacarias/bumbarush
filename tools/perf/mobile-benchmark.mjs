@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
 import pw from 'playwright-core';
 
 import { PROTOCOL_VERSION, formatReport, median, scoreAgainstBaseline, validateProfileMatch } from './score.mjs';
+import { findChromium } from '../lib/chromium.mjs';
 
 const { chromium } = pw;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -450,31 +451,6 @@ async function waitForServer(url, child = null) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(`Timed out waiting for ${url}`);
-}
-
-function findChromium() {
-  if (process.env.CHROMIUM_PATH && fs.existsSync(process.env.CHROMIUM_PATH)) return process.env.CHROMIUM_PATH;
-  const bundled = chromium.executablePath();
-  if (bundled && fs.existsSync(bundled)) return bundled;
-  const roots = [
-    path.join(os.homedir(), 'Library/Caches/ms-playwright'),
-    path.join(os.homedir(), '.cache/ms-playwright'),
-  ];
-  for (const cache of roots) {
-    if (!fs.existsSync(cache)) continue;
-    const versions = fs.readdirSync(cache).filter((name) => name.startsWith('chromium-')).sort().reverse();
-    for (const version of versions) {
-      for (const relative of [
-        'chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium',
-        'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
-        'chrome-linux/chrome',
-      ]) {
-        const candidate = path.join(cache, version, relative);
-        if (fs.existsSync(candidate)) return candidate;
-      }
-    }
-  }
-  throw new Error('Chromium not found. Run: npx playwright-core install chromium');
 }
 
 function classifyRenderer(renderer = '') {

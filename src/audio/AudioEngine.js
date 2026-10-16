@@ -47,15 +47,10 @@ import {
   renderImpact,
   toBuffer,
 } from './dsp.js';
-import { clamp } from '../core/MathUtils.js';
+import { clamp, IS_IOS } from '../core/MathUtils.js';
 
 const LPF_MIN = 340;    // fully muffled
 const LPF_MAX = 20000;  // wide open
-
-const IS_IOS = typeof navigator !== 'undefined' && (
-  /iP(hone|ad|od)/.test(navigator.userAgent) ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-);
 
 /**
  * Length of the silent keeper clip. Long enough that the loop seam never lands
@@ -288,6 +283,7 @@ export class AudioEngine {
     // GALERA its timbre, not its voice.
     await this._loadSample('hei', 'audio/hei.wav');
 
+    this._decodedBufferCount = Object.keys(this.buffers).length;
     this.ready = true;
     this._measureLatency();
   }
@@ -319,9 +315,7 @@ export class AudioEngine {
     // baseLatency, so we pad it with a conservative device estimate.
     const out = typeof ctx.outputLatency === 'number' && ctx.outputLatency > 0 ? ctx.outputLatency : null;
     const base = typeof ctx.baseLatency === 'number' ? ctx.baseLatency : 0.01;
-    const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    this._latencyHint = out ?? (base + (isIOS ? 0.028 : 0.045));
+    this._latencyHint = out ?? (base + (IS_IOS ? 0.028 : 0.045));
   }
 
   /** Seconds between "scheduled in the graph" and "vibrating the speaker". */
@@ -520,7 +514,7 @@ export class AudioEngine {
       peakTransientVoices: this._peakVoices,
       songSources: this._songSrc.length,
       crowdSource: this._crowdSource ? 1 : 0,
-      decodedBuffers: Object.keys(this.buffers).length + (this._songBufs ? 2 : 0),
+      decodedBuffers: (this._decodedBufferCount || 0) + (this._songBufs ? 2 : 0),
     };
   }
 

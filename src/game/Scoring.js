@@ -79,13 +79,14 @@ export class Scoring {
     this.accSum += ACC_WEIGHT[grade];
     this.lastDeltaMs = deltaMs;
     if (grade !== GRADE.MISS) {
-      this._deltaBuf[this._deltaHead] = deltaMs;
-      this._deltaHead = (this._deltaHead + 1) % 240;
+      const idx = this._deltaHead;
+      this._deltaBuf[idx] = deltaMs;
+      this._deltaHead = (idx + 1) % 240;
       if (this._deltaCount < 240) {
         this._deltaCount++;
         this.deltaHistory.push(deltaMs);
       } else {
-        this.deltaHistory[this._deltaHead] = deltaMs;
+        this.deltaHistory[idx] = deltaMs;
       }
     }
 

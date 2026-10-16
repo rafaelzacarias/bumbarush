@@ -301,14 +301,6 @@ const SIGN_BIG_CAP = 84;
 const SIGN_SMALL_CAP = 58;
 const SIGN_BIG_BASE = 108;    // baseline, panel rows from the panel's top
 const SIGN_SMALL_BASE = 181;
-// The second line never sets more than this much looser than the name above
-// it. A name is condensed to fit and a short subtitle is not, so without this
-// AMAZONAS came out at its natural width and ended up WIDER than the PARINTINS
-// it belongs to — two different typefaces on one sign, with the subtitle in
-// charge of it. Clamping the condense fixes the letterforms and the hierarchy
-// in one number, and it never bites on a long line, which is already tighter
-// than the name by the time it fits at all.
-const SIGN_SMALL_LOOSE = 1.15;
 
 /* Board runs. Order matters: setQuality('low') draws only the first three, so
  * the two least visible runs (the crest returns, which show in the outermost
@@ -359,7 +351,6 @@ const SIGN_X1 = 19.0;
  * behind it, and an exponential tail would put a rectangle of rejection around
  * each panel. Nothing that reads as a glow may be allowed to reach the edge. */
 const SIGN_HALO = 0.95;
-const HALO_ALPHA = 0.55;
 
 
 /* Written values, and the one operator that makes them possible.

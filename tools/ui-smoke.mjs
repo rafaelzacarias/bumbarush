@@ -1,23 +1,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import pw from 'playwright-core';
+import { findChromium } from './lib/chromium.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.resolve(root, process.env.UI_OUTPUT_DIR || '.perf-results/ui');
 const baseURL = process.env.UI_URL || 'http://localhost:5184';
 const before = process.env.UI_BEFORE === '1';
-const cache = path.join(os.homedir(), 'Library/Caches/ms-playwright');
-const installed = fs.existsSync(cache) ? fs.readdirSync(cache)
-  .filter((name) => /^chromium-\d+$/.test(name))
-  .sort((left, right) => Number(right.split('-')[1]) - Number(left.split('-')[1])) : [];
-const executablePath = process.env.CHROMIUM_PATH || installed.flatMap((name) => [
-  'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
-  'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
-].map((suffix) => path.join(cache, name, suffix))).find((file) => fs.existsSync(file));
+const executablePath = findChromium();
 const browser = await pw.chromium.launch({
   executablePath,
   headless: process.env.UI_HEADLESS === '1',

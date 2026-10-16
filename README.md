@@ -65,7 +65,7 @@ benchmark protocol and visual smoke checks.
 | [index.html](index.html) | App shell and screen markup. |
 | [public/](public/) | Shipped audio, charts, fonts, manifest, and service worker. |
 | [songs/](songs/) | Song manifest, lyric sources, and local source recordings. |
-| [tools/](tools/) | Content generation and verification tools. |
+| [tools/](tools/) | Content generation and verification tools (see [tools/README.md](tools/README.md)). |
 | [tests/](tests/) | Node.js unit tests. |
 | [trailer/tools/README.md](trailer/tools/README.md) | Trailer capture and encoding workflow. |
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BEND_CHUNK } from './shaders.js';
+import { buildBakedPlaneGeo } from './geometry.js';
 import { JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, highwayWidth } from './layout.js';
 
 /**
@@ -317,15 +318,6 @@ export class CuringaGate {
     this.count = n;
     const vTotal = n * 4;
 
-    const base = new THREE.PlaneGeometry(1, 1, 1, 1);
-    base.rotateX(-Math.PI / 2);
-    const basePos = base.attributes.position.array;
-    const baseUv = base.attributes.uv.array;
-    const baseIdx = base.index.array;
-
-    const pos = new Float32Array(vTotal * 3);
-    const uv = new Float32Array(vTotal * 2);
-    const idx = new Uint16Array(n * 6);
     const aTime = new Float32Array(vTotal);
     const aFx = new Float32Array(vTotal);
     const aWin = new Float32Array(vTotal);
@@ -333,10 +325,7 @@ export class CuringaGate {
 
     const FX_ID = { apito: 0, galera: 1 };
     for (let i = 0; i < n; i++) {
-      pos.set(basePos, i * 12);
-      uv.set(baseUv, i * 8);
-      const v0 = i * 4, i6 = i * 6;
-      for (let k = 0; k < 6; k++) idx[i6 + k] = v0 + baseIdx[k];
+      const v0 = i * 4;
       const time = cues[i].time;
       const fx = FX_ID[cues[i].fx] ?? 0;
       const win = cues[i].window;
@@ -347,21 +336,19 @@ export class CuringaGate {
         aWin[v] = win;
       }
     }
-    base.dispose();
 
     const old = this.geo;
-    this.geo = new THREE.BufferGeometry();
-    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    this.geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    this.geo.setAttribute('aTime', new THREE.Float32BufferAttribute(aTime, 1));
-    this.geo.setAttribute('aFx', new THREE.Float32BufferAttribute(aFx, 1));
-    this.geo.setAttribute('aWin', new THREE.Float32BufferAttribute(aWin, 1));
-    const stateAttr = new THREE.Float32BufferAttribute(this._state, 2);
-    stateAttr.setUsage(THREE.DynamicDrawUsage);
-    this.geo.setAttribute('aState', stateAttr);
-    this.geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    this.geo.instanceCount = n;
-    this.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+    const { geo } = buildBakedPlaneGeo({
+      rotateX: true,
+      count: n,
+      attributes: {
+        aTime: { array: aTime, size: 1 },
+        aFx: { array: aFx, size: 1 },
+        aWin: { array: aWin, size: 1 },
+        aState: { array: this._state, size: 2, dynamic: true },
+      },
+    });
+    this.geo = geo;
     this.mesh.geometry = this.geo;
     this._dirty = false;
     this._dirtyLo = Infinity;

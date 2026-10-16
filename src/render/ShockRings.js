@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BEND_CHUNK } from './shaders.js';
+import { buildBakedPlaneGeo } from './geometry.js';
 
 /**
  * SHOCK RINGS — the physical read-out of impact force.
@@ -29,33 +30,9 @@ export class ShockRings {
     // visibly at the widest ring this fires (radius 4 in the QA stress test);
     // it costs 18k triangles across the whole pool, which is noise next to the
     // additive fill these already spend.
-    const base = new THREE.PlaneGeometry(2, 2, 18, 18);
-    base.rotateX(-Math.PI / 2);
-    const basePos = base.attributes.position.array;
-    const baseUv = base.attributes.uv.array;
-    const baseIdx = base.index.array;
-    const vPerInst = basePos.length / 3;
-    const iPerInst = baseIdx.length;
+    const vPerInst = 19 * 19;
     this._vertsPerRing = vPerInst;
     const vTotal = max * vPerInst;
-
-    const pos = new Float32Array(vTotal * 3);
-    const uv = new Float32Array(vTotal * 2);
-    const idx = vTotal > 65535 ? new Uint32Array(max * iPerInst) : new Uint16Array(max * iPerInst);
-    for (let i = 0; i < max; i++) {
-      pos.set(basePos, i * vPerInst * 3);
-      uv.set(baseUv, i * vPerInst * 2);
-      const v0 = i * vPerInst, iOff = i * iPerInst;
-      for (let k = 0; k < iPerInst; k++) idx[iOff + k] = v0 + baseIdx[k];
-    }
-    base.dispose();
-
-    this.geo = new THREE.BufferGeometry();
-    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    this.geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    this.geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    this.geo.instanceCount = max;
-    this.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
 
     this.aSpawn = new Float32Array(vTotal).fill(-999);
     this.aPos = new Float32Array(vTotal * 3);
@@ -63,16 +40,22 @@ export class ShockRings {
     this.aParam = new Float32Array(vTotal * 4); // radius, life, thickness, shape
     this.aSeed = new Float32Array(vTotal);
 
-    const ia = (arr, n) => {
-      const a = new THREE.Float32BufferAttribute(arr, n);
-      a.setUsage(THREE.DynamicDrawUsage);
-      return a;
-    };
-    this.geo.setAttribute('aSpawn', ia(this.aSpawn, 1));
-    this.geo.setAttribute('aPos', ia(this.aPos, 3));
-    this.geo.setAttribute('aColor', ia(this.aColor, 3));
-    this.geo.setAttribute('aParam', ia(this.aParam, 4));
-    this.geo.setAttribute('aSeed', ia(this.aSeed, 1));
+    const { geo } = buildBakedPlaneGeo({
+      width: 2,
+      height: 2,
+      segW: 18,
+      segL: 18,
+      rotateX: true,
+      count: max,
+      attributes: {
+        aSpawn: { array: this.aSpawn, size: 1, dynamic: true },
+        aPos: { array: this.aPos, size: 3, dynamic: true },
+        aColor: { array: this.aColor, size: 3, dynamic: true },
+        aParam: { array: this.aParam, size: 4, dynamic: true },
+        aSeed: { array: this.aSeed, size: 1, dynamic: true },
+      },
+    });
+    this.geo = geo;
 
     this.mat = new THREE.ShaderMaterial({
       uniforms: {

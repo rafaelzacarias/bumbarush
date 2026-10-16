@@ -1,4 +1,5 @@
 import { settings } from '../core/Settings.js';
+import { IS_IOS } from '../core/MathUtils.js';
 
 /**
  * ============================================================================
@@ -45,9 +46,7 @@ export class Haptics {
    */
   _setupIOSFallback() {
     try {
-      const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      if (!isIOS) return;
+      if (!IS_IOS) return;
       const el = document.createElement('input');
       el.type = 'checkbox';
       el.setAttribute('switch', '');

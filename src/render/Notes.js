@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BEND_CHUNK } from './shaders.js';
+import { buildBakedPlaneGeo } from './geometry.js';
 import {
   LANE_W, JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, laneX,
   BATERIA_NOTE_SCALE_X, BATERIA_NOTE_SCALE_Z, BATERIA_ZONE_SCALE, noteKeyScale,
@@ -53,66 +54,6 @@ const HOLD_PAD = 1.35;
 
 /* state ids shared with the gameplay layer */
 export const NS = { PENDING: 0, HIT: 1, MISS: 2, HOLDING: 3, DROPPED: 4 };
-
-/**
- * A fresh instanced quad, base geometry and all.
- *
- * Deliberately built from scratch every time rather than swapping the instance
- * buffers on a geometry we keep. three.js works out an InstancedBufferGeometry's
- * instance ceiling the first time it draws it and caches it on the geometry
- * (`_maxInstanceCount`, assigned only while undefined); every later draw is
- * clamped to `min(instanceCount, that ceiling)`. Replacing the attributes with
- * a longer chart's does not move it.
- *
- * That is a silent, and very confusing, bug: the warm-up loads whichever chart
- * comes first, so every song afterwards was capped at THAT song's note count.
- * Only the one chart longer than it lost anything, and it lost it three minutes
- * in — the highway simply stopped producing notes while the game went on
- * scoring the ones you could no longer see.
- *
- * A new geometry per chart has no cached ceiling, and owning its own base
- * attributes means disposing the old one cannot pull buffers out from under it.
- *
- * @param {number} segW plane subdivisions across
- * @param {number} segL plane subdivisions along the track
- * @param {number} shift z-translation applied to the base plane
- */
-function makeBakedGeo(segW, segL, shift, count, attrs) {
-  const base = new THREE.PlaneGeometry(1, 1, segW, segL);
-  base.rotateX(-Math.PI / 2);
-  if (shift) base.translate(0, 0, shift);
-  const basePos = base.attributes.position.array;
-  const baseUv = base.attributes.uv.array;
-  const baseIdx = base.index.array;
-  const vPerInst = basePos.length / 3;
-  const iPerInst = baseIdx.length;
-  const vTotal = count * vPerInst;
-
-  const geo = new THREE.BufferGeometry();
-  const pos = new Float32Array(vTotal * 3);
-  const uv = new Float32Array(vTotal * 2);
-  const idx = vTotal > 65535 ? new Uint32Array(count * iPerInst) : new Uint16Array(count * iPerInst);
-  for (let i = 0; i < count; i++) {
-    pos.set(basePos, i * vPerInst * 3);
-    uv.set(baseUv, i * vPerInst * 2);
-    const v0 = i * vPerInst;
-    const iOff = i * iPerInst;
-    for (let k = 0; k < iPerInst; k++) idx[iOff + k] = v0 + baseIdx[k];
-  }
-  base.dispose();
-
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  for (const [name, { array, size, dynamic }] of Object.entries(attrs)) {
-    const attr = new THREE.Float32BufferAttribute(array, size);
-    if (dynamic) attr.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute(name, attr);
-  }
-  geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  geo.instanceCount = count;
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-  return { geo, vPerInst };
-}
 
 export class Notes {
   constructor(theme) {
@@ -1064,14 +1005,18 @@ export class Notes {
       this._holdIndexById.set(note.id, i);
     }
 
-    const { geo: tileGeo } = makeBakedGeo(1, 1, 0, n, {
-      aTime: { array: aTime, size: 1 },
-      aX: { array: aX, size: 1 },
-      aType: { array: aType, size: 1 },
-      aBig: { array: aBig, size: 1 },
-      aDir: { array: aDir, size: 1 },
-      aZone: { array: aZone, size: 1 },
-      aState: { array: aState, size: 2, dynamic: true },
+    const { geo: tileGeo } = buildBakedPlaneGeo({
+      rotateX: true,
+      count: n,
+      attributes: {
+        aTime: { array: aTime, size: 1 },
+        aX: { array: aX, size: 1 },
+        aType: { array: aType, size: 1 },
+        aBig: { array: aBig, size: 1 },
+        aDir: { array: aDir, size: 1 },
+        aZone: { array: aZone, size: 1 },
+        aState: { array: aState, size: 2, dynamic: true },
+      },
     });
     this.tileGeo.dispose();
     this.tileGeo = tileGeo;
@@ -1081,12 +1026,18 @@ export class Notes {
     this._dirtyLo = Infinity;
     this._dirtyHi = -1;
 
-    const { geo: holdGeo } = makeBakedGeo(1, 14, 0.5, hn, {
-      aTime: { array: hTime, size: 1 },
-      aDur: { array: hDur, size: 1 },
-      aX: { array: hX, size: 1 },
-      aBig: { array: hBig, size: 1 },
-      aState: { array: hState, size: 2, dynamic: true },
+    const { geo: holdGeo } = buildBakedPlaneGeo({
+      segL: 14,
+      rotateX: true,
+      translateZ: 0.5,
+      count: hn,
+      attributes: {
+        aTime: { array: hTime, size: 1 },
+        aDur: { array: hDur, size: 1 },
+        aX: { array: hX, size: 1 },
+        aBig: { array: hBig, size: 1 },
+        aState: { array: hState, size: 2, dynamic: true },
+      },
     });
     this.holdGeo.dispose();
     this.holdGeo = holdGeo;
