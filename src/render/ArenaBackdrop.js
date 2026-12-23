@@ -73,7 +73,7 @@ function paintSky(p, win, rand, ice) {
       const k = (rand() + rand() - 1) * 0.055;
       if (rand() < clear(x, y)) dot(x + k * 0.5, y + k, 0.00045 + rand() * 0.0003, 40 + rand() * 120);
     }
-    const mx = -0.142, my = 0.292, r = 0.0205;
+    const mx = -0.126, my = 0.288, r = 0.0190;
     p.glow(mx, my, 0.105, 0.105, '40,0,190', 0.42);
     p.light(mask(235, 0, 0), 1, (c) => {
       c.beginPath();
@@ -359,7 +359,7 @@ function paint(win, ice) {
   const pts = paintArch(p, far, 0.0125, 0.96, 1);
   if (ice) {
     // One unbroken tube of light under the arch.
-    for (const [width, v, a] of [[0.0150, 60, 0.35], [0.0072, 90, 0.5], [0.0026, 235, 1]]) {
+    for (const [width, v, a] of [[0.0150, 40, 0.35], [0.0066, 70, 0.5], [0.0021, 165, 1]]) {
       p.light(mask(0, v, 0), a, (c) => {
         c.lineWidth = width;
         c.lineJoin = 'round';
@@ -489,9 +489,9 @@ export class ArenaBackdrop {
     this.setTheme(theme);
   }
 
-  /** Repaints only when the screen changes shape. */
+  /** Repaints on rotation or a real resize; a sliding address bar fits the margin. */
   fit(aspect, fov) {
-    if (Math.abs(aspect - this.aspect) < 0.002) return;
+    if (Math.abs(aspect - this.aspect) < this.aspect * 0.12) return;
     this.aspect = aspect;
     const half = fov * Math.PI / 360;
     const win = this.win;
