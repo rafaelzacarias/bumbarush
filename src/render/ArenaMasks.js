@@ -59,26 +59,40 @@ export class MaskPainter {
     });
   }
 
-  /** v = 0 is the top row, as painted. */
-  texture(into) {
+  /** RGBA bytes, top row first. */
+  data() {
     const { w, h } = this;
     const rgb = this.c.getImageData(0, 0, w, h).data;
     const cover = this.m.getImageData(0, 0, w, h).data;
     for (let i = 0; i < rgb.length; i += 4) rgb[i + 3] = cover[i];
-    const data = new Uint8Array(rgb.buffer);
-    if (into) {
-      into.dispose();
-      into.image = { data, width: w, height: h };
-      into.needsUpdate = true;
-      return into;
-    }
-    const tex = new THREE.DataTexture(data, w, h);
-    tex.magFilter = THREE.LinearFilter;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.generateMipmaps = true;
-    tex.needsUpdate = true;
-    return tex;
+    return new Uint8Array(rgb.buffer);
   }
+}
+
+export function maskTexture(data, w, h) {
+  const tex = new THREE.DataTexture(data, w, h);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function heart(c, x, y, r) {
+  c.beginPath();
+  c.moveTo(x, y + r);
+  c.bezierCurveTo(x - r * 1.7, y - r * 0.2, x - r * 0.8, y - r * 1.25, x, y - r * 0.35);
+  c.bezierCurveTo(x + r * 0.8, y - r * 1.25, x + r * 1.7, y - r * 0.2, x, y + r);
+  c.fill();
+}
+
+export function star(c, x, y, r, points = 5, waist = 0.44) {
+  c.beginPath();
+  for (let i = 0; i < points * 2; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / points, q = i % 2 ? r * waist : r;
+    c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+  }
+  c.fill();
 }
 
 export const mask = (r, g, b) => `rgb(${r | 0},${g | 0},${b | 0})`;

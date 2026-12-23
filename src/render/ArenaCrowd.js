@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rng } from '../core/MathUtils.js';
-import { MaskPainter, mask } from './ArenaMasks.js';
+import { MaskPainter, mask, maskTexture, heart, star } from './ArenaMasks.js';
 
 /**
  * The galera. Every spectator is a quad cut from one painted mask atlas:
@@ -130,23 +130,6 @@ function person(p, x, y, s, up, prop, hair, dim = 1, turn = 1) {
   p.each((c) => c.restore());
 }
 
-function heart(c, x, y, r) {
-  c.beginPath();
-  c.moveTo(x, y + r);
-  c.bezierCurveTo(x - r * 1.7, y - r * 0.2, x - r * 0.8, y - r * 1.25, x, y - r * 0.35);
-  c.bezierCurveTo(x + r * 0.8, y - r * 1.25, x + r * 1.7, y - r * 0.2, x, y + r);
-  c.fill();
-}
-
-function star(c, x, y, r) {
-  c.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.44 : r;
-    c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
-  }
-  c.fill();
-}
-
 function paintAtlas() {
   const p = new MaskPainter(ATLAS, ATLAS);
   p.each((c) => { c.fillStyle = '#000'; c.fillRect(0, 0, ATLAS, ATLAS); });
@@ -201,7 +184,7 @@ function paintAtlas() {
       motif(c, 67, 35, 13);
     });
   }));
-  const tex = p.texture();
+  const tex = maskTexture(p.data(), ATLAS, ATLAS);
   tex.minFilter = THREE.LinearMipmapNearestFilter;
   return tex;
 }
@@ -306,13 +289,13 @@ const LOOK = {
     teamL: w3(0.960, 0.200, 0.140), teamR: w3(0.190, 0.330, 0.800),
     paper: w3(1.000, 0.830, 0.690), gold: w3(1.000, 0.640, 0.180), skin: w3(0.880, 0.530, 0.360),
     rim: w3(1.000, 0.720, 0.420), phone: w3(1.150, 0.960, 0.700),
-    hazeL: w3(0.330, 0.085, 0.070), hazeR: w3(0.070, 0.085, 0.230),
+    hazeL: w3(0.330, 0.085, 0.070), hazeR: w3(0.070, 0.090, 0.250), band: w3(0, 0, 0),
   },
   caprichoso: {
     teamL: w3(0.720, 0.130, 0.180), teamR: w3(0.150, 0.520, 0.980),
     paper: w3(0.800, 0.900, 0.980), gold: w3(0.880, 0.720, 0.360), skin: w3(0.700, 0.530, 0.470),
     rim: w3(0.620, 0.920, 1.000), phone: w3(0.850, 1.050, 1.180),
-    hazeL: w3(0.190, 0.040, 0.095), hazeR: w3(0.050, 0.170, 0.340),
+    hazeL: w3(0.210, 0.045, 0.100), hazeR: w3(0.050, 0.170, 0.340), band: w3(0.340, 0.900, 1.050),
   },
 };
 
@@ -341,8 +324,9 @@ export class ArenaCrowd {
         pos.set([o.x, o.y, o.z], v * 3);
         const inset = 1.5;
         const u = o.flip ? 1 - right : right;
-        // The rank in front always hides the legs, so they are not drawn.
-        const up = live && !top ? 0.20 : top;
+        // Past the front of the stand the rank below hides everything up to the
+        // chest, so that half is never drawn.
+        const up = live && !top ? (o.z < -6 ? 0.34 : 0.06) : top;
         quad.set([
           (right - 0.5) * o.w, up * o.h,
           (o.col * cw + inset + u * (cw - inset * 2)) / ATLAS,
@@ -371,6 +355,7 @@ export class ArenaCrowd {
     this.pick = new Uint8Array(n);
     this.share = 1;
     this.tanX = 0;
+    this.aspect = 0;
 
     const look = LOOK.garantido;
     const uniforms = {
@@ -419,7 +404,7 @@ export class ArenaCrowd {
           vUv = vec2(aQuad.z, aQuad.w + up * aFx.w * ${(255 / ATLAS).toFixed(6)});
 
           float pool = exp(-abs(position.z - uPool.x) * 0.10) + exp(-abs(position.z - uPool.y) * 0.10);
-          float lit = aFx.y * 1.3 * mix(0.66, 1.04, home) * (0.84 + drive * 0.20 + wave * 0.45 + pool * (0.12 + 0.20 * drive));
+          float lit = aFx.y * 1.3 * mix(0.80, 1.04, home) * (0.84 + drive * 0.20 + wave * 0.45 + pool * (0.12 + 0.20 * drive));
           lit = min(lit, 1.16);
           float foot = mix(0.40, 1.0, aTint.w);
           vec3 team = mix(u_teamL, u_teamR, right);
@@ -429,6 +414,8 @@ export class ArenaCrowd {
           vSkin = u_skin * (0.54 + 0.46 * fract(seed * 7.31)) * keep;
           vGlow = (mix(u_rim, team, 0.30) * aGlow.x + (u_paper * aGlow.y + mix(u_gold, team, 0.55) * aGlow.z) * 0.86) * min(keep, 0.92)
                 + u_phone * aGlow.w * (0.62 + 0.30 * drive + 0.22 * sin(uTime * 1.7 + seed * 40.0));
+          // LED wristbands: Caprichoso's half answers the beat in light, not cloth.
+          vGlow += u_band * step(0.62, seed) * home * live * (0.10 + 0.55 * pow(1.0 - f, 3.0) * (0.4 + drive)) * aGlow.x;
           // Bounce: the block's own colour fills every shadow, so none goes black.
           vec3 bounce = mix(u_hazeL, u_hazeR, right);
           vAir = bounce * (0.20 + 0.75 * far) * (0.60 + 0.40 * foot) * (0.75 + drive * 0.40) * min(aFx.y * 1.9 + far, 1.0);
@@ -479,16 +466,17 @@ export class ArenaCrowd {
     geo.setDrawRange(0, k);
   }
 
+  /** Repacks only when the screen changes shape; the margin covers dolly zoom. */
   fit(aspect, fov) {
-    const tanX = Math.tan((fov + 3) * Math.PI / 360) * aspect;
-    if (Math.abs(tanX - this.tanX) < this.tanX * 0.06) return;
-    this.tanX = tanX;
+    if (Math.abs(aspect - this.aspect) < 0.002) return;
+    this.aspect = aspect;
+    this.tanX = Math.tan((fov + 5) * Math.PI / 360) * aspect;
     this.pack();
   }
 
-  /** Tier budgets are spectators out of a full house; keep that share, eased. */
+  /** Tier budgets count spectators out of a full house; keep roughly that share. */
   setBudget(n) {
-    const share = 0.30 + 0.70 * Math.min(1, Math.max(0, n) / FULL_HOUSE) ** 0.6;
+    const share = 0.22 + 0.78 * Math.min(1, Math.max(0, n) / FULL_HOUSE) ** 0.8;
     if (share === this.share) return;
     this.share = share;
     this.mat.uniforms.uGrow.value = 1 + (1 - share) * 0.45;

@@ -12,12 +12,12 @@ const LOOK = {
   garantido: {
     stone: w3(0.215, 0.135, 0.135), lamp: w3(1.000, 0.700, 0.400),
     teamL: w3(0.900, 0.170, 0.120), teamR: w3(0.150, 0.250, 0.680),
-    hazeL: w3(0.300, 0.080, 0.070), hazeR: w3(0.065, 0.080, 0.220),
+    hazeL: w3(0.300, 0.080, 0.070), hazeR: w3(0.065, 0.080, 0.220), edge: w3(0.200, 0.090, 0.035),
   },
   caprichoso: {
     stone: w3(0.110, 0.150, 0.225), lamp: w3(0.620, 0.900, 1.000),
     teamL: w3(0.620, 0.110, 0.160), teamR: w3(0.120, 0.460, 0.940),
-    hazeL: w3(0.180, 0.040, 0.090), hazeR: w3(0.050, 0.160, 0.320),
+    hazeL: w3(0.180, 0.040, 0.090), hazeR: w3(0.050, 0.160, 0.320), edge: w3(0.200, 0.520, 0.640),
   },
 };
 const lookUniforms = (look) => Object.fromEntries(Object.keys(look).map((k) => [`u_${k}`, { value: look[k].clone() }]));
@@ -101,7 +101,7 @@ export class Arena {
       `,
       fragmentShader: /* glsl */ `
         precision mediump float;
-        uniform vec3 u_stone, u_lamp;
+        uniform vec3 u_stone, u_lamp, u_edge;
         uniform highp vec4 uPool;
         varying highp vec3 vW;
         varying highp float vDepth;
@@ -122,6 +122,7 @@ export class Arena {
             float pool = exp(-abs(z - uPool.x) * 0.10) + exp(-abs(z - uPool.y) * 0.10);
             col = u_stone * (0.42 + 0.46 * f + nose * 0.75) * dark;
             col += vTeam * (0.05 + 0.20 * exp(-t * 7.0) + nose * 0.10 + pool * 0.05) * dark;
+            col += u_edge * nose * nose * dark * 0.55;
             col = mix(col, u_stone * (0.55 + tread * 0.80) + u_lamp * tread * 0.16 * dark, stair);
             // Beyond this nobody is resolvable: the block itself carries the colour.
             col = mix(col, vTeam * (0.30 + 0.12 * f) * dark, smoothstep(30.0, 74.0, vDepth) * (1.0 - stair * 0.6) * 0.8);
@@ -129,15 +130,15 @@ export class Arena {
             float y = vKind.y;
             highp float w = abs(fract(z * 0.42) - 0.5) * 2.0;
             float zig = smoothstep(0.16 + aa, 0.10, abs(y - 0.24 - w * 0.40));
-            col = mix(vTeam * 0.30, vTeam * 0.95 + u_lamp * 0.10, zig);
-            col += u_lamp * smoothstep(0.84 - aa * 0.3, 0.92, y) * 0.55;
+            col = mix(vTeam * 0.18, vTeam * 0.62 + u_lamp * 0.06, zig);
+            col += u_lamp * smoothstep(0.84 - aa * 0.3, 0.92, y) * 0.42;
           } else {
             float y = vKind.y;
             highp float b = fract(z / 5.5);
             float cloth = smoothstep(0.0, 0.03 + aa * 0.1, b) * smoothstep(0.50, 0.47 - aa * 0.1, b);
             float fold = 0.72 + 0.28 * cos(b * 25.13);
             float tip = smoothstep(0.02, 0.06, y - 0.16 - abs(b - 0.25) * 0.55);
-            col = u_stone * (0.34 + 0.30 * (1.0 - y)) * (0.86 + 0.14 * cos(z * 9.0));
+            col = u_stone * (0.52 + 0.34 * (1.0 - y)) * (0.86 + 0.14 * cos(z * 9.0));
             col = mix(col, vTeam * fold * (0.55 - 0.32 * y), cloth * tip);
             col += u_lamp * 0.20 * exp(-y * 16.0);
           }

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { rng, clamp } from '../core/MathUtils.js';
-import { MaskPainter, mask } from './ArenaMasks.js';
+import { MaskPainter, mask, maskTexture, heart, star } from './ArenaMasks.js';
 
 /**
  * The far end of the Bumbódromo: sky, treeline, arches, floodlights and the end
- * terrace. It is painted once per screen shape into a mask texture, in view
+ * terrace. It is painted once per screen shape into mask textures, in view
  * tangents from the resting eye (x right, y up, 0 = eye level), and hung as a
- * flat sheet at WALL_Z. Both bois share the painting; colour, light and motion
- * come from uniforms, so changing side repaints nothing.
+ * flat sheet at WALL_Z. Each boi has its own painting, both made up front, so
+ * changing side is one upload. Colour, light and motion come from uniforms.
  *
  * Masks: R steel and stars, G lamps, B terrace crowd and high cloud, A cover.
  */
@@ -44,33 +44,57 @@ const NEAR_ARCH = { foot: 0.530, base: -0.02, apex: 0.520 };
 const archY = (x, a = ARCH) => a.base + (a.apex - a.base) * (1 - (x / a.foot) ** 2);
 const RIM = (x) => 0.066 + 0.24 * x * x;
 
-function paintSky(p, win, rand) {
+/** 1 in open sky, 0 where the boi stands. */
+const clear = (x, y) => clamp(Math.hypot(x / 0.105, (y - 0.17) / 0.125) * 1.5 - 1, 0, 1);
+
+function paintSky(p, win, rand, ice) {
   const { x0, x1, y1 } = win;
   const span = x1 - x0;
-  for (let i = 0, n = Math.round(span * 950); i < n; i++) {
+  const dot = (x, y, r, v) => p.light(mask(v, 0, 0), 1, (c) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); });
+  for (let i = 0, n = Math.round(span * (ice ? 1000 : 620)); i < n; i++) {
     const x = x0 + rand() * span;
     const y = 0.10 + rand() * (y1 - 0.10);
-    const big = rand();
-    const lum = (0.22 + 0.55 * rand() * rand() + (big > 0.965 ? 0.4 : 0)) * clamp((y - 0.10) / 0.10, 0, 1);
-    const r = (big > 0.965 ? 0.00135 : 0.00062) + rand() * 0.0004;
-    const v = Math.min(255, lum * 255);
-    p.light(mask(v, 0, 0), 1, (c) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); });
-    if (big > 0.985) {
-      p.light(mask(v * 0.5, 0, 0), 1, (c) => {
-        c.lineWidth = 0.0007;
-        c.beginPath();
-        c.moveTo(x - 0.007, y); c.lineTo(x + 0.007, y);
-        c.moveTo(x, y - 0.007); c.lineTo(x, y + 0.007);
-        c.stroke();
-      });
-    }
+    const big = rand() > 0.965, glint = rand() > 0.6;
+    const v = Math.min(255, (0.22 + 0.55 * rand() * rand() + (big ? 0.4 : 0)) * clamp((y - 0.10) / 0.10, 0, 1) * 255);
+    const r = (big ? 0.00135 : 0.00062) + rand() * 0.0004;
+    if (rand() > 0.12 + clear(x, y)) continue;
+    dot(x, y, r, v);
+    if (big && glint) p.light(mask(v * 0.75, 0, 0), 1, (c) => star(c, x, y, ice ? 0.0085 : 0.005, 4, 0.10));
   }
-  // High cloud: long soft strokes along one diagonal, never a noise field.
-  for (let i = 0; i < 26; i++) {
-    const t = rand();
-    const x = x0 + t * span;
-    const y = 0.20 + (0.5 - Math.abs(t - 0.5)) * 0.24 + (rand() - 0.5) * 0.10;
-    p.glow(x, y, 0.09 + rand() * 0.14, 0.010 + rand() * 0.022, '0,0,255', 0.16 + rand() * 0.22);
+  if (ice) {
+    // The Milky Way over the river, rising behind the arch, and a thin moon.
+    const way = (t) => [-0.42 + t * 0.92, 0.08 + t * 0.50 + 0.05 * Math.sin(t * 5)];
+    for (let i = 0; i < 34; i++) {
+      const [x, y] = way(rand());
+      p.glow(x + (rand() - 0.5) * 0.05, y + (rand() - 0.5) * 0.05, 0.05 + rand() * 0.07, 0.022 + rand() * 0.03, '0,0,255', (0.10 + rand() * 0.16) * (0.25 + 0.75 * clear(x, y)));
+    }
+    for (let i = 0; i < 900; i++) {
+      const [x, y] = way(rand());
+      const k = (rand() + rand() - 1) * 0.055;
+      if (rand() < clear(x, y)) dot(x + k * 0.5, y + k, 0.00045 + rand() * 0.0003, 40 + rand() * 120);
+    }
+    const mx = -0.142, my = 0.292, r = 0.0205;
+    p.glow(mx, my, 0.105, 0.105, '40,0,190', 0.42);
+    p.light(mask(235, 0, 0), 1, (c) => {
+      c.beginPath();
+      c.arc(mx, my, r, 0.9, 0.9 + Math.PI, true);
+      c.ellipse(mx, my, r, r * 0.52, 0.9 + Math.PI, 0, Math.PI, false);
+      c.fill();
+    });
+  } else {
+    // Drum-fire smoke, lit from below: long soft strokes on one slant.
+    for (let i = 0; i < 24; i++) {
+      const t = rand();
+      const x = x0 + t * span;
+      const y = 0.20 + (0.5 - Math.abs(t - 0.5)) * 0.24 + (rand() - 0.5) * 0.10;
+      p.glow(x, y, 0.09 + rand() * 0.14, 0.012 + rand() * 0.024, '0,0,255', (0.16 + rand() * 0.24) * (0.3 + 0.7 * clear(x, y)));
+    }
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 16; i++) {
+        const t = i / 15;
+        p.glow(s * (0.150 + 0.05 * t + 0.022 * Math.sin(i * 1.9)), 0.13 + t * 0.17, 0.024 + t * 0.050, 0.020 + t * 0.026, '0,0,255', 0.30 * (1 - t * 0.75));
+      }
+    }
   }
 }
 
@@ -173,8 +197,8 @@ function paintArch(p, a, depth, lum0, fade) {
   return pts;
 }
 
-/** Festa string: bulbs on a slack line, little flags hung between them. */
-function paintString(p, ax, ay, bx, by, sag, n) {
+/** Festa string: bulbs and paper flags, or glass stars and hanging drops. */
+function paintString(p, ax, ay, bx, by, sag, n, ice) {
   const at = (t) => [ax + (bx - ax) * t, ay + (by - ay) * t - sag * 4 * t * (1 - t)];
   p.solid(mask(46, 0, 0), 0.8, (c) => {
     c.lineWidth = 0.0009;
@@ -184,16 +208,23 @@ function paintString(p, ax, ay, bx, by, sag, n) {
   });
   for (let i = 1; i < n; i++) {
     const [x, y] = at(i / n);
-    if (i % 2) {
+    if (i % 2 === 0) {
+      p.light(mask(0, 230, 0), 1, (c) => { if (ice) star(c, x, y - 0.002, 0.0036, 4, 0.30); else { c.beginPath(); c.arc(x, y - 0.0016, 0.0016, 0, 7); c.fill(); } });
+      p.glow(x, y - 0.0016, 0.0105, 0.0105, '0,255,0', ice ? 0.30 : 0.42);
+    } else if (ice) {
+      const drop = i % 4 === 1 ? 0.017 : 0.010;
+      p.solid(mask(150, 40, 60), 0.85, (c) => {
+        c.beginPath();
+        c.moveTo(x, y); c.lineTo(x + 0.0014, y - drop * 0.72); c.lineTo(x, y - drop); c.lineTo(x - 0.0014, y - drop * 0.72);
+        c.fill();
+      });
+    } else {
       p.solid(i % 4 === 1 ? mask(20, 10, 190) : mask(190, 30, 20), 0.95, (c) => {
         c.beginPath();
         c.moveTo(x - 0.0036, y); c.lineTo(x + 0.0036, y); c.lineTo(x + 0.0036, y - 0.0092);
         c.lineTo(x, y - 0.0064); c.lineTo(x - 0.0036, y - 0.0092);
         c.fill();
       });
-    } else {
-      p.light(mask(0, 230, 0), 1, (c) => { c.beginPath(); c.arc(x, y - 0.0016, 0.0016, 0, 7); c.fill(); });
-      p.glow(x, y - 0.0016, 0.0105, 0.0105, '0,255,0', 0.42);
     }
   }
 }
@@ -244,7 +275,7 @@ function paintTerrace(p, win, rand) {
 }
 
 /** The gate the procession comes through: quiet and low-lit, mist at its foot. */
-function paintGate(p) {
+function paintGate(p, ice) {
   p.solid(mask(6, 0, 0), 1, (c) => c.fillRect(-0.092, -0.05, 0.184, 0.136));
   p.solid(mask(34, 0, 6), 1, (c) => {
     c.beginPath();
@@ -275,6 +306,9 @@ function paintGate(p) {
       }
     });
     p.solid(mask(190, 60, 0), 1, (c) => { c.fillRect(s * 0.096 - 0.0085, 0.1065, 0.017, 0.0032); });
+    p.glow(s * 0.096, 0.1195, 0.034, 0.034, '0,255,0', 0.42);
+    // The painter's y points up, so the heart is drawn from its point.
+    p.light(mask(0, 245, 0), 1, (c) => (ice ? star(c, s * 0.096, 0.1195, -0.0092) : heart(c, s * 0.096, 0.1190, -0.0080)));
   }
 }
 
@@ -295,7 +329,7 @@ function paintFloods(p, x, y, s, cols) {
   }
 }
 
-function paint(win, tex) {
+function paint(win, ice) {
   const { x0, x1, y0, y1, w, h } = win;
   const p = new MaskPainter(w, h);
   const sx = w / (x1 - x0), sy = h / (y1 - y0);
@@ -305,20 +339,8 @@ function paint(win, tex) {
     c.setTransform(sx, 0, 0, -sy, -x0 * sx, y1 * sy);
   });
   const rand = rng(0x5a17);
-  paintSky(p, win, rand);
+  paintSky(p, win, rand, ice);
   paintTrees(p, win, rand);
-  for (const [foot, apex, a] of [[0.215, 0.235, 0.16], [0.272, 0.306, 0.24]]) {
-    p.solid(mask(150, 0, 0), a, (c) => {
-      c.lineWidth = 0.0024;
-      c.beginPath();
-      for (let i = 0; i <= 60; i++) {
-        const x = foot * (i / 30 - 1), y = 0.10 + (apex - 0.10) * (1 - (x / foot) ** 2);
-        if (i) c.lineTo(x, y); else c.moveTo(x, y);
-      }
-      c.stroke();
-    });
-  }
-
   // The open vault: a near arch, a far arch, and purlins fanning between them.
   const far = { ...ARCH, bays: 44 }, near = { ...NEAR_ARCH, bays: 44 };
   const at = (a, th) => { const x = a.foot * (Math.sin(th * Math.PI * 0.5) + th) * 0.5; return [x, archY(x, a)]; };
@@ -335,40 +357,54 @@ function paint(win, tex) {
   }
   paintArch(p, near, 0.0185, 0.42, 1);
   const pts = paintArch(p, far, 0.0125, 0.96, 1);
-  for (let i = 3; i < pts.length - 3; i += 2) {
-    const [x, y, nx, ny] = pts[i];
-    if (Math.abs(x) < 0.06) continue;
-    const lx = x - nx * 1.42, ly = y - ny * 1.42;
-    p.light(mask(0, 235, 0), 1, (c) => { c.beginPath(); c.arc(lx, ly, 0.0019, 0, 7); c.fill(); });
-    p.glow(lx, ly, 0.016, 0.016, '0,255,0', 0.36);
+  if (ice) {
+    // One unbroken tube of light under the arch.
+    for (const [width, v, a] of [[0.0150, 60, 0.35], [0.0072, 90, 0.5], [0.0026, 235, 1]]) {
+      p.light(mask(0, v, 0), a, (c) => {
+        c.lineWidth = width;
+        c.lineJoin = 'round';
+        c.beginPath();
+        pts.forEach(([x, y, nx, ny], k) => c[k ? 'lineTo' : 'moveTo'](x - nx * 1.50, y - ny * 1.50));
+        c.stroke();
+      });
+    }
+  } else {
+    for (let i = 3; i < pts.length - 3; i += 1) {
+      const [x, y, nx, ny] = pts[i];
+      const lx = x - nx * 1.45, ly = y - ny * 1.45;
+      p.light(mask(0, 235, 0), 1, (c) => { c.beginPath(); c.arc(lx, ly, 0.0018, 0, 7); c.fill(); });
+      p.glow(lx, ly, 0.015, 0.015, '0,255,0', 0.34);
+    }
   }
   for (const s of [-1, 1]) {
-    paintString(p, s * 0.176, archY(0.176) - 0.010, s * 0.345, 0.150, 0.034, 26);
-    paintString(p, s * 0.255, archY(0.255) - 0.010, s * 0.135, 0.108, 0.022, 22);
-    paintString(p, s * 0.345, 0.150, s * 0.70, 0.215, 0.040, 40);
+    paintString(p, s * 0.176, archY(0.176) - 0.010, s * 0.345, 0.150, 0.034, 26, ice);
+    paintString(p, s * 0.255, archY(0.255) - 0.010, s * 0.135, 0.108, 0.022, 22, ice);
+    paintString(p, s * 0.345, 0.150, s * 0.70, 0.215, 0.040, 40, ice);
   }
   paintTerrace(p, win, rand);
-  paintGate(p);
+  paintGate(p, ice);
   for (const s of [-1, 1]) {
     paintFloods(p, s * 0.150, 0.118, 1.0, 5);
     paintFloods(p, s * 0.243, 0.128, 1.12, 5);
     paintFloods(p, s * 0.352, 0.150, 1.25, 6);
     paintFloods(p, s * 0.500, 0.185, 1.35, 6);
   }
-  return p.texture(tex);
+  return p.data();
 }
 
 export class ArenaBackdrop {
   constructor(theme) {
     this.win = { x0: 0, x1: 0, y0: 0, y1: 0, w: 0, h: 0 };
     this.aspect = 0;
-    this.tex = null;
+    this.tex = maskTexture(new Uint8Array(4), 1, 1);
+    this.data = null;
+    this.side = theme.key;
 
     const geo = new THREE.PlaneGeometry(1, 1, 24, 14);
     geo.translate(0.5, 0.5, 0);
     const look = LOOK.garantido;
     const uniforms = {
-      tMap: { value: null },
+      tMap: { value: this.tex },
       uWin: { value: new THREE.Vector4(-0.35, Y_MIN, 0.35, 0.5) },
       uMySide: { value: -1 },
       uTime: { value: 0 }, uBeatPos: { value: 0 }, uBeat: { value: 0 },
@@ -389,8 +425,11 @@ export class ArenaBackdrop {
         varying highp vec2 vUv;
         varying vec3 vSky, vBase, vSteel, vTeam, vLamp;
         void main(){
-          vec2 q = mix(uWin.xy, uWin.zw, position.xy);
-          vUv = vec2(position.x, 1.0 - position.y);
+          // The sheet runs on past the painting (edges clamp), so no shake or
+          // zoom can uncover the void behind it.
+          vec2 e = position.xy * vec2(1.4, 1.2) - vec2(0.2, 0.0);
+          vec2 q = mix(uWin.xy, uWin.zw, e);
+          vUv = vec2(e.x, 1.0 - e.y);
           float right = smoothstep(-0.03, 0.03, q.x);
           float wide = smoothstep(-0.20, 0.20, q.x);
           float home = step(0.0, q.x * uMySide);
@@ -401,7 +440,7 @@ export class ArenaBackdrop {
 
           vec3 sky = mix(mix(u_midL, u_midR, wide), u_zenith, smoothstep(0.05, 0.42, q.y));
           vec3 mistC = mix(u_mistL, u_mistR, wide);
-          sky += mistC * mist * (0.62 + drive * 0.42 + uBeat * 0.14) * (1.0 - gate * 0.55);
+          sky += mistC * mist * (0.62 + drive * 0.42 + uBeat * 0.14) * (1.0 - gate * 0.62);
           sky += u_core * gate * (0.85 + drive * 0.35);
           vSky = sky;
           vec2 g2 = q - vec2(0.0, 0.035);
@@ -463,12 +502,22 @@ export class ArenaBackdrop {
     const ratio = (win.x1 - win.x0) / (win.y1 - win.y0);
     win.w = Math.round(Math.sqrt(TEXELS * ratio) / 8) * 8;
     win.h = Math.round(TEXELS / win.w / 8) * 8;
-    this.tex = paint(win, this.tex);
-    this.mat.uniforms.tMap.value = this.tex;
+    this.data = { garantido: paint(win, false), caprichoso: paint(win, true) };
+    this.tex.dispose();
+    this._show();
     this.mat.uniforms.uWin.value.set(win.x0, win.y0, win.x1, win.y1);
   }
 
+  _show() {
+    this.tex.image = { data: this.data[this.side], width: this.win.w, height: this.win.h };
+    this.tex.needsUpdate = true;
+  }
+
   setTheme(theme) {
+    if (theme.key !== this.side) {
+      this.side = theme.key;
+      if (this.data) this._show();
+    }
     const look = LOOK[theme.key] || LOOK.garantido;
     const u = this.mat.uniforms;
     for (const k of Object.keys(look)) u[`u_${k}`].value.copy(look[k]);
@@ -485,7 +534,7 @@ export class ArenaBackdrop {
   }
 
   dispose() {
-    this.tex?.dispose();
+    this.tex.dispose();
     this.mesh.geometry.dispose();
     this.mat.dispose();
   }
