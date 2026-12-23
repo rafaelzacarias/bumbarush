@@ -350,6 +350,8 @@ export class CuringaGate {
     });
     this.geo = geo;
     this.mesh.geometry = this.geo;
+    // the geometry owns its own copy of the array, and that copy is what uploads
+    this._state = geo.attributes.aState.array;
     this._dirty = false;
     this._dirtyLo = Infinity;
     this._dirtyHi = -1;
