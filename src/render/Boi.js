@@ -134,7 +134,7 @@ function sculpt() {
   S.loft(PART.COAT, 12, 14, (u, v) => {
     const t = cos(u * PI), k = pow(max(0, 1 - pow(abs(t), BE)), 1 / BE), a = v * PI;
     return [BA * k * spow(cos(a), 0.84), belt + ridge(t) * pow(k, 0.9) * pow(max(0, sin(a)), 0.84), BZ + BB * t];
-  }, { open: true });
+  }, { open: true, uv: (u, v, p) => [u, p[1] - belt] });
 
   /* skirt */
   S.loft(PART.SKIRT, 4, FOLDS * 4, (u, v) => {
@@ -192,22 +192,22 @@ function sculpt() {
   }
 
   /* tail */
-  const T = [[0, 11.2, -7.0], [0, 13.6, -10.2], [0, 9.6, -10.6], [0, 7.6, -10.4]];
+  const T = [[0, 11.0, -6.8], [0, 15.0, -9.8], [0, 13.0, -13.0], [0, 9.6, -12.4]];
   S.loft(PART.COAT, 5, 5, (u, v) => {
     const c = bezier(T, u), a = v * TAU, r = mix(0.55, 0.3, u);
     return [c[0] + r * cos(a), c[1] + r * sin(a) * 0.4, c[2] + r * sin(a)];
-  }, { rig: (u) => [0, u * 0.8, 0, 0] });
+  }, { rig: (u) => [0, u * 0.8, 0, 0], uv: () => [0, 9] });
   S.loft(PART.TUFT, 4, 7, (u, v) => {
     const a = v * TAU, r = 0.95 * pow(sin(PI * pow(u, 0.7)), 0.8);
-    return [r * cos(a), 8.1 - 3.6 * u, -10.4 + r * sin(a)];
+    return [r * cos(a), 10.0 - 3.8 * u, -12.4 + r * sin(a)];
   }, { rig: (u) => [0, 0.8 + 0.3 * u, 0, 0] });
 
   /* stage: only its rim is ever visible, the camera sits below its top */
-  const sr = curve([[0, 10.6], [0.33, 10.9], [0.67, 10.6], [1, 7.0]]);
+  const drop = (u) => 2.7 * pow(u, 1.3), sr = curve([[0, 9.7], [0.3, 9.9], [0.65, 9.6], [1, 7.4]]);
   S.loft(PART.STAGE, 3, 24, (u, v) => {
     const a = v * PI, r = sr(u);
-    return [r * cos(a), -4.6 * pow(u, 1.45), 2.4 + r * 0.42 * sin(a)];
-  }, { open: true, uv: (u, v) => [v * 24, u * 3], rig: () => [0, 0, 0, -1] });
+    return [r * cos(a), -drop(u), 2.6 + r * 0.42 * sin(a)];
+  }, { open: true, uv: (u, v) => [v * 24, drop(u)], rig: () => [0, 0, 0, -1] });
 
   return S.build();
 }
@@ -215,16 +215,16 @@ function sculpt() {
 const LOOKS = {
   garantido: {
     uStar: 0,
-    uCoat: [0.86, 0.83, 0.79], uShade: [0.36, 0.25, 0.25], uSkin: [0.76, 0.56, 0.50],
-    uHorn: [0.74, 0.60, 0.38], uTip: [0.16, 0.06, 0.03],
-    uTrim: [0.70, 0.03, 0.05], uMetal: [0.90, 0.56, 0.16], uCloth: [0.82, 0.76, 0.66],
-    uKey: [1.0, 0.93, 0.82], uRim: [1.0, 0.42, 0.20], uGlow: [0.34, 0.07, 0.05], uIris: [0.35, 0.13, 0.03],
+    uCoat: [0.90, 0.885, 0.86], uShade: [0.36, 0.27, 0.28], uSkin: [0.76, 0.56, 0.50],
+    uHorn: [0.80, 0.70, 0.50], uTip: [0.42, 0.17, 0.05],
+    uTrim: [0.70, 0.03, 0.05], uMetal: [0.86, 0.50, 0.10], uCloth: [0.82, 0.76, 0.66],
+    uKey: [1.0, 0.965, 0.91], uRim: [1.0, 0.42, 0.20], uGlow: [0.34, 0.07, 0.05], uIris: [0.35, 0.13, 0.03],
     uSatin: 0.10,
   },
   caprichoso: {
     uStar: 1,
     uCoat: [0.060, 0.074, 0.115], uShade: [0.012, 0.020, 0.050], uSkin: [0.20, 0.24, 0.34],
-    uHorn: [0.66, 0.72, 0.80], uTip: [0.03, 0.10, 0.26],
+    uHorn: [0.66, 0.72, 0.80], uTip: [0.06, 0.30, 0.66],
     uTrim: [0.02, 0.22, 0.80], uMetal: [0.66, 0.78, 0.92], uCloth: [0.74, 0.80, 0.88],
     uKey: [0.90, 0.96, 1.0], uRim: [0.36, 0.72, 1.0], uGlow: [0.03, 0.16, 0.42], uIris: [0.02, 0.22, 0.62],
     uSatin: 0.55,
@@ -262,7 +262,7 @@ void main(){
       float f = fract(uBeat * 0.5 + 0.25 * aRig.z) * 2.0;
       float flick = (0.30 * late * aRig.z + 0.5 * exp(-5.0 * f) * sin(f * 14.0)) * amp - 0.5 * air;
       vec2 q = p.xy - vec2(aRig.z * 2.3, ${(HEAD[1] + 2).toFixed(2)});
-      float t = -flick * aRig.z * smoothstep(0.0, 0.4, flap);
+      float t = -0.6 * flick * aRig.z * smoothstep(0.0, 0.4, flap);
       rot(q, t); rot(n.xy, t);
       p.xy = q + vec2(aRig.z * 2.3, ${(HEAD[1] + 2).toFixed(2)});
     }
@@ -336,14 +336,13 @@ void main(){
   float part = vSurf.x, ao = vSurf.w;
   vec2 uv = vSurf.yz;
   vec3 col = uCoat, glow = vec3(0.0);
-  float gloss = uSatin;
+  float gloss = 0.12 + uSatin;
 
   if (part < 0.5) {                       /* coat, with a scalloped valance over the belt */
-    float h = 0.5 - abs(uv.y - 0.5), s = abs(sin(uv.x * 30.0));
-    float d = h - 0.085 - 0.05 * s;
-    col = mix(col, uMetal, fill(d - 0.016));
+    float d = uv.y - 0.95 - 0.55 * abs(sin(uv.x * 28.0));
+    col = mix(col, uMetal, fill(d - 0.2));
     col = mix(col, uTrim, fill(d));
-    col = mix(col, uMetal, fill(h - 0.045));
+    col = mix(col, uMetal, fill(uv.y - 0.38));
   } else if (part < 1.5) {                /* head */
     float d = emblem((uv - vec2(0.0, 2.35)) / 2.3) * 2.3;
     col = mix(col, uMetal, fill(d - 0.24));
@@ -361,8 +360,8 @@ void main(){
     vec2 g = uv - vec2(-0.16, -0.04);
     float iris = length(g);
     col = vec3(0.86);
-    col = mix(col, uIris, fill(iris - 0.66));
-    col = mix(col, vec3(0.008), fill(iris - 0.47));
+    col = mix(col, uIris, fill(iris - 0.60));
+    col = mix(col, vec3(0.008), fill(iris - 0.43));
     col = mix(col, vec3(1.0), fill(length(g - vec2(-0.2, 0.26)) - 0.19));
     float lid = uv.y - 0.62 + 0.25 * uv.x * uv.x;
     col = mix(col, vec3(0.01), fill(-lid - 0.0) + fill(0.93 - r));
@@ -393,13 +392,10 @@ void main(){
     col = mix(col, uMetal, fill(0.86 - uv.y) + fill(uv.y - 0.12));
     ao *= 0.7 + 0.3 * cos(uv.x * 6.2831853);
   } else if (part < 8.5) {                /* stage */
-    col = uTrim * 0.35;
-    float v = uv.y;
-    col = mix(col, uMetal * 0.8, fill(v - 1.12) + fill(abs(v - 1.95) - 0.08));
-    vec2 b = vec2(fract(uv.x) - 0.5, (v - 1.5) * 0.9);
+    col = mix(uTrim * 0.30, uMetal * 0.75, fill(uv.y - 0.22) + fill(abs(uv.y - 1.42) - 0.09));
+    col *= 1.0 - smoothstep(1.5, 2.3, uv.y);
     float on = step(0.5, fract((floor(uv.x) + floor(uBeat)) * 0.5));
-    glow = uKey * fill(length(b) - 0.2) * mix(0.22, 0.75, on) * step(v, 2.0);
-    col *= 1.0 - smoothstep(2.0, 2.7, v);
+    glow = uKey * fill(length(vec2((fract(uv.x) - 0.5) * 1.25, uv.y - 0.82)) - 0.22) * mix(0.16, 0.62, on);
   } else {                                /* tuft */
     col = uTrim;
   }
@@ -413,8 +409,13 @@ void main(){
 
   vec3 lit = col * (uKey * key + mix(uShade, uKey * 0.22, up) * 0.55) * (0.25 + 0.75 * ao);
   lit += uGlow * (1.0 - up) * (0.35 + col) * 0.55 * ao;
-  lit += uKey * spec * gloss * 0.30 * ao;
-  lit += uRim * rim * (0.55 + 0.25 * uHype + 0.2 * uPulse) * (0.4 + 0.6 * ao);
+  // The composite bleaches saturated colour above ~0.65, so hold it there and
+  // let white highlights do the shining.
+  float peak = max(max(lit.r, lit.g), max(lit.b, 1e-3));
+  float chroma = 1.0 - min(min(lit.r, lit.g), lit.b) / peak;
+  lit *= mix(1.0, min(1.0, 0.64 / peak), smoothstep(0.35, 0.8, chroma));
+  lit += uKey * (spec * gloss * 0.42 + uSatin * 0.10 * smoothstep(0.35, 1.0, key)) * ao;
+  lit += uRim * rim * (0.60 + 0.25 * uHype + 0.2 * uPulse) * (0.4 + 0.6 * ao);
   gl_FragColor = vec4(min(lit + glow, 1.0), 1.0);
 }
 `;
