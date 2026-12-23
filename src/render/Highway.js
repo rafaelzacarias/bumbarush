@@ -152,8 +152,9 @@ const drumChunk = (skinR, rimR) => /* glsl */ `
     // ropes laced between the hoops, each with its shadow
     float zig = abs(abs(fract(a * 3.5) - 0.5) * 2.0 - v * 1.10 + 0.04) * 0.6;
     float za = max(pa * 4.2, pv);
-    col *= 1.0 - 0.45 * COV(zig - 0.115, za + 0.05);
-    col = mix(col, uRope * shade * 0.85, COV(zig - 0.050, za));
+    float front = smoothstep(0.99, 0.88, abs(n));
+    col *= 1.0 - 0.45 * COV(zig - 0.115, za + 0.05) * front;
+    col = mix(col, uRope * shade * 0.85, COV(zig - 0.050, za) * front);
     col *= 0.35 + 0.65 * smoothstep(0.02, 0.24, v);
     vec3 foot = mix(uHoop * (1.35 - v), uTrim, COV(abs(v - 0.83) - 0.025, pv)) * shade;
     col = mix(col, foot, COV(0.80 - v, pv));
@@ -220,8 +221,8 @@ export class Highway {
           // beat 0 crosses the judgment line on the beat; wrapped so it stays small
           vQ = vec4(aStrip.y, mod(uScroll / uBeatUnits, 4.0) + ahead / uBeatUnits, lane < 0.0 ? 9.0 : -9.0, 9.0);
 
-          float along = mod(uScroll, 500.0) + ahead;
-          vGrain = lane * 0.37 + 0.35 * sin(along * 0.37691) + 0.12 * sin(along * 1.13097);
+          float along = mod(uScroll, 500.0) + ahead;    // both waves close over 500 units
+          vGrain = lane * 0.37 + 0.35 * sin(along * 0.3769911) + 0.12 * sin(along * 1.1309734);
 
           float hit, age;
           vec3 strike = vec3(0.0);
@@ -291,10 +292,10 @@ export class Highway {
             float px = fw.x * 2.0;
             // lacquer over wood grain, or a pane of glass per beat with a slanted glare
             float close = 1.0 - smoothstep(0.03, 0.11, px);
-            float grain = abs(fract(vQ.x * 8.0 + vGrain) - 0.5);
+            float grain = abs(fract(vQ.x * 5.0 + vGrain) - 0.5) * abs(fract(vQ.x * 8.3 - vGrain * 0.7) - 0.5);
             float glare = fract(vQ.y + vQ.x * 0.16);
             glare = COV(abs(glare - 0.66) - 0.15, fw.y + 0.004) + COV(abs(glare - 0.88) - 0.02, fw.y + 0.004);
-            col *= 0.82 + 0.40 * t2 + mix(grain * 0.7 * close, glare * 0.42, uCold);
+            col *= 0.82 + 0.40 * t2 + mix(grain * 1.5 * close, glare * 0.34, uCold);
             float line = COV(1.0 - t - max(0.017, px * 0.55), px);
             col += uLine * (line * 0.44 + t4 * t4 * 0.060) * vDeck.w;
             float bar = COV(beat - max(0.0035, fw.y * 0.55), fw.y);
@@ -416,7 +417,7 @@ export class Highway {
             float n = sin(a * 1.5708);
             col = bmDrumWall(a, v, n, fw.y, fw.z, max(vHit.x, vHit.y));
             // the medallion on the front
-            vec2 m = vec2(a * 1.62, (v - 0.50) * 1.25);
+            vec2 m = vec2(a * 1.62, (v - 0.50 - 1.15 * a * a) * 1.25);   // round on screen, not on the wall
             float d = length(m) - 0.30;
             float e = bmEmblem(vec2(m.x, -m.y) / 0.17) * 0.17;
             float shade = 0.75 - 0.25 * n;
@@ -465,7 +466,7 @@ export class Highway {
     const radius = BIG_DRUM_R * noteKeyScale(scale);
     this.uniforms.uBigR.value = radius;
     this.shell.scale.set(radius, radius * 1.3, radius * DRUM_ASPECT);
-    this.shell.position.set(0, 0.024, BATERIA_JUDGE_Z);
+    this.shell.position.set(0, 0, BATERIA_JUDGE_Z);
   }
 
   setStyle(style) {
