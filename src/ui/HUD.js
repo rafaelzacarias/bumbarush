@@ -7,35 +7,63 @@ import { locale, t } from '../core/I18n.js';
  *  HUD — HTML for text, Canvas2D for gauges, CSS animations for juice
  * ============================================================================
  *
- *  Split on purpose:
- *   • Text (score, combo, song) is DOM. Crisp at any DPI, subpixel-antialiased,
- *     and updated only when the value actually changes — a string write that
- *     does not change the value still costs a style recalc, so we guard them.
- *   • The Galera and multiplier gauges are Canvas2D, redrawn at a capped 30 Hz.
- *     Animating those as DOM would mean per-frame layout on the compositor's
- *     critical path.
- *   • Every popup animation is pure transform+opacity, so it runs entirely on
- *     the compositor and cannot steal time from the WebGL frame.
+ *  Text is DOM and is written only when its value changes. The Galera mast, the
+ *  multiplier drum and the timing meter are Canvas2D at a capped rate: their
+ *  art is painted once into sprites and each draw only places them. Popups and
+ *  pops are transform + opacity, so they stay on the compositor.
  */
 
 const POOL = 18;
+const POPUP_DROP = 80;
+const POPUP_MS = 460;
+const TAU = Math.PI * 2;
+const TOP = -Math.PI / 2;
 
-/**
- * The wildcard's gold, in two steps.
- *
- * The combo arc already borrows a gold while a boost is live, so the boost's
- * own clock has to sit one step brighter or the two rings read as one thick
- * ring. BOOST_HOT is only used for the run-out flash, where it needs to beat
- * the halo it is sitting inside.
- */
-const BOOST_GOLD = '#ffd766';
-const BOOST_HOT = '#fff4cc';
+const GOLD = '#ffce4d';
+const GOLD_HI = '#fff4cc';
+const INK = '#07060b';
+const PAPER = '#f6f2ea';
+const ALARM = '#ff3046';
+const FACE = '"Permanent Marker", system-ui, sans-serif';
+const PCT_FONT = `16px ${FACE}`;
+
+/** Crowd level where fever unlocks (Scoring) and where the meter raises the alarm. */
+const FEVER_AT = 0.88;
+const DANGER_AT = 0.25;
+
+/** One bead per hit: the multiplier steps up every 25. */
+const BEADS = 25;
+const SOLID = [];
+
+/** Mast sprite, CSS px: the pole's centre line, its width and the crest above it. */
+const MAST = { w: 60, cx: 20, pole: 20, crest: 15, top: 34, foot: 42 };
+
+const TICK_COLORS = ['#ffe08a', '#9ff5c6', '#b9c6ff'];
+
+const EMBLEMS = {
+  garantido(g, r) {
+    g.beginPath();
+    g.moveTo(0, r * 0.92);
+    g.bezierCurveTo(-r * 1.5, -r * 0.05, -r * 0.85, -r * 1.15, 0, -r * 0.38);
+    g.bezierCurveTo(r * 0.85, -r * 1.15, r * 1.5, -r * 0.05, 0, r * 0.92);
+    g.closePath();
+  },
+  caprichoso(g, r) {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = TOP + (i * Math.PI) / 5, k = i % 2 ? r * 0.44 : r * 1.06;
+      g.lineTo(Math.cos(a) * k, Math.sin(a) * k);
+    }
+    g.closePath();
+  },
+};
 
 export class HUD {
   constructor(root = document) {
     this.el = {
       hud: root.getElementById('hud'),
       canvas: root.getElementById('hud-canvas'),
+      top: root.querySelector('.hud-top'),
       score: root.getElementById('score-value'),
       scoreLabel: root.getElementById('score-label'),
       songTitle: root.getElementById('song-title'),
@@ -52,6 +80,9 @@ export class HUD {
     this.ctx = this.el.canvas.getContext('2d', { alpha: true, desynchronized: true });
     this.dpr = 1;
     this.w = 1; this.h = 1;
+    this._geo = null;
+    this._art = null;
+    this._still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     this._pool = [];
     this._poolIdx = 0;
@@ -61,14 +92,19 @@ export class HUD {
       const inner = document.createElement('i');
       d.appendChild(inner);
       this.el.popupLayer.appendChild(d);
-      this._pool.push({ node: d, inner, busy: 0, flip: false });
+      this._pool.push({ node: d, inner, flip: false, x: 0, y: 0, until: 0 });
     }
 
     this.pads = {};
     for (const btn of this.el.rail.querySelectorAll('.curinga-pad')) {
-      this.pads[btn.dataset.fx] = { el: btn, cd: btn.querySelector('.pad-cd'), cue: 0, locked: 0, hot: false, lead: -1, cdVal: -1 };
+      this.pads[btn.dataset.fx] = {
+        el: btn, veil: btn.querySelector('.pad-cd'), collar: btn.querySelector('.pad-cue'),
+        cue: false, locked: false, hot: false, lead: -1, cdVal: -1,
+      };
     }
 
+    this._numberLocale = '';
+    this._number = null;
     this._lastScore = -1;
     this._lastCombo = -1;
     this._lastFever = false;
@@ -87,28 +123,89 @@ export class HUD {
 
     // smoothed gauge values so the needle never snaps
     this._galera = 0.62;
+    this._pct = -1;
+    this._pctText = '';
     this._mult = 1;
+    this._multText = '×1';
     this._multPulse = 0;
 
     // wildcard boost: the drawn remainder (damped) and the halo's own envelope
     this._boost = 0;
     this._boostGlow = 0;
 
+    // sprites painted before the face arrived would keep the fallback
+    document.fonts?.load(PCT_FONT).then(() => { this._art = null; }, () => {});
     this.resize();
   }
 
-  show() { this.el.hud.classList.remove('hidden'); this.el.hud.setAttribute('aria-hidden', 'false'); }
+  show() {
+    this.el.hud.classList.remove('hidden');
+    this.el.hud.setAttribute('aria-hidden', 'false');
+    this._layout();
+  }
   hide() { this.el.hud.classList.add('hidden'); this.el.hud.setAttribute('aria-hidden', 'true'); }
 
   setSongTitle(t) { this.el.songTitle.textContent = t; }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = window.innerWidth, h = window.innerHeight;
-    this.dpr = dpr; this.w = w; this.h = h;
-    this.el.canvas.width = Math.floor(w * dpr);
-    this.el.canvas.height = Math.floor(h * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.w = window.innerWidth;
+    this.h = window.innerHeight;
+    this._layout();
+  }
+
+  /**
+   * Places the combo and the gauges around the top bar and the boi. The only
+   * layout read in the HUD: it runs on show and resize, never per frame.
+   */
+  _layout() {
+    const bar = this.el.top.getBoundingClientRect();
+    if (!bar.width) return;                       // hidden: show() lays out
+    const { w, h, dpr } = this;
+    const portrait = h >= w;
+
+    // Where the boi's horns end: Stage's lens, and Boi.js shrinking it to 0.72
+    // on screens wider than about 2:1.
+    const lens = Math.tan((portrait ? clamp(58 + (h / w - 1.6) * 16, 58, 82) : 52) * Math.PI / 360);
+    const wide = clamp((w / h - 1.85) / 0.25, 0, 1);
+    const boiTop = h * (0.5 - (0.2055 - 0.0335 * wide * wide * (3 - 2 * wide)) / lens);
+
+    // Portrait: between the bar and the horns. Wide: in the gap of the bar.
+    const ceil = portrait ? bar.bottom + 3 : bar.top - 3;
+    const floor = Math.max(boiTop - 6, ceil + 31);
+    const room = floor - ceil;
+    const size = Math.min(portrait ? 72 : 88, (room > 84 ? room - 20 : room) / 0.76);
+    const style = this.el.comboStack.style;
+    style.setProperty('--combo-y', `${floor.toFixed(1)}px`);
+    style.setProperty('--combo-size', `${size.toFixed(1)}px`);
+    this.el.comboStack.classList.toggle('tight', room <= 84);
+
+    const r = clamp(size * 0.34, 17, 27);
+    const mx = w / 2 + (portrait ? -1 : 1) * (size * 1.16 + r + 13);
+    const my = floor - size * 0.37;
+
+    const mastX = bar.left - 8;
+    const mastY = bar.bottom + (portrait ? h * 0.11 : 8);
+    const mastH = Math.round(Math.max(96, h * (portrait ? 0.585 : 0.70) - mastY));
+
+    const meterW = Math.min(210, w * 0.56);
+    const meterY = h * (portrait ? 0.815 + clamp(1.85 - h / w, 0, 0.1) * 0.3 : 0.908);
+
+    // The canvas covers the gauges, not the screen: less to clear and to blend.
+    const x1 = Math.min(w, Math.ceil(Math.max(mx + r * 2.2, (w + meterW) / 2 + 6)));
+    const y0 = Math.max(0, Math.floor(Math.min(my - r * 2.2, mastY)));
+    const y1 = Math.min(h, Math.ceil(meterY + 14));
+    const canvas = this.el.canvas;
+    canvas.style.cssText = `top:${y0}px;width:${x1}px;height:${y1 - y0}px`;
+    canvas.width = Math.round(x1 * dpr);
+    canvas.height = Math.round((y1 - y0) * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, -y0 * dpr);
+
+    this._geo = {
+      x1, y0, y1, mx, my, r, mastX, mastY, mastH, meterY, meterW,
+      dash: [0.01, (TAU * r) / BEADS - 0.01],
+    };
+    this._art = null;
     this._needDraw = true;
   }
 
@@ -120,11 +217,15 @@ export class HUD {
     const s = v | 0;
     if (s === this._lastScore) return;
     this._lastScore = s;
-    const formatted = s.toLocaleString(locale());
+    const lang = locale();
+    if (lang !== this._numberLocale) {
+      this._numberLocale = lang;
+      this._number = new Intl.NumberFormat(lang);
+    }
+    const formatted = this._number.format(s);
     this.el.score.textContent = formatted;
-    const size = formatted.length >= 7
-      ? 'compact'
-      : formatted.length >= 6 ? 'medium' : 'normal';
+    const n = formatted.length;
+    const size = n >= 10 ? 'tiny' : n >= 8 ? 'compact' : n >= 7 ? 'medium' : 'normal';
     if (this.el.score.dataset.size !== size) this.el.score.dataset.size = size;
   }
 
@@ -136,7 +237,7 @@ export class HUD {
     this._lastFever = fv;
     const stack = this.el.comboStack;
     if (n < 2) {
-      stack.classList.remove('on');
+      stack.classList.remove('on', 'fever', 'pop-a', 'pop-b');
       return;
     }
     this.el.comboNumber.textContent = n;
@@ -170,21 +271,29 @@ export class HUD {
   }
 
   /**
+   * Callers anchor popups above the drum, where the next note still has to be
+   * read. They are dropped onto its near lip, which a note never reaches.
+   *
    * @param {string} cls perfect|great|good|miss|curinga
    * @param {number} lateness -1 early, +1 late, 0 no sub-label
    */
   popup(text, cls, x, y, lateness = 0) {
     const p = this._pool[this._poolIdx];
     this._poolIdx = (this._poolIdx + 1) % POOL;
-    p.inner.textContent = text;
-    if (lateness) {
-      const u = document.createElement('u');
-      u.textContent = t(lateness < 0 ? 'timing.early' : 'timing.late');
-      p.inner.appendChild(u);
+    // The newest verdict replaces the one it would land on.
+    const now = performance.now();
+    for (const o of this._pool) {
+      if (o.until > now && Math.abs(o.x - x) < 60 && Math.abs(o.y - y) < 20) {
+        o.until = 0;
+        o.node.className = 'popup';
+      }
     }
+    p.x = x; p.y = y; p.until = now + POPUP_MS;
+    p.inner.textContent = text;
+    p.inner.dataset.when = lateness ? t(lateness < 0 ? 'timing.early' : 'timing.late') : '';
     p.flip = !p.flip;
     p.node.className = `popup p-${cls} ${p.flip ? 'go-a' : 'go-b'}`;
-    p.node.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+    p.node.style.transform = `translate3d(${x.toFixed(1)}px, ${(y + POPUP_DROP).toFixed(1)}px, 0)`;
   }
 
   /** Feed the peripheral timing meter. `d` is signed ms (negative = early). */
@@ -206,15 +315,17 @@ export class HUD {
     if (on !== pad.cue) { pad.el.classList.toggle('cue', on); pad.cue = on; }
     if (hot !== pad.hot) { pad.el.classList.toggle('hot', hot); pad.hot = hot; }
     if (locked !== pad.locked) { pad.el.classList.toggle('locked', locked); pad.locked = locked; }
-    // The collar's position IS the countdown, so unlike the classes above it has
-    // to be written continuously. Quantised to 2% steps: below that nothing is
-    // visible on a phone and every write costs a style recalc.
-    const q = Math.round(cueGlow * 50) / 50;
-    if (q !== pad.lead) { pad.el.style.setProperty('--cue', q); pad.lead = q; }
-    const cdQ = Math.round(cooldown * 100) / 100;
+    // The collar closing on the pad IS the countdown: it touches as the cue lands.
+    const q = hot ? 1 : Math.round(cueGlow * 50) / 50;
+    if (q !== pad.lead) {
+      pad.lead = q;
+      pad.collar.style.transform = `scale(${(1 + (1 - q) * 0.42).toFixed(2)})`;
+      pad.collar.style.opacity = q > 0.02 ? (0.35 + q * 0.65).toFixed(2) : '0';
+    }
+    const cdQ = Math.round(cooldown * 50) / 50;
     if (cdQ !== pad.cdVal) {
       pad.cdVal = cdQ;
-      pad.cd.style.transform = `scaleX(${cdQ.toFixed(2)})`;
+      pad.veil.style.transform = `scaleY(${cdQ.toFixed(2)})`;
     }
   }
 
@@ -243,25 +354,19 @@ export class HUD {
     }
 
     this._galera = lerp(this._galera, state.galera, Math.min(1, dt * 9));
-    if (state.mult !== this._mult) { this._multPulse = 1; this._mult = state.mult; }
+    if (state.mult !== this._mult) {
+      this._multPulse = 1;
+      this._mult = state.mult;
+      this._multText = `×${state.mult % 1 === 0 ? state.mult : state.mult.toFixed(1)}`;
+    }
     this._multPulse = Math.max(0, this._multPulse - dt * 3);
 
-    /* Wildcard boost. The raw fraction arrives every frame but _draw is capped
-       at 30 Hz, so the sweep is damped here or it steps visibly on a phone.
-       The damping has to be one-way: a fresh bank jumps the value from ~0 to 1
-       and a lerp would spend half a second CRAWLING the ring up, which reads as
-       "filling" — the opposite of what just happened. Any upward jump therefore
-       snaps. Downward is the boost draining, and that is what wants smoothing.
-       `?? 0` because Game.js may not be feeding boostFrac yet; the ring then
-       simply never appears, which is safe. */
-    const bf = clamp(state.boostFrac ?? 0, 0, 1);
+    // One-way damping: a fresh boost snaps the ring full, draining is smoothed.
+    const bf = clamp(state.boostFrac, 0, 1);
     if (bf > this._boost) this._boost = bf;
     else this._boost = lerp(this._boost, bf, Math.min(1, dt * 14));
-    // A lerp only ever approaches zero, and this ring is required to vanish.
     if (this._boost < 0.004) this._boost = 0;
 
-    // The halo lights instantly with the pad and fades out over ~0.45 s, so the
-    // readout cools down instead of blinking off the frame the boost expires.
     this._boostGlow = state.boost ? 1 : Math.max(0, this._boostGlow - dt * 2.2);
 
     for (let i = 0; i < this._timingAge.length; i++) {
@@ -285,235 +390,285 @@ export class HUD {
   }
 
   _draw(state) {
+    const geo = this._geo;
+    if (!geo) return;
+    if (!this._art || this._art.key !== state.color1 || this._art.lang !== locale()) this._buildArt(state.color1, state.color2);
     const c = this.ctx;
-    const W = this.w, H = this.h;
-    c.clearRect(0, 0, W, H);
-
-    /* ---------------- GALERA meter (left rail) ---------------- */
-    const safeT = 74;
-    const barX = 15;
-    const barTop = safeT + 34;
-    const barBot = H * 0.60;
-    const barH = Math.max(90, barBot - barTop);
-    const barW = 7;
-    const g = clamp(this._galera, 0, 1);
-
-    c.save();
-    c.globalAlpha = 0.9;
-    // track
-    c.fillStyle = 'rgba(255,255,255,0.10)';
-    this._roundRect(c, barX, barTop, barW, barH, barW / 2);
-    c.fill();
-
-    // fill
-    const fh = barH * g;
-    const grad = c.createLinearGradient(0, barTop + barH, 0, barTop);
-    grad.addColorStop(0, state.color2);
-    grad.addColorStop(0.55, state.color1);
-    grad.addColorStop(1, g > 0.86 ? '#ffe08a' : state.color1);
-    c.fillStyle = grad;
-    this._roundRect(c, barX, barTop + barH - fh, barW, fh, barW / 2);
-    c.fill();
-
-    // hot cap + danger pulse
-    if (g > 0.02) {
-      c.shadowColor = state.color1;
-      c.shadowBlur = 14 + state.pulse * 16;
-      c.fillStyle = g > 0.86 ? '#fff2c0' : '#ffffff';
-      c.fillRect(barX - 1.5, barTop + barH - fh - 1.5, barW + 3, 3);
-      c.shadowBlur = 0;
-    }
-    if (g < 0.25) {
-      c.globalAlpha = 0.35 + 0.35 * Math.sin(state.time * 8);
-      c.strokeStyle = '#ff4455';
-      c.lineWidth = 2;
-      this._roundRect(c, barX - 3, barTop - 3, barW + 6, barH + 6, (barW + 6) / 2);
-      c.stroke();
-      c.globalAlpha = 0.9;
-    }
-
-    // label
-    c.restore();
-    c.save();
-    c.translate(barX + barW / 2 + 12, barTop + barH + 16);
-    c.fillStyle = 'rgba(255,255,255,.45)';
-    c.font = '700 8px system-ui, sans-serif';
-    c.textAlign = 'left';
-    c.letterSpacing = '2px';
-    c.fillText('GALERA', -13, 0);
-    c.fillStyle = g > 0.86 ? '#ffe08a' : 'rgba(255,255,255,.8)';
-    c.font = '700 12px system-ui, sans-serif';
-    c.fillText(`${Math.round(g * 100)}%`, -13, 14);
-    c.restore();
-
-    /* ---------------- multiplier ring (bottom-left) ---------------- */
-    const mx = barX + 20;
-    const my = H * 0.60 + 74;
-    const r = 22 + this._multPulse * 4;
-    const mult = state.mult;
-    const frac = clamp(state.comboFrac, 0, 1);
-    const boost = this._boost;      // damped remainder of the wildcard, 0 = none live
-    const glow = this._boostGlow;   // halo envelope; outlives `boost` by ~0.45 s
-    const lit = glow > 0.004;
-
-    c.save();
-    c.translate(mx, my);
-
-    /* The halo. A wildcard is the biggest thing that happens to this readout and
-       the only tell used to be a colour swap on a 4 px arc, which nobody sees
-       with their eyes forty units up the highway. It breathes on state.pulse —
-       the same beat envelope the rest of the frame is already animating off, so
-       it swells WITH the bateria — over a faster tremor that keeps it alive
-       between beats. One gradient and one fill: the cheapest bloom Canvas2D
-       has, and the galera bar above already builds a gradient per draw at this
-       same capped 30 Hz, so it costs what the HUD already spends. */
-    if (lit) {
-      const breathe = clamp(0.52 + 0.22 * Math.sin(state.time * 7.4) + 0.34 * (state.pulse || 0), 0, 1);
-      // The run-out flash drives the halo too, so the whole readout throbs when
-      // the clock is nearly out, not just the ring that is measuring it.
-      const flare = boost > 0 && boost < 0.15 ? 0.5 + 0.5 * Math.sin(state.time * 18) : 0;
-      const halo = glow * (breathe + flare * 0.55);
-      const hr = r * 1.95;
-      const hg = c.createRadialGradient(0, 0, r * 0.1, 0, 0, hr);
-      hg.addColorStop(0, `rgba(255,214,110,${(0.30 * halo).toFixed(3)})`);
-      hg.addColorStop(0.55, `rgba(255,186,58,${(0.11 * halo).toFixed(3)})`);
-      hg.addColorStop(1, 'rgba(255,170,40,0)');
-      c.fillStyle = hg;
-      c.beginPath(); c.arc(0, 0, hr, 0, Math.PI * 2); c.fill();
-    }
-
-    c.lineWidth = 4;
-    c.strokeStyle = 'rgba(255,255,255,.12)';
-    c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke();
-
-    c.strokeStyle = state.boost ? '#ffce4d' : state.color1;
-    c.lineCap = 'round';
-    c.shadowColor = state.boost ? '#ffce4d' : state.color1;
-    c.shadowBlur = 10 + this._multPulse * 20 + glow * 12;
-    c.beginPath();
-    c.arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
-    c.stroke();
-    c.shadowBlur = 0;
-
-    /* The boost's own clock: drawn OVER the combo arc and 6 px outside it, so
-       the pair read as two different facts at a glance — the inner ring is how
-       far your combo has come, the outer one is how much wildcard is left.
-       Full circle the instant the pad fires, sweeping clockwise from 12 like
-       the arc under it. r + 6 with a 3 px stroke is as wide as this can go and
-       stay on canvas: the readout sits 35 px in from the left edge and r itself
-       grows 4 px whenever the multiplier changes. */
-    if (boost > 0) {
-      const rb = r + 6;
-      // Last ~15% — 1.5 s of a 10 s boost, two bars at 96 bpm. Enough warning
-      // to spend the multiplier, not so much that it nags.
-      const flash = boost < 0.15 ? 0.5 + 0.5 * Math.sin(state.time * 18) : 0;
-
-      // The track is the one part with no arc to run out of, so it is faded by
-      // hand over the last eighth; the sweep itself just shrinks to nothing.
-      c.globalAlpha = Math.min(1, boost * 8);
-      c.lineWidth = 2.5;
-      c.strokeStyle = 'rgba(255,215,102,0.18)';
-      c.beginPath(); c.arc(0, 0, rb, 0, Math.PI * 2); c.stroke();
-      c.globalAlpha = 1;
-
-      c.lineCap = 'round';
-      c.lineWidth = 3 + flash * 1.5;
-      c.strokeStyle = flash > 0.5 ? BOOST_HOT : BOOST_GOLD;
-      c.shadowColor = BOOST_GOLD;
-      c.shadowBlur = 7 + flash * 15;
-      c.beginPath();
-      c.arc(0, 0, rb, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * boost);
-      c.stroke();
-      c.shadowBlur = 0;
-    }
-
-    if (lit) {
-      // Gold and lit from inside, so the number itself says "boosted" even in
-      // the frames where the rings are behind a burst of particles.
-      c.fillStyle = '#fff7db';
-      c.shadowColor = 'rgba(255,206,77,0.9)';
-      c.shadowBlur = 6 + 12 * glow;
-    } else {
-      c.fillStyle = '#fff';
-    }
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.font = `800 ${17 + this._multPulse * 5}px system-ui, sans-serif`;
-    c.fillText(`×${mult % 1 === 0 ? mult : mult.toFixed(1)}`, 0, 1);
-    c.restore();
-
-    /* ---------------- fever ring ---------------- */
-    if (state.fever) {
-      c.save();
-      c.globalAlpha = 0.16 + 0.1 * Math.sin(state.time * 9);
-      c.strokeStyle = '#ffce4d';
-      c.lineWidth = 3;
-      c.strokeRect(2, 2, W - 4, H - 4);
-      c.restore();
-    }
-
-    /* ---------------- timing meter ----------------
-       Sits just under the judgment line, in the dead road area the highway
-       shader deliberately darkens. Peripheral vision picks up the drift long
-       before the player could consciously read a number, which is the whole
-       point: it teaches you that you are creeping late before it costs a combo. */
-    this._drawTimingMeter(c, W, H, state);
+    c.clearRect(0, geo.y0, geo.x1, geo.y1 - geo.y0);
+    this._drawMast(c, geo, state);
+    this._drawMultiplier(c, geo, state);
+    this._drawTimingMeter(c, geo, state);
   }
 
-  _drawTimingMeter(c, W, H, state) {
-    const barW = Math.min(210, W * 0.56);
-    const x0 = (W - barW) / 2;
-    const y0 = H * 0.815;
-    const half = barW / 2;
+  /** The crowd's life bar: a festival mast that lights chevron by chevron. */
+  _drawMast(c, geo, state) {
+    const art = this._art, { dpr } = this;
+    const g = clamp(this._galera, 0, 1);
+    const x = geo.mastX, y = geo.mastY, W = MAST.w, H = geo.mastH;
+    const danger = g < DANGER_AT;
+    const high = g >= FEVER_AT - 0.005;
+    const blink = !danger || this._still.matches ? 1 : 0.5 + 0.5 * Math.sin(state.time * 9);
 
+    if (danger) {
+      c.globalAlpha = 0.45 + 0.55 * blink;
+      c.drawImage(art.alarm, x - 20, y + H - MAST.foot - 118, 80, 170);
+      c.globalAlpha = 1;
+    }
+    c.drawImage(art.mast, x, y, W, H);
+
+    const lit = danger ? art.low : high ? art.high : art.mid;
+    const run = H - MAST.top - MAST.foot;
+    const from = MAST.top + run * (1 - g);
+    if (danger) c.globalAlpha = 0.55 + 0.45 * blink;
+    c.drawImage(lit, 0, from * dpr, W * dpr, (H - from) * dpr, x, y + from, W, H - from);
+    if (high) c.drawImage(lit, 0, 0, W * dpr, MAST.top * dpr, x, y, W, MAST.top);
+    c.globalAlpha = 1;
+
+    const pct = Math.round(g * 100);
+    if (pct !== this._pct) { this._pct = pct; this._pctText = `${pct}%`; }
+    c.font = PCT_FONT;
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    c.fillStyle = high ? INK : PAPER;
+    c.fillText(this._pctText, x + MAST.cx + 7, y + H - 21);
+  }
+
+  /** The multiplier: a drum head whose 25 studs light one per hit. */
+  _drawMultiplier(c, geo, state) {
+    const art = this._art, { r } = geo;
+    const boost = this._boost, glow = this._boostGlow;
+    const S = art.drumSize;
+    const beads = Math.round(clamp(state.comboFrac, 0, 1) * BEADS);
+    // last stretch of the wildcard: the ring and the halo throb together
+    const flare = boost > 0 && boost < 0.15 && !this._still.matches ? 0.5 + 0.5 * Math.sin(state.time * 18) : 0;
+
+    c.save();
+    c.translate(geo.mx, geo.my);
+    const k = 1 + this._multPulse * 0.2;
+    c.scale(k, k);
+
+    if (glow > 0.004) {
+      c.globalAlpha = Math.min(1, glow * (0.6 + 0.3 * (state.pulse || 0) + 0.4 * flare));
+      c.drawImage(art.halo, -r * 2.1, -r * 2.1, r * 4.2, r * 4.2);
+      c.globalAlpha = 1;
+    }
+    c.drawImage(art.drum, -S / 2, -S / 2, S, S);
+    if (glow > 0.004) {
+      c.globalAlpha = glow;
+      c.drawImage(art.drumGold, -S / 2, -S / 2, S, S);
+      c.globalAlpha = 1;
+    }
+
+    c.lineCap = 'round';
+    if (beads > 0) {
+      c.setLineDash(geo.dash);
+      c.lineWidth = r * 0.17;
+      c.strokeStyle = glow > 0.5 ? GOLD_HI : state.color2;
+      c.beginPath();
+      c.arc(0, 0, r, TOP, TOP + (TAU * (beads - 0.4)) / BEADS);
+      c.stroke();
+      c.setLineDash(SOLID);
+    }
+
+    // How much wildcard is left: a solid band outside the studs.
+    if (boost > 0) {
+      const rb = r * 1.33;
+      c.lineWidth = 3.5 + flare * 1.5;
+      c.strokeStyle = flare > 0.5 ? GOLD_HI : GOLD;
+      c.beginPath();
+      c.arc(0, 0, rb, TOP, TOP + TAU * boost);
+      c.stroke();
+    }
+
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    c.font = this._multText.length > 3 ? art.multFontSmall : art.multFont;
+    c.fillStyle = glow > 0.5 ? INK : PAPER;
+    c.fillText(this._multText, -r * 0.03, r * 0.31);
+    c.restore();
+  }
+
+  /**
+   * Recent hits against the beat, in the dead road under the drums: peripheral
+   * vision picks up a drift long before it costs a combo.
+   */
+  _drawTimingMeter(c, geo, state) {
     let any = false;
     for (let i = 0; i < this._timingAge.length; i++) {
       if (this._timingAge[i] < 2.2) { any = true; break; }
     }
     if (!any) return;
 
-    c.save();
-    // track
-    c.globalAlpha = 0.30;
-    c.fillStyle = 'rgba(255,255,255,0.16)';
-    c.fillRect(x0, y0, barW, 1.5);
-    // window guides: PERFECT band, then GREAT band
+    const barW = geo.meterW, half = barW / 2, mid = this.w / 2, y0 = geo.meterY;
     const px = (half * 48) / this.missWindowMs;
     const gx = (half * 92) / this.missWindowMs;
-    c.fillStyle = 'rgba(255,255,255,0.10)';
-    c.fillRect(x0 + half - gx, y0 - 3, gx * 2, 7);
-    c.fillStyle = state.color1;
-    c.globalAlpha = 0.22;
-    c.fillRect(x0 + half - px, y0 - 4, px * 2, 9);
-    // centre line
-    c.globalAlpha = 0.75;
-    c.fillStyle = '#fff';
-    c.fillRect(x0 + half - 0.75, y0 - 6, 1.5, 13);
 
-    // ticks
+    c.globalAlpha = 0.28;
+    c.fillStyle = PAPER;
+    c.fillRect(mid - half, y0 - 0.75, barW, 1.5);
+    c.fillRect(mid - gx, y0 - 3, 1.5, 6);
+    c.fillRect(mid + gx - 1.5, y0 - 3, 1.5, 6);
+    c.globalAlpha = 0.34;
+    c.fillStyle = state.color1;
+    c.fillRect(mid - px, y0 - 2.5, px * 2, 5);
+    c.globalAlpha = 0.9;
+    c.fillStyle = PAPER;
+    c.beginPath();
+    c.moveTo(mid, y0 - 5); c.lineTo(mid + 4, y0); c.lineTo(mid, y0 + 5); c.lineTo(mid - 4, y0);
+    c.fill();
+
     for (let i = 0; i < this._timing.length; i++) {
       const age = this._timingAge[i];
       if (age >= 2.2) continue;
       const d = clamp(this._timing[i], -this.missWindowMs, this.missWindowMs);
-      const tx = x0 + half + (d / this.missWindowMs) * half;
-      const a = clamp(1 - age / 2.2, 0, 1);
+      const tx = mid + (d / this.missWindowMs) * half;
+      const a = 1 - age / 2.2;
       const ad = Math.abs(d);
       c.globalAlpha = a * 0.9;
-      c.fillStyle = ad <= 48 ? '#fff3b0' : ad <= 92 ? '#9ff5c6' : '#b9c6ff';
-      c.fillRect(tx - 1, y0 - 5 - a * 2, 2, 11 + a * 4);
+      c.fillStyle = TICK_COLORS[ad <= 48 ? 0 : ad <= 92 ? 1 : 2];
+      c.fillRect(tx - 1, y0 - 4 - a * 3, 2, 8 + a * 6);
     }
-    c.restore();
+    c.globalAlpha = 1;
   }
 
-  _roundRect(c, x, y, w, h, r) {
-    const rr = Math.min(r, w / 2, h / 2);
-    c.beginPath();
-    c.moveTo(x + rr, y);
-    c.arcTo(x + w, y, x + w, y + h, rr);
-    c.arcTo(x + w, y + h, x, y + h, rr);
-    c.arcTo(x, y + h, x, y, rr);
-    c.arcTo(x, y, x + w, y, rr);
-    c.closePath();
+  /* ------------------------------------------------------------------ */
+  /* gauge art, painted once per side and size                           */
+  /* ------------------------------------------------------------------ */
+
+  _sprite(w, h, paint) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(w * this.dpr);
+    canvas.height = Math.ceil(h * this.dpr);
+    const g = canvas.getContext('2d');
+    g.scale(this.dpr, this.dpr);
+    paint(g, w, h);
+    return canvas;
+  }
+
+  _buildArt(c1, c2) {
+    const { r, mastH } = this._geo;
+    const side = document.body.dataset.side === 'caprichoso' ? 'caprichoso' : 'garantido';
+    const ice = side === 'caprichoso';
+    const trim = ice ? ['#f4f9ff', '#9dbdea', '#4d6fa6'] : ['#ffe9ae', '#e2a23a', '#8a5317'];
+    const deep = ice ? '#06204d' : '#5c0612';
+    const emblem = EMBLEMS[side];
+    const { w: W, cx, pole, crest, top, foot } = MAST;
+    const bottom = mastH - foot;
+    const metal = (g, y0, y1) => {
+      const m = g.createLinearGradient(0, y0, 0, y1);
+      m.addColorStop(0, trim[0]); m.addColorStop(0.5, trim[1]); m.addColorStop(1, trim[2]);
+      return m;
+    };
+    const chevrons = (g) => {
+      g.beginPath();
+      const a = pole / 2 - 3;
+      for (let y = bottom - 14; y > top - 8; y -= 12) {
+        g.moveTo(cx - a, y + 6); g.lineTo(cx, y); g.lineTo(cx + a, y + 6);
+        g.lineTo(cx + a, y + 14); g.lineTo(cx, y + 8); g.lineTo(cx - a, y + 14);
+        g.closePath();
+      }
+    };
+    const inPole = (g) => {
+      g.beginPath();
+      g.rect(cx - pole / 2 + 2, top + 1, pole - 4, bottom - top - 1);
+      g.clip();
+    };
+    const plaque = (g, grow) => {
+      const x0 = 2 - grow, x1 = 52 + grow, y0 = bottom + 1 - grow, y1 = bottom + 27 + grow, s = 6;
+      g.beginPath();
+      g.moveTo(x0 + s, y0); g.lineTo(x1 - s, y0); g.lineTo(x1, y0 + s); g.lineTo(x1, y1 - s);
+      g.lineTo(x1 - s, y1); g.lineTo(x0 + s, y1); g.lineTo(x0, y1 - s); g.lineTo(x0, y0 + s);
+      g.closePath();
+    };
+    const label = t('fx.crowd');
+
+    const mast = this._sprite(W, mastH, (g) => {
+      // pole
+      g.fillStyle = INK;
+      g.fillRect(cx - pole / 2 - 2, top - 4, pole + 4, bottom - top + 6);
+      g.fillStyle = metal(g, top, bottom);
+      g.fillRect(cx - pole / 2 - 0.5, top - 3, pole + 1, bottom - top + 5);
+      g.fillStyle = ice ? '#050d1f' : '#14040a';
+      g.fillRect(cx - pole / 2 + 1, top - 1.5, pole - 2, bottom - top + 2);
+      g.save(); inPole(g); chevrons(g);
+      g.fillStyle = ice ? 'rgba(150,190,255,.20)' : 'rgba(255,170,150,.19)';
+      g.fill(); g.restore();
+      // the fever mark
+      const fy = top + (bottom - top) * (1 - FEVER_AT);
+      g.fillStyle = INK;
+      g.beginPath(); g.moveTo(cx + 9, fy); g.lineTo(cx + 15, fy - 6); g.lineTo(cx + 21, fy); g.lineTo(cx + 15, fy + 6); g.fill();
+      g.fillStyle = GOLD;
+      g.beginPath(); g.moveTo(cx + 11, fy); g.lineTo(cx + 15, fy - 4); g.lineTo(cx + 19, fy); g.lineTo(cx + 15, fy + 4); g.fill();
+      // crest
+      g.translate(cx, crest);
+      g.fillStyle = INK; g.beginPath(); g.arc(0, 0, 14.5, 0, TAU); g.fill();
+      g.fillStyle = metal(g, -13, 13); g.beginPath(); g.arc(0, 0, 13, 0, TAU); g.fill();
+      g.fillStyle = deep; g.beginPath(); g.arc(0, 0, 11, 0, TAU); g.fill();
+      emblem(g, 7); g.fillStyle = c1; g.fill();
+    });
+
+    const litMast = (from, to, plate, plateEdge, ink) => this._sprite(W, mastH, (g) => {
+      const f = g.createLinearGradient(0, bottom, 0, top);
+      f.addColorStop(0, from); f.addColorStop(1, to);
+      g.save(); inPole(g); chevrons(g); g.fillStyle = f; g.fill();
+      g.globalAlpha = 0.35; g.fillStyle = '#fff';
+      g.fillRect(cx - pole / 2 + 2, top, 2.5, bottom - top);
+      g.restore();
+      plaque(g, 1.5); g.fillStyle = INK; g.fill();
+      plaque(g, 0); g.fillStyle = plateEdge || metal(g, bottom, bottom + 27); g.fill();
+      plaque(g, -1.5); g.fillStyle = plate; g.fill();
+      g.font = `8.5px ${FACE}`;
+      g.textAlign = 'center';
+      g.lineWidth = 2.5; g.lineJoin = 'round'; g.strokeStyle = INK;
+      g.strokeText(label.toUpperCase(), cx + 7, bottom + 38);
+      g.fillStyle = ink;
+      g.fillText(label.toUpperCase(), cx + 7, bottom + 38);
+      // crest, shown only while the crowd is at its peak
+      g.translate(cx, crest);
+      g.fillStyle = GOLD; g.beginPath(); g.arc(0, 0, 13, 0, TAU); g.fill();
+      g.fillStyle = GOLD_HI; g.beginPath(); g.arc(0, 0, 11, 0, TAU); g.fill();
+      emblem(g, 8); g.fillStyle = c1; g.fill();
+    });
+
+    const S = r * 3.2;
+    const drum = (rim, skin, studs) => this._sprite(S, S, (g) => {
+      g.translate(S / 2, S / 2);
+      g.fillStyle = INK; g.globalAlpha = 0.85;
+      g.beginPath(); g.arc(0, 0, r * 1.2, 0, TAU); g.fill();
+      g.globalAlpha = 1;
+      g.fillStyle = rim(g); g.beginPath(); g.arc(0, 0, r * 0.84, 0, TAU); g.fill();
+      g.fillStyle = skin(g); g.beginPath(); g.arc(0, 0, r * 0.76, 0, TAU); g.fill();
+      g.setLineDash(this._geo.dash);
+      g.lineCap = 'round'; g.lineWidth = r * 0.13; g.strokeStyle = studs;
+      g.beginPath(); g.arc(0, 0, r, TOP, TOP + TAU * 0.99); g.stroke();
+    });
+    const radial = (g, inner, outer) => {
+      const m = g.createRadialGradient(-r * 0.25, -r * 0.3, 0, 0, 0, r * 0.8);
+      m.addColorStop(0, inner); m.addColorStop(1, outer);
+      return m;
+    };
+    const glow = (rgb, a) => (g, w, h) => {
+      g.translate(w / 2, h / 2); g.scale(w / 2, h / 2);
+      const m = g.createRadialGradient(0, 0, 0.1, 0, 0, 1);
+      m.addColorStop(0, `rgba(${rgb},${a})`); m.addColorStop(0.5, `rgba(${rgb},${a * 0.35})`); m.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = m; g.fillRect(-1, -1, 2, 2);
+    };
+
+    this._art = {
+      key: c1,
+      lang: locale(),
+      mast,
+      high: litMast('#ff9d2a', '#fff0b4', GOLD, GOLD_HI, GOLD),
+      mid: litMast(c1, c2, ice ? '#0a2f66' : '#7a0a1a', null, PAPER),
+      low: litMast(ALARM, '#fff', ALARM, '#fff', '#ff8d98'),
+      alarm: this._sprite(80, 170, glow('255,30,50', 0.75)),
+      halo: this._sprite(r * 4.2, r * 4.2, glow('255,196,70', 0.8)),
+      drumSize: S,
+      drum: drum((g) => metal(g, -r, r), (g) => radial(g, ice ? '#12509e' : '#a11426', ice ? '#041433' : '#2c040b'), 'rgba(255,255,255,.26)'),
+      drumGold: drum(() => GOLD_HI, (g) => radial(g, '#ffe9a0', GOLD), 'rgba(255,206,77,.4)'),
+      multFont: `${(r * 0.92).toFixed(1)}px ${FACE}`,
+      multFontSmall: `${(r * 0.66).toFixed(1)}px ${FACE}`,
+    };
   }
 
   reset() {
