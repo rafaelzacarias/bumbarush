@@ -381,7 +381,7 @@ void main(){
     col = mix(col, vec3(1.0), fill(length(g - vec2(-0.2, 0.26)) - 0.19));
     float beats = abs(fract((uBeat + 1.5) * 0.125) - 0.5) * 8.0;
     float lid = uv.y - mix(-0.75, 0.70, smoothstep(0.05, 0.2, beats)) + 0.22 * uv.x * uv.x;
-    col = mix(col, mix(uCoat, uShade, 0.25), fill(-lid));
+    col = mix(col, mix(uCoat, uSkin, 0.5), fill(-lid));
     col = mix(col, vec3(0.012), fill(abs(lid) - 0.09) + fill(0.92 - r));
     glow = col * 0.2;
     gloss = 0.0;
@@ -418,7 +418,7 @@ void main(){
     col = mix(uTrim * 0.30, uMetal * 0.75, fill(uv.y - 0.22) + fill(abs(uv.y - 1.42) - 0.09));
     col *= 1.0 - smoothstep(1.5, 2.3, uv.y);
     float on = step(0.5, fract((floor(uv.x) + floor(uBeat)) * 0.5));
-    glow = uKey * fill(length(vec2((fract(uv.x) - 0.5) * 1.25, uv.y - 0.82)) - 0.22) * mix(0.16, 0.62, on);
+    glow = uMetal * fill(length(vec2((fract(uv.x) - 0.5) * 1.25, uv.y - 0.82)) - 0.18) * mix(0.14, 0.48, on);
   } else {                                /* tuft */
     col = uTrim;
   }
