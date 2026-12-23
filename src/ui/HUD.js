@@ -430,7 +430,7 @@ export class HUD {
     c.textAlign = 'center';
     c.textBaseline = 'alphabetic';
     c.fillStyle = high ? INK : PAPER;
-    c.fillText(this._pctText, x + MAST.cx + 7, y + H - 19.5);
+    c.fillText(this._pctText, x + MAST.cx + 7, y + H - 21);
   }
 
   /** The multiplier: a drum head whose 25 studs light one per hit. */
