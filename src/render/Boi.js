@@ -225,7 +225,7 @@ const LOOKS = {
     uStar: 1,
     uCoat: [0.060, 0.074, 0.115], uShade: [0.012, 0.020, 0.050], uSkin: [0.20, 0.24, 0.34],
     uHorn: [0.66, 0.72, 0.80], uTip: [0.06, 0.30, 0.66],
-    uTrim: [0.02, 0.22, 0.80], uMetal: [0.66, 0.78, 0.92], uCloth: [0.74, 0.80, 0.88],
+    uTrim: [0.025, 0.25, 0.80], uMetal: [0.66, 0.78, 0.92], uCloth: [0.74, 0.80, 0.88],
     uKey: [0.90, 0.96, 1.0], uRim: [0.36, 0.72, 1.0], uGlow: [0.03, 0.16, 0.42], uIris: [0.02, 0.22, 0.62],
     uSatin: 0.55,
   },
@@ -340,7 +340,7 @@ void main(){
   vec3 badgeCol = uTrim;
 
   /* the heart or star: big on the forehead, small on every other skirt panel */
-  vec2 at = vec2(uv.x, uv.y - 2.3) / 2.35;
+  vec2 at = vec2(uv.x, uv.y - 2.2) / 2.35;
   float size = 2.35;
   if (part > 5.5) {
     at = vec2((fract(uv.x * 0.5) - 0.5) * 2.7, (0.31 - uv.y) * 4.3);
@@ -358,7 +358,8 @@ void main(){
     col = mix(col, uMetal, fill(uv.y - 0.38));
   } else if (part < 1.5) {                /* head */
     col = mix(col, uMetal, fill(d - 0.22));
-    col = mix(col, uTrim * (0.82 + 0.3 * uPulse), badge);
+    vec3 e = uTrim + 0.10 * smoothstep(0.1, 0.6, at.y - at.x * 0.7);
+    col = mix(col, e * (0.86 + 0.24 * uPulse), badge);
     satin = 1.0 - fill(d - 0.22);
     gloss *= satin;
   } else if (part < 2.5) {                /* horn */
@@ -404,9 +405,12 @@ void main(){
     ao *= 0.62 + 0.38 * smoothstep(-1.0, 0.6, s);
     ao = max(ao, 0.42);
   } else if (part < 7.5) {                /* ruff */
-    col = mix(uTrim, uCloth, step(0.5, fract(uv.x * 0.5)));
-    col = mix(col, uMetal, fill(0.86 - uv.y) + fill(uv.y - 0.12));
-    ao *= 0.7 + 0.3 * cos(uv.x * 6.2831853);
+    float petal = abs(fract(uv.x * 0.5) - 0.5) * 2.0;
+    float tip = uv.y - 0.60 - 0.12 * petal;
+    col = mix(uTrim, uCloth, fill(-tip));
+    col = mix(col, uMetal, fill(abs(tip) - 0.045) + fill(uv.y - 0.14));
+    col = mix(col, uMetal, fill(length(vec2(petal * 0.5, (uv.y - 0.42) * 1.5)) - 0.15));
+    ao *= 0.78 + 0.22 * cos(petal * 3.14159265);
   } else if (part < 8.5) {                /* stage */
     col = mix(uTrim * 0.30, uMetal * 0.75, fill(uv.y - 0.22) + fill(abs(uv.y - 1.42) - 0.09));
     col *= 1.0 - smoothstep(1.5, 2.3, uv.y);
@@ -420,6 +424,8 @@ void main(){
   float key = clamp(dot(n, vec3(-0.50, 0.56, 0.66)) * 0.62 + 0.38, 0.0, 1.0);
   key *= key;
   float edge = 1.0 - clamp(n.z, 0.0, 1.0);
+  // There is no MSAA here: a darker last pixel hides the stair-steps.
+  float ink = smoothstep(0.0, 0.32, n.z);
   float rim = edge * edge * mix(edge, 1.0, uSatin) * (0.35 + 0.65 * smoothstep(-0.5, 0.6, n.y + abs(n.x) * 0.5));
   float spec = pow(clamp(dot(n, vec3(-0.274, 0.307, 0.911)), 0.0, 1.0), 14.0);
 
@@ -431,7 +437,8 @@ void main(){
   float chroma = 1.0 - min(min(lit.r, lit.g), lit.b) / peak;
   lit *= mix(1.0, min(1.0, 0.58 / peak), smoothstep(0.35, 0.8, chroma));
   lit += uKey * (spec * gloss * 0.42 + satin * uSatin * 0.12 * smoothstep(0.3, 1.0, key)) * ao;
-  lit += uRim * rim * (0.60 + 0.25 * uHype + 0.2 * uPulse) * (0.4 + 0.6 * ao);
+  lit += uRim * rim * (0.66 + 0.26 * uHype + 0.2 * uPulse) * (0.4 + 0.6 * ao);
+  lit *= 0.42 + 0.58 * ink;
   gl_FragColor = vec4(min(lit + glow, 1.0), 1.0);
 }
 `;
