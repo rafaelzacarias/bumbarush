@@ -80,7 +80,7 @@ export class ArenaFloor {
           wave *= wave;
           wave *= wave * smoothstep(95.0, 40.0, depth);
           float power = 0.72 + 0.28 * uHype;
-          float dusk = 1.0 - smoothstep(-5.0, 4.5, z - ${JUDGE_Z.toFixed(1)}) * 0.93;
+          float dusk = 1.0 - smoothstep(-4.0, 5.5, z - ${JUDGE_Z.toFixed(1)}) * 0.90;
           dusk *= (1.0 - 0.75 * bank);
           vLight.rgb = (u_amb + u_key * (0.18 + 0.62 * pool * pool + wave * 0.30 * uHype) * power) * dusk;
           vLight.a = smoothstep(26.0, 92.0, depth);
@@ -126,8 +126,8 @@ export class ArenaFloor {
           at = vec2(at.x * cos(a) + at.y * sin(a), at.y * cos(a) - at.x * sin(a));
           float fd = max(abs(at.x) - 0.17, abs(at.y) - 0.10);
           float fw = wx * 3.1 + 0.02;
-          float flake = cover(fd, fw) * step(h, 0.46) * (1.0 - vLight.a) * smoothstep(0.30, 0.10, fw);
-          ground = mix(ground, mix(u_flakeA, u_flakeB, step(0.23, h)), flake * mix(0.85, 0.6, u_wet));
+          float flake = cover(fd, fw) * step(h, 0.56) * (1.0 - vLight.a) * smoothstep(0.30, 0.10, fw);
+          ground = mix(ground, mix(u_flakeA, u_flakeB, step(0.28, h)), flake * mix(0.85, 0.6, u_wet));
 
           /* woven border: concentric diamonds between two rules */
           float b = abs(edge - 0.62) / 0.30;
@@ -150,12 +150,11 @@ export class ArenaFloor {
           vec3 col = albedo * light * foot;
 
           /* the boards, mirrored in the wet floor */
-          float r = x + (n - 0.5) * 0.16;
-          float mirror = smoothstep(4.60, 4.95, r) * smoothstep(5.52, 5.25, r);
-          float gloss = u_wet * (0.25 + 0.75 * puddle) * (1.0 - band);
-          col *= 1.0 - u_wet * puddle * (1.0 - band) * 0.45;
-          col = mix(col, vBoard * 0.46, mirror * gloss * 0.80);
-          col += vLight.rgb * gloss * puddle * 0.06 * shade;
+          float r = x + (n - 0.5) * 0.10 + 0.035 * sin(z * 5.3 + 2.0 * sin(z * 1.7)) * (1.0 - vLight.a);
+          float mirror = smoothstep(4.66, 5.20, r) * smoothstep(5.52, 5.38, r);
+          float gloss = u_wet * (0.45 + 0.55 * puddle) * (1.0 - band);
+          col *= 1.0 - u_wet * (1.0 - band) * 0.40;
+          col += vBoard * mirror * mirror * gloss * 0.34;
 
           col = mix(col, u_far, vLight.a * 0.85);
           highp float dither = fract(dot(gl_FragCoord.xy, vec2(0.7548777, 0.5698403)));

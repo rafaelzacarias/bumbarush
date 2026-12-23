@@ -30,15 +30,15 @@ const FONT = '"Permanent Marker", "Arial Narrow", sans-serif';
 
 const INK = {
   garantido: {
-    field: ['#5c0a14', '#2b0309'], weave: '#ff5a3a', trim: '#ff8a34', glow: '#ff4a24',
+    field: ['#8c1220', '#450610'], weave: '#ff5a3a', trim: '#ff8a34', glow: '#ff4a24',
     type: ['#fffaf0', '#ffd58a'], mark: heart, markFill: '#ff3a40',
   },
   caprichoso: {
-    field: ['#06305e', '#031430'], weave: '#3fb4ff', trim: '#4cc8ff', glow: '#1e90ff',
+    field: ['#0a4688', '#041f48'], weave: '#3fb4ff', trim: '#4cc8ff', glow: '#1e90ff',
     type: ['#ffffff', '#a8ecff'], mark: star, markFill: '#8ef1ff',
   },
   festival: {
-    field: ['#2a1a0c', '#120a08'], weave: '#ffce4d', trim: '#c98a2a', glow: '#b86a10',
+    field: ['#3a2410', '#170d08'], weave: '#ffce4d', trim: '#c98a2a', glow: '#b86a10',
     type: ['#ffe9ae', '#ffbe45'], mark: heart, markFill: '#ffce4d',
   },
 };
@@ -223,14 +223,14 @@ const SIGN_LOOK = {
     rim: ['#ffd873', '#b05a14'], face: ['#a80f1c', '#640712', '#3c040b'], rays: '#ff5a34',
     type: ['#fffdf4', '#ffe2a0'], edge: '#3a0208', glow: '#ff6a1e',
     strip: ['#4a060e', '#22020a'], stripRim: '#d8872c', motto: ['#ffe6b0', '#ffc05a'],
-    feathers: [['#d81826', '#fff0d2'], ['#ff8a2a', '#ffe08a']],
+    feathers: [['#c01020', '#ffb84a'], ['#7a0814', '#ff6a2a']],
   },
   caprichoso: {
     path: steppedPath, r: 18, steel: ['#040c18', '#3a6a90', '#040c18'],
     rim: ['#dfe9ff', '#3a6aa8'], face: ['#0a3f86', '#05224e', '#031230'], rays: '#2ea8ff',
     type: ['#ffffff', '#b8f2ff'], edge: '#021026', glow: '#2a9cff',
     strip: ['#05264e', '#020f26'], stripRim: '#5aa8d8', motto: ['#eafaff', '#8edcff'],
-    feathers: [['#1668d8', '#dff6ff'], ['#2ec0ff', '#ffffff']],
+    feathers: [['#0f56c0', '#6fd8ff'], ['#08306e', '#2a96f0']],
   },
 };
 
@@ -301,12 +301,12 @@ function paintSign(c, x0, key, inner) {
   const mark = key === 'garantido' ? heart : star, r = key === 'garantido' ? 27 : 33;
   c.shadowColor = L.glow;
   c.shadowBlur = 16;
-  c.fillStyle = L.type[1];
-  mark(c, crestX, crestY - 14, r);
+  c.fillStyle = L.type[0];
+  mark(c, crestX, crestY - 12, r * 1.12);
   c.shadowBlur = 0;
   c.shadowColor = 'transparent';
-  c.fillStyle = key === 'garantido' ? '#e01424' : '#1b7be8';
-  mark(c, crestX, crestY - 14, r * 0.70);
+  c.fillStyle = key === 'garantido' ? '#d40a1c' : '#0f62d0';
+  mark(c, crestX, crestY - 12, r * 0.80);
 
   const top = PLATE_END + 4, h = MOTTO_END - PLATE_END - 8;
   const fita = (g) => {
@@ -346,7 +346,7 @@ const AIR = {
 const LIT = w3(1, 1, 1);
 const RESTING = { garantido: w3(0.600, 0.330, 0.230), caprichoso: w3(0.240, 0.400, 0.620) };
 
-const EYE_Y = 6.4, EYE_Z = 12.2;
+const EYE_Y = 6.4, EYE_Z = 12.2, PITCH = Math.atan2(5.5, 34.2);
 const SIDE_X = 5.55, SIDE_Y = 0.17, SIDE_H = 0.98;
 const FAR_BOARD = { z: -100.35, y: 7.85, h: 1.45, x: 26 };
 const PASS = ATLAS_W / ROW;             // one strip, in board heights
@@ -372,7 +372,7 @@ export class Ribbons {
     this._build();
     this.setTheme(theme);
     if (typeof window !== 'undefined') {
-      this._fit(window.innerWidth / Math.max(1, window.innerHeight), window.innerHeight * Math.min(2, window.devicePixelRatio || 1));
+      this._fit(window.innerWidth / Math.max(1, window.innerHeight), window.innerHeight, Math.min(2, window.devicePixelRatio || 1));
     }
 
     // The lettering must not be baked in a fallback face.
@@ -465,8 +465,8 @@ export class Ribbons {
             vUv = vec2(uv.x + uScroll, 1.0 - (row + mix(${(ROW - 2).toFixed(1)}, 2.0, uv.y)) / ${ATLAS_H.toFixed(1)});
             vCell = vec2(uv.x * 4.0, 0.0);
             depth = ${EYE_Z} - p.z;
-            float close = smoothstep(11.0, 26.0, depth);
-            vTint = vec4(vec3(mix(0.62, 1.0, close) * mix(0.86, 1.0, home)), uDrive.x);
+            float close = smoothstep(10.0, 34.0, depth);
+            vTint = vec4(vec3(mix(0.58, 0.90, close) * mix(0.84, 1.0, home)), uDrive.x);
             vIsSign = 0.0;
             vAir = vec4(air, smoothstep(30.0, 125.0, depth) * 0.55);
           } else {
@@ -503,7 +503,7 @@ export class Ribbons {
         void main(){
           vec4 t = texture2D(uTex, vUv);
           if (t.a < 0.02) discard;   // this writes depth: keep the gaps open
-          float hot = max(t.r, max(t.g, t.b));
+          float hot = dot(t.rgb, vec3(0.30, 0.50, 0.20));
           hot *= hot;
           float k;
           if (vIsSign > 0.5) {
@@ -528,22 +528,31 @@ export class Ribbons {
     this.mesh.frustumCulled = false;
     // After the light beams, before the crowd standing behind the boards.
     this.mesh.renderOrder = -3.5;
-    this.mesh.onBeforeRender = (renderer, _scene, camera) => this._fit(camera.aspect, renderer.domElement.height);
+    this.mesh.onBeforeRender = (renderer, _scene, camera) => {
+      const ratio = renderer.getPixelRatio();
+      this._fit(camera.aspect, renderer.domElement.height / ratio, ratio);
+    };
     this.group = this.mesh;
   }
 
-  /** Sizes the signs for the screen; `rows` is its height in device pixels. */
-  _fit(aspect, rows) {
-    if (aspect === this._aspect && rows === this._rows) return;
+  /**
+   * Hangs the signs clear of the boi, the lamps and the buttons. On a short
+   * phone the buttons reach down to CSS y 155, so the signs drop below them.
+   */
+  _fit(aspect, height, ratio) {
+    if (aspect === this._aspect && height === this._height && ratio === this._ratio) return;
     this._aspect = aspect;
-    this._rows = rows;
-    const fov = aspect <= 1 ? Math.min(82, Math.max(58, 58 + (1 / aspect - 1.6) * 16)) : 52;
-    const t = Math.tan(fov * Math.PI / 360);
+    this._height = height;
+    this._ratio = ratio;
+    const tall = aspect <= 1;
+    const fov = tall ? Math.min(82, Math.max(58, 58 + (1 / aspect - 1.6) * 16)) : 52;
+    const t = Math.tan(fov * Math.PI / 360), scale = height / (2 * t);
     const inner = 0.118;
-    const width = Math.min(0.160, t * aspect - 0.042 - inner);
-    const across = width * rows / (2 * t);
-    const motto = across > 125 ? 1 : 0;
-    this.uniforms.uSign.value.set(inner, width, motto ? 0.142 : 0.136, motto);
+    const width = Math.min(tall ? 0.160 : 0.195, t * aspect - 0.042 - inner);
+    const px = width * scale;
+    const motto = px > 74 && px * ratio > 140 ? 1 : 0;
+    const top = tall ? Math.min(0.142, Math.tan(Math.atan((height / 2 - 164) / scale) - PITCH)) : 0.146;
+    this.uniforms.uSign.value.set(inner, width, top, motto);
   }
 
   setTheme(theme) {
