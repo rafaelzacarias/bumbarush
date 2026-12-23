@@ -152,11 +152,11 @@ export class Arena {
   }
 
   _buildSpots() {
-    // x, y, z of the lamp, resting angle from vertical, throw, spread, tone.
+    // x, y, z of the lamp, resting angle from vertical, throw, spread, whiteness.
     const beams = [];
     for (const s of [-1, 1]) {
-      beams.push([s * 24, 25.5, -140, s * 0.34, 64, 5.4, 0], [s * 39, 27.2, -140, s * 0.60, 60, 6.0, 1]);
-      beams.push([s * 27, 38, -96, s * 2.62, 44, 7.5, 0]);
+      beams.push([s * 24, 25.5, -140, s * 0.26, 74, 9.0, 0.15], [s * 39, 27.2, -140, s * 0.52, 70, 10.0, 0.75]);
+      beams.push([s * 26, 30.4, -98, s * 2.72, 40, 10.0, 0.45]);
     }
     const pos = [], beam = [], arm = [], idx = [];
     beams.forEach(([x, y, z, a, len, wide, tone], i) => {
@@ -188,31 +188,32 @@ export class Arena {
         attribute vec3 aArm;
         uniform vec3 u_lamp, u_teamL, u_teamR;
         uniform float uSwing, uHype, uBeat, uUnison;
-        varying vec2 vB;
+        varying vec3 vB;
         varying vec3 vCol;
         void main(){
           float a = aBeam.z + uSwing * sign(position.x) * (aBeam.z * aBeam.z > 2.0 ? 0.16 : 0.24);
           vec2 dir = vec2(sin(a), cos(a));
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          float w = mix(0.5, aArm.y, aBeam.y);
+          float w = mix(0.7, aArm.y, aBeam.y);
           mv.xy += dir * aBeam.y * aArm.x + vec2(dir.y, -dir.x) * aBeam.x * w;
-          // The far end is wider than the near end, so x is carried as x * w
-          // over w to stop the quad's diagonal from kinking the beam.
-          vB = vec2(aBeam.x, aBeam.y);
+          // Offset and width travel separately: a trapezoid is only two
+          // triangles, and their ratio is what keeps the diagonal invisible.
+          vB = vec3(aBeam.x * w, w, aBeam.y);
           vec3 team = mix(u_teamL, u_teamR, step(0.0, position.x));
-          vCol = mix(team, u_lamp, 0.35 + 0.45 * aArm.z) * (0.14 + uHype * 0.13 + uBeat * 0.10 + uUnison * 0.12);
+          vCol = mix(team, u_lamp, aArm.z) * (0.16 + uHype * 0.16 + uBeat * 0.14 + uUnison * 0.12);
           gl_Position = projectionMatrix * mv;
         }
       `,
       fragmentShader: /* glsl */ `
         precision mediump float;
-        varying vec2 vB;
+        varying vec3 vB;
         varying vec3 vCol;
         void main(){
-          float e = 1.0 - vB.x * vB.x;
-          float far = 1.0 - vB.y;
+          float x = vB.x / vB.y;
+          float e = max(0.0, 1.0 - x * x);
+          float far = 1.0 - vB.z;
           float e2 = e * e;
-          gl_FragColor = vec4(vCol * (e2 * 0.55 + e2 * e2 * e2 * 0.55) * far * far, 1.0);
+          gl_FragColor = vec4(vCol * (e2 * 0.55 + e2 * e2 * e2 * 0.55) * far * far * min(vB.z * 9.0, 1.0), 1.0);
         }
       `,
     });

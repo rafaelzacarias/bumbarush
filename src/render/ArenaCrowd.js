@@ -201,7 +201,9 @@ function paintAtlas() {
       motif(c, 67, 35, 13);
     });
   }));
-  return p.texture();
+  const tex = p.texture();
+  tex.minFilter = THREE.LinearMipmapNearestFilter;
+  return tex;
 }
 
 /* --------------------------------------------------------------- seating */
@@ -209,6 +211,7 @@ function paintAtlas() {
 const ROWS = 40;
 const Z_NEAR = 15.4, Z_SWITCH = -34, Z_FAR = -99;
 const AISLE = 11;
+const FULL_HOUSE = 11774;
 const rowAt = (t) => [6.1 + t * 24.4, 0.3 + t * 12.75];
 const aisleAt = (z) => { const f = z / AISLE + 0.4475; return Math.min(f - Math.floor(f), Math.ceil(f) - f) * AISLE; };
 
@@ -238,12 +241,12 @@ function seatPlan() {
     const k = rand();
     const v = 0.72 + rand() * 0.28;
     if (k < b.team) return [v, 0.03, 0.02 * rand()];
-    if (k < b.team + b.white) return [0.05, 0.78 * v, 0.05];
-    if (k < b.team + b.white + b.gold) return [0.06, 0.03, 0.85 * v];
+    if (k < b.team + b.white) return [0.10, 0.94 * v, 0];
+    if (k < b.team + b.white + b.gold) return [0.08, 0, 0.90 * v];
     return [0.20, 0.05, 0.02];
   };
   const lit = (t, z) => {
-    const row = 1.02 - 0.74 * t ** 0.85;
+    const row = 1.04 - 0.72 * t ** 0.95;
     const open = Math.max(0, 1 - aisleAt(z) / 2.4);
     return row * (1 + open * 0.22);
   };
@@ -287,7 +290,7 @@ function seatPlan() {
       const [x, y] = rowAt(r / (ROWS - 1));
       out.push({
         x: s * x, y: y + 0.7, z, w: 4.6, h: 3.45, col: s < 0 ? 1 : 2, kind: 3, flip: false,
-        lit: 1.0 - r / 70, wear: [0.95, 0.04, 0], prop: FLAG, seed: rand(),
+        lit: 0.80 - r / 90, wear: [0.95, 0, 0], prop: FLAG, seed: rand(),
       });
     }
   }
@@ -301,7 +304,7 @@ const w3 = (r, g, b) => new THREE.Vector3(r, g, b);
 const LOOK = {
   garantido: {
     teamL: w3(0.960, 0.200, 0.140), teamR: w3(0.190, 0.330, 0.800),
-    paper: w3(0.920, 0.820, 0.700), gold: w3(0.960, 0.640, 0.200), skin: w3(0.840, 0.520, 0.360),
+    paper: w3(1.000, 0.830, 0.690), gold: w3(1.000, 0.640, 0.180), skin: w3(0.880, 0.530, 0.360),
     rim: w3(1.000, 0.720, 0.420), phone: w3(1.150, 0.960, 0.700),
     hazeL: w3(0.330, 0.085, 0.070), hazeR: w3(0.070, 0.085, 0.230),
   },
@@ -330,7 +333,7 @@ export class ArenaCrowd {
       const cy = o.kind === 0 ? 0 : o.kind === 1 ? PACK_Y : RIG_Y;
       const live = o.kind < 2 ? 1 : 0;
       // Weights of rim, white, gold/team, phone on the light mask.
-      const g = o.prop === CARD ? (o.chevron ? [0.10, 0.72, 0, 0] : [0.10, 0.04, 0.72, 0])
+      const g = o.kind === 3 ? [0, 1, 0, 0] : o.prop === CARD ? (o.chevron ? [0.10, 0.72, 0, 0] : [0.10, 0.04, 0.72, 0])
         : o.prop === PHONE ? [0.12, 0, 0, 0.90]
           : o.prop === FLAG || o.prop === TOWEL || o.prop === FAN ? [0.22, 0.58, 0.04, 0] : [0.78, 0.06, 0, 0];
       for (let k = 0; k < 4; k++) {
@@ -338,10 +341,12 @@ export class ArenaCrowd {
         pos.set([o.x, o.y, o.z], v * 3);
         const inset = 1.5;
         const u = o.flip ? 1 - right : right;
+        // The rank in front always hides the legs, so they are not drawn.
+        const up = live && !top ? 0.20 : top;
         quad.set([
-          (right - 0.5) * o.w, top * o.h,
+          (right - 0.5) * o.w, up * o.h,
           (o.col * cw + inset + u * (cw - inset * 2)) / ATLAS,
-          (cy + ch - inset - top * (ch - inset * 2)) / ATLAS,
+          (cy + ch - inset - up * (ch - inset * 2)) / ATLAS,
         ], v * 4);
         fx.set([b255(o.seed), b255(o.lit / 1.3), live ? 255 : 0, live ? ch : 0], v * 4);
         tint.set([b255(o.wear[0]), b255(o.wear[1]), b255(o.wear[2]), top * 255], v * 4);
@@ -364,7 +369,7 @@ export class ArenaCrowd {
     this.rank = this.seats.map((o, i) => [o.kind >= 2 ? 0 : o.kind === 1 ? 0.35 + rand() * 0.5 : 0.35 + rand(), i])
       .sort((a, b) => a[0] - b[0]).map((e) => e[1]);
     this.pick = new Uint8Array(n);
-    this.budget = n;
+    this.share = 1;
     this.tanX = 0;
 
     const look = LOOK.garantido;
@@ -372,6 +377,7 @@ export class ArenaCrowd {
       tMap: { value: this.tex },
       uMySide: { value: -1 }, uTime: { value: 0 }, uBeatPos: { value: 0 }, uBeat: { value: 0 },
       uHype: { value: 0.5 }, uUnison: { value: 0 }, uPool: { value: new THREE.Vector4() },
+      uGrow: { value: 1 },
     };
     for (const k of Object.keys(look)) uniforms[`u_${k}`] = { value: look[k].clone() };
     this.mat = new THREE.ShaderMaterial({
@@ -385,7 +391,7 @@ export class ArenaCrowd {
         uniform vec3 ${Object.keys(look).map((k) => `u_${k}`).join(', ')};
         uniform highp float uTime, uBeatPos;
         uniform highp vec4 uPool;
-        uniform float uMySide, uBeat, uHype, uUnison;
+        uniform float uMySide, uBeat, uHype, uUnison, uGrow;
         varying highp vec2 vUv;
         varying vec3 vShirt, vSkin, vGlow, vAir;
         void main(){
@@ -403,7 +409,7 @@ export class ArenaCrowd {
           float up = max(max(pump, step(0.30 + seed * 0.4, wave)), step(0.35 + seed * 0.3, uUnison * home)) * live;
           float hop = 4.0 * f * (1.0 - f) * (0.05 + drive * 0.17 + up * 0.10) * live;
 
-          vec2 q = aQuad.xy;
+          vec2 q = aQuad.xy * mix(1.0, uGrow, live);
           float sway = sin(uBeatPos * 3.14159 + seed * 6.2832) * (0.03 + 0.05 * drive);
           q.x += q.y * mix(sin(uTime * 1.9 + seed * 6.2832) * 0.07, sway, live);
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -413,17 +419,19 @@ export class ArenaCrowd {
           vUv = vec2(aQuad.z, aQuad.w + up * aFx.w * ${(255 / ATLAS).toFixed(6)});
 
           float pool = exp(-abs(position.z - uPool.x) * 0.10) + exp(-abs(position.z - uPool.y) * 0.10);
-          float lit = aFx.y * 1.3 * mix(0.50, 0.86, home) * (0.80 + drive * 0.22 + wave * 0.55 + pool * (0.16 + 0.22 * drive));
-          lit *= mix(mix(0.34, 0.62, step(live, 0.5)), 1.0, aTint.w);
+          float lit = aFx.y * 1.3 * mix(0.66, 1.04, home) * (0.84 + drive * 0.20 + wave * 0.45 + pool * (0.12 + 0.20 * drive));
+          lit = min(lit, 1.16);
+          float foot = mix(0.40, 1.0, aTint.w);
           vec3 team = mix(u_teamL, u_teamR, right);
-          float far = smoothstep(28.0, 112.0, depth) * 0.62;
-          float keep = 1.0 - far;
-          vShirt = (team * aTint.x + u_paper * aTint.y + u_gold * aTint.z) * lit * keep;
-          vSkin = u_skin * (0.52 + 0.48 * fract(seed * 7.31)) * lit * keep;
-          vGlow = (mix(u_rim, team, 0.25) * aGlow.x * lit
-                 + (u_paper * aGlow.y + mix(u_gold, team, 0.55) * aGlow.z) * min(lit * 1.10, 0.86)
-                 + u_phone * aGlow.w * (0.55 + 0.35 * drive + 0.25 * sin(uTime * 1.7 + seed * 40.0))) * mix(1.0, keep, 0.7);
-          vAir = mix(u_hazeL, u_hazeR, right) * far * (0.55 + 0.45 * aTint.w) * (0.85 + drive * 0.35);
+          float far = smoothstep(28.0, 112.0, depth) * 0.55;
+          float keep = (1.0 - far) * foot * lit;
+          vShirt = (team * aTint.x + u_paper * aTint.y + u_gold * aTint.z) * keep;
+          vSkin = u_skin * (0.54 + 0.46 * fract(seed * 7.31)) * keep;
+          vGlow = (mix(u_rim, team, 0.30) * aGlow.x + (u_paper * aGlow.y + mix(u_gold, team, 0.55) * aGlow.z) * 0.86) * min(keep, 0.92)
+                + u_phone * aGlow.w * (0.62 + 0.30 * drive + 0.22 * sin(uTime * 1.7 + seed * 40.0));
+          // Bounce: the block's own colour fills every shadow, so none goes black.
+          vec3 bounce = mix(u_hazeL, u_hazeR, right);
+          vAir = bounce * (0.20 + 0.75 * far) * (0.60 + 0.40 * foot) * (0.75 + drive * 0.40) * min(aFx.y * 1.9 + far, 1.0);
           gl_Position = projectionMatrix * mv;
         }
       `,
@@ -447,14 +455,16 @@ export class ArenaCrowd {
   /** Packs only the fans this screen can see, far to near, into the index. */
   pack() {
     const { seats, rank, pick, geo } = this;
-    pick.fill(0);
-    let left = this.budget;
-    for (let i = 0; i < rank.length && left > 0; i++) {
-      const o = seats[rank[i]];
-      const d = 12.8 - o.z;
-      if (d < 0.6 || Math.abs(o.x) - o.w * 0.5 - 1.2 > d * this.tanX) continue;
-      pick[rank[i]] = 1;
-      left--;
+    let left = 0;
+    for (let i = 0; i < seats.length; i++) {
+      const o = seats[i], d = 12.8 - o.z;
+      pick[i] = d > 0.6 && Math.abs(o.x) - o.w * 0.5 - 1.2 < d * this.tanX ? 1 : 0;
+      left += pick[i];
+    }
+    left = Math.ceil(left * this.share);
+    for (let i = 0; i < rank.length; i++) {
+      if (!pick[rank[i]]) continue;
+      if (left > 0) left--; else pick[rank[i]] = 0;
     }
     const idx = geo.index.array;
     let k = 0;
@@ -476,10 +486,12 @@ export class ArenaCrowd {
     this.pack();
   }
 
+  /** Tier budgets are spectators out of a full house; keep that share, eased. */
   setBudget(n) {
-    const want = Math.max(40, Math.min(this.seats.length, n | 0));
-    if (want === this.budget) return;
-    this.budget = want;
+    const share = 0.30 + 0.70 * Math.min(1, Math.max(0, n) / FULL_HOUSE) ** 0.6;
+    if (share === this.share) return;
+    this.share = share;
+    this.mat.uniforms.uGrow.value = 1 + (1 - share) * 0.45;
     this.pack();
   }
 

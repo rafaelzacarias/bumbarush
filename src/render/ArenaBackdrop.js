@@ -24,22 +24,23 @@ const w3 = (r, g, b) => new THREE.Vector3(r, g, b);
 /* Written (display-referred) values. */
 const LOOK = {
   garantido: {
-    zenith: w3(0.105, 0.050, 0.115), mid: w3(0.225, 0.070, 0.125),
-    mistL: w3(0.520, 0.190, 0.110), mistR: w3(0.150, 0.165, 0.370), core: w3(0.110, 0.030, 0.020),
-    steelL: w3(0.920, 0.520, 0.360), steelR: w3(0.480, 0.520, 0.780),
-    teamL: w3(0.950, 0.250, 0.170), teamR: w3(0.160, 0.270, 0.660),
-    lamp: w3(1.000, 0.800, 0.520), cloud: w3(0.300, 0.110, 0.100), star: w3(0.620, 0.540, 0.500),
+    zenith: w3(0.095, 0.050, 0.125), midL: w3(0.270, 0.070, 0.095), midR: w3(0.110, 0.070, 0.210),
+    mistL: w3(0.640, 0.250, 0.120), mistR: w3(0.190, 0.190, 0.430), core: w3(0.050, 0.010, 0.020), gate: w3(0.230, 0.070, 0.070),
+    steelL: w3(1.000, 0.560, 0.360), steelR: w3(0.560, 0.540, 0.820),
+    teamL: w3(0.980, 0.270, 0.180), teamR: w3(0.180, 0.300, 0.720),
+    lamp: w3(1.000, 0.800, 0.520), cloud: w3(0.340, 0.130, 0.110), star: w3(0.700, 0.600, 0.540),
   },
   caprichoso: {
-    zenith: w3(0.035, 0.080, 0.190), mid: w3(0.060, 0.155, 0.320),
-    mistL: w3(0.300, 0.080, 0.190), mistR: w3(0.120, 0.360, 0.580), core: w3(0.080, 0.160, 0.210),
-    steelL: w3(0.620, 0.440, 0.600), steelR: w3(0.540, 0.800, 1.000),
-    teamL: w3(0.600, 0.120, 0.170), teamR: w3(0.190, 0.560, 0.980),
-    lamp: w3(0.760, 0.920, 1.000), cloud: w3(0.110, 0.260, 0.400), star: w3(0.860, 0.960, 1.050),
+    zenith: w3(0.035, 0.080, 0.190), midL: w3(0.130, 0.080, 0.230), midR: w3(0.045, 0.180, 0.370),
+    mistL: w3(0.380, 0.110, 0.260), mistR: w3(0.130, 0.440, 0.660), core: w3(0.060, 0.130, 0.170), gate: w3(0.110, 0.270, 0.390),
+    steelL: w3(0.720, 0.500, 0.720), steelR: w3(0.560, 0.840, 1.000),
+    teamL: w3(0.660, 0.130, 0.190), teamR: w3(0.200, 0.580, 1.000),
+    lamp: w3(0.760, 0.920, 1.000), cloud: w3(0.110, 0.270, 0.420), star: w3(0.900, 1.000, 1.080),
   },
 };
 
 const ARCH = { foot: 0.335, base: 0.035, apex: 0.395 };
+const NEAR_ARCH = { foot: 0.530, base: -0.02, apex: 0.520 };
 const archY = (x, a = ARCH) => a.base + (a.apex - a.base) * (1 - (x / a.foot) ** 2);
 const RIM = (x) => 0.066 + 0.24 * x * x;
 
@@ -75,40 +76,59 @@ function paintSky(p, win, rand) {
 
 function paintTrees(p, win, rand) {
   const { x0, x1 } = win;
-  p.solid(mask(10, 0, 0), 0.9, (c) => {
+  const canopy = (lift, size, lum, alpha) => p.solid(mask(lum, 0, 0), alpha, (c) => {
+    const r = rng(Math.round(lift * 1e4));
     c.beginPath();
-    c.moveTo(x0 - 0.02, -0.05);
-    for (let x = x0 - 0.02; x < x1 + 0.03; x += 0.006) {
-      const crown = 0.012 * Math.abs(Math.sin(x * 61)) + 0.009 * Math.abs(Math.sin(x * 143 + 1.3));
-      c.lineTo(x, RIM(x) + 0.012 + crown + 0.012 * Math.sin(x * 17 + 0.6));
+    for (let x = x0 - 0.02; x < x1 + 0.02; x += size * 0.72) {
+      const y = RIM(x) + lift + size * (0.55 * Math.sin(x * 23 + lift * 90) + 0.45 * Math.sin(x * 9.7));
+      const k = size * (0.72 + r() * 0.62);
+      c.moveTo(x + k * 1.15, y);
+      c.ellipse(x, y, k * 1.15, k * 0.86, 0, 0, 7);
     }
-    c.lineTo(x1 + 0.03, -0.05);
+    c.rect(x0 - 0.02, -0.05, x1 - x0 + 0.04, RIM(0) + lift + 0.05);
     c.fill();
   });
+  // Samaúma: one bare trunk and a flat crown standing clear of the canopy.
+  const emergent = (x, h, r, alpha) => p.solid(mask(8, 0, 0), alpha, (c) => {
+    const y = RIM(x);
+    c.fillRect(x - 0.0011, y, 0.0022, h);
+    c.beginPath();
+    for (const [dx, dy, k] of [[-0.62, -0.10, 0.52], [0, 0.10, 0.72], [0.66, -0.06, 0.50], [0.25, 0.26, 0.42]]) {
+      c.moveTo(x + r * (dx + k), y + h + r * dy);
+      c.ellipse(x + r * dx, y + h + r * dy, r * k, r * k * 0.52, 0, 0, 7);
+    }
+    c.fill();
+  });
+  canopy(0.026, 0.0085, 6, 0.42);
+  for (const [x, h, r] of [[-0.128, 0.050, 0.017], [0.121, 0.046, 0.016], [-0.300, 0.062, 0.020], [0.305, 0.058, 0.021], [0.560, 0.060, 0.024], [-0.600, 0.066, 0.024]]) emergent(x, h, r, 0.62);
+  canopy(0.010, 0.0105, 4, 0.90);
   const palm = (x, h, s) => {
-    const y = RIM(x) + 0.008;
+    const y = RIM(x) + 0.004;
     const lean = (rand() - 0.5) * 0.012;
-    p.solid(mask(16, 0, 0), 0.94, (c) => {
+    p.solid(mask(10, 0, 0), 0.94, (c) => {
       c.lineCap = 'round';
       c.lineWidth = 0.0016 * s;
       c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x, y + h * 0.6, x + lean, y + h); c.stroke();
-      c.lineWidth = 0.0013 * s;
+      c.lineWidth = 0.0014 * s;
       for (let k = 0; k < 9; k++) {
         const a = -0.35 + k * 0.48 + rand() * 0.16;
-        const rx = Math.cos(a) * 0.021 * s, ry = Math.sin(a) * 0.012 * s;
+        const rx = Math.cos(a) * 0.017 * s, ry = Math.sin(a) * 0.011 * s;
         c.beginPath();
         c.moveTo(x + lean, y + h);
-        c.quadraticCurveTo(x + lean + rx * 0.6, y + h + ry + 0.007 * s, x + lean + rx, y + h + ry - 0.007 * s);
+        c.quadraticCurveTo(x + lean + rx * 0.6, y + h + ry + 0.006 * s, x + lean + rx, y + h + ry - 0.007 * s);
         c.stroke();
       }
     });
   };
-  for (let x = 0.125; x < X_MAX; x += 0.034 + rand() * 0.05) palm(x, 0.034 + rand() * 0.030, 0.9 + rand() * 0.4);
-  for (let x = -0.125; x > -X_MAX; x -= 0.034 + rand() * 0.05) palm(x, 0.034 + rand() * 0.030, 0.9 + rand() * 0.4);
+  for (const s of [-1, 1]) {
+    for (const [x, h] of [[0.186, 0.040], [0.200, 0.052], [0.278, 0.044], [0.290, 0.034], [0.430, 0.05], [0.448, 0.04]]) {
+      palm(s * (x + rand() * 0.006), h + rand() * 0.006, 0.9 + rand() * 0.25);
+    }
+  }
 }
 
 /** One lattice arch: two chords, a zigzag web and posts, lit from the feet. */
-function paintArch(p, a, depth, fade) {
+function paintArch(p, a, depth, lum0, fade) {
   const n = a.bays;
   const pts = [];
   for (let i = 0; i <= n; i++) {
@@ -123,7 +143,7 @@ function paintArch(p, a, depth, fade) {
     for (let i = 0; i < n; i++) {
       const [ax, ay, anx, any] = pts[i], [bx, by, bnx, bny] = pts[i + 1];
       const low = 1 - clamp((ay - a.base) / (a.apex - a.base), 0, 1);
-      const v = lum * (0.46 + 0.54 * low * low + 0.16 * clamp(-ax / a.foot, 0, 1));
+      const v = Math.min(255, lum0 * lum * (0.62 + 0.38 * low));
       p.solid(mask(v, 0, 0), fade, (c) => {
         c.lineWidth = width;
         c.lineCap = 'round';
@@ -134,8 +154,8 @@ function paintArch(p, a, depth, fade) {
       });
     }
   };
-  p.solid(mask(58, 0, 0), fade * 0.9, (c) => {
-    c.lineWidth = depth * 0.085;
+  p.solid(mask(104 * lum0, 0, 0), fade * 0.9, (c) => {
+    c.lineWidth = depth * 0.12;
     c.lineCap = 'butt';
     c.beginPath();
     for (let i = 0; i < n; i++) {
@@ -148,8 +168,8 @@ function paintArch(p, a, depth, fade) {
     }
     c.stroke();
   });
-  run(1, depth * 0.22, 120);
-  run(-1, depth * 0.30, 235);
+  run(1, depth * 0.24, 150);
+  run(-1, depth * 0.34, 250);
   return pts;
 }
 
@@ -190,13 +210,13 @@ function paintTerrace(p, win, rand) {
   const ROWS = 15;
   for (let r = ROWS; r >= 0; r--) {
     const t = r / ROWS;
-    const y = (x) => 0.012 + (RIM(x) - 0.016) * t;
+    const y = (x) => 0.031 + (RIM(x) - 0.035) * t;
     const pitch = 0.0042;
     for (let x = x0 + (r % 2) * pitch * 0.5; x < x1; x += pitch) {
       const ax = Math.abs(x);
-      if (ax < 0.092) continue;
-      const block = Math.floor((ax - 0.092) / 0.046);
-      const inBlock = (ax - 0.092) / 0.046 - block;
+      if (ax < 0.104) continue;
+      const block = Math.floor((ax - 0.104) / 0.043);
+      const inBlock = (ax - 0.104) / 0.043 - block;
       if (inBlock < 0.07) continue;
       const kind = (block * 7 + (r > 7 ? 3 : 0) + (x > 0 ? 1 : 0)) % 5;
       const s = rand();
@@ -208,9 +228,11 @@ function paintTerrace(p, win, rand) {
       const style = phone ? mask(20, 225, 60) : card ? mask(215 * lit, 20 * lit, 60 * lit) : mask(26 * lit, 0, 225 * lit);
       p.solid(style, 1, (c) => {
         c.beginPath();
-        c.ellipse(jx, jy, card ? 0.0019 : 0.0015, card ? 0.0014 : 0.0021, 0, 0, 7);
+        if (phone) c.arc(jx, jy, 0.00085, 0, 7);
+        else c.ellipse(jx, jy, card ? 0.0018 : 0.0014, card ? 0.0013 : 0.0019, 0, 0, 7);
         c.fill();
       });
+      if (!phone && !card) p.solid(mask(150 * lit, 6, 40 * lit), 1, (c) => { c.beginPath(); c.arc(jx, jy + 0.0020, 0.00078, 0, 7); c.fill(); });
     }
   }
   p.solid(mask(150, 24, 0), 1, (c) => {
@@ -221,20 +243,38 @@ function paintTerrace(p, win, rand) {
   });
 }
 
-/** The gate the procession comes through: quiet, dark, open in the middle. */
+/** The gate the procession comes through: quiet and low-lit, mist at its foot. */
 function paintGate(p) {
+  p.solid(mask(6, 0, 0), 1, (c) => c.fillRect(-0.092, -0.05, 0.184, 0.136));
+  p.solid(mask(34, 0, 6), 1, (c) => {
+    c.beginPath();
+    c.moveTo(-0.099, 0.082); c.quadraticCurveTo(0, 0.100, 0.099, 0.082);
+    c.lineTo(0.099, 0.100); c.quadraticCurveTo(0, 0.120, -0.099, 0.100);
+    c.fill();
+  });
+  const mid = (x) => 0.1005 - 0.0095 * (x / 0.099) ** 2;
+  p.solid(mask(150, 0, 20), 1, (c) => {
+    c.lineWidth = 0.0016;
+    c.beginPath();
+    for (let i = 0; i <= 32; i++) { const x = -0.088 + i * 0.0055; c[i ? 'lineTo' : 'moveTo'](x, mid(x) + (i % 2 ? 0.0036 : -0.0036)); }
+    c.stroke();
+  });
+  p.solid(mask(170, 40, 0), 1, (c) => {
+    c.lineWidth = 0.0018;
+    c.beginPath(); c.moveTo(-0.099, 0.100); c.quadraticCurveTo(0, 0.120, 0.099, 0.100); c.stroke();
+  });
   for (const s of [-1, 1]) {
-    p.solid(mask(30, 0, 8), 1, (c) => { c.fillRect(s * 0.092 - 0.006, -0.05, 0.012, 0.150); });
-    p.solid(mask(150, 10, 0), 1, (c) => { c.fillRect(s * 0.0865 - 0.0008, -0.05, 0.0016, 0.150); });
-    p.solid(mask(110, 0, 40), 1, (c) => {
-      for (let y = 0.0; y < 0.094; y += 0.0125) {
+    p.solid(mask(30, 0, 8), 1, (c) => { c.fillRect(s * 0.096 - 0.0065, 0.026, 0.013, 0.082); });
+    p.solid(mask(150, 14, 0), 1, (c) => { c.fillRect(s * 0.0902 - 0.0008, 0.026, 0.0016, 0.082); });
+    p.solid(mask(150, 0, 50), 1, (c) => {
+      for (let y = 0.030; y < 0.100; y += 0.0125) {
         c.beginPath();
-        c.moveTo(s * 0.092 - 0.0036, y); c.lineTo(s * 0.092, y + 0.0052);
-        c.lineTo(s * 0.092 + 0.0036, y); c.lineTo(s * 0.092, y - 0.0052);
+        c.moveTo(s * 0.0965 - 0.0036, y); c.lineTo(s * 0.0965, y + 0.0052);
+        c.lineTo(s * 0.0965 + 0.0036, y); c.lineTo(s * 0.0965, y - 0.0052);
         c.fill();
       }
     });
-    p.solid(mask(170, 40, 0), 1, (c) => { c.fillRect(s * 0.092 - 0.0078, 0.0985, 0.0156, 0.0030); });
+    p.solid(mask(190, 60, 0), 1, (c) => { c.fillRect(s * 0.096 - 0.0085, 0.1065, 0.017, 0.0032); });
   }
 }
 
@@ -266,27 +306,39 @@ function paint(win, tex) {
   });
   const rand = rng(0x5a17);
   paintSky(p, win, rand);
-  paintArch(p, { foot: 0.215, base: 0.05, apex: 0.245, bays: 30 }, 0.0036, 0.42);
-  paintArch(p, { foot: 0.270, base: 0.05, apex: 0.312, bays: 34 }, 0.0050, 0.60);
   paintTrees(p, win, rand);
-
-  // Roof ribs running from the great arch out over the side stands.
-  for (const s of [-1, 1]) {
-    for (const [x, len, lum] of [[0.10, 0.62, 120], [0.19, 0.60, 135], [0.265, 0.56, 150]]) {
-      p.solid(mask(lum, 0, 0), 0.92, (c) => {
-        c.lineWidth = 0.0030;
-        c.beginPath();
-        c.moveTo(s * x, archY(x) + 0.004);
-        c.quadraticCurveTo(s * (x + len * 0.5), archY(x) + 0.075, s * (x + len), archY(x) + 0.02);
-        c.stroke();
-      });
-    }
+  for (const [foot, apex, a] of [[0.215, 0.235, 0.16], [0.272, 0.306, 0.24]]) {
+    p.solid(mask(150, 0, 0), a, (c) => {
+      c.lineWidth = 0.0024;
+      c.beginPath();
+      for (let i = 0; i <= 60; i++) {
+        const x = foot * (i / 30 - 1), y = 0.10 + (apex - 0.10) * (1 - (x / foot) ** 2);
+        if (i) c.lineTo(x, y); else c.moveTo(x, y);
+      }
+      c.stroke();
+    });
   }
-  const pts = paintArch(p, { ...ARCH, bays: 46 }, 0.0098, 1);
+
+  // The open vault: a near arch, a far arch, and purlins fanning between them.
+  const far = { ...ARCH, bays: 44 }, near = { ...NEAR_ARCH, bays: 44 };
+  const at = (a, th) => { const x = a.foot * (Math.sin(th * Math.PI * 0.5) + th) * 0.5; return [x, archY(x, a)]; };
+  for (let k = -8; k <= 8; k++) {
+    if (Math.abs(k) < 2) continue;
+    const [ax, ay] = at(far, k / 11), [bx, by] = at(near, k / 11);
+    const g = p.c.createLinearGradient(ax, ay, bx, by);
+    g.addColorStop(0, mask(190, 0, 0)); g.addColorStop(0.4, mask(96, 0, 0)); g.addColorStop(1, mask(48, 0, 0));
+    p.solid(g, 0.95, (c) => {
+      c.beginPath();
+      c.moveTo(ax - 0.0011, ay); c.lineTo(ax + 0.0011, ay); c.lineTo(bx + 0.0030, by); c.lineTo(bx - 0.0030, by);
+      c.fill();
+    });
+  }
+  paintArch(p, near, 0.0185, 0.42, 1);
+  const pts = paintArch(p, far, 0.0125, 0.96, 1);
   for (let i = 3; i < pts.length - 3; i += 2) {
     const [x, y, nx, ny] = pts[i];
     if (Math.abs(x) < 0.06) continue;
-    const lx = x - nx * 1.45, ly = y - ny * 1.45;
+    const lx = x - nx * 1.42, ly = y - ny * 1.42;
     p.light(mask(0, 235, 0), 1, (c) => { c.beginPath(); c.arc(lx, ly, 0.0019, 0, 7); c.fill(); });
     p.glow(lx, ly, 0.016, 0.016, '0,255,0', 0.36);
   }
@@ -347,12 +399,14 @@ export class ArenaBackdrop {
           float mist = exp(-up * 8.5);
           float gate = exp(-dot(q - vec2(0.0, 0.14), (q - vec2(0.0, 0.14)) * vec2(52.0, 30.0)));
 
-          vec3 sky = mix(u_mid, u_zenith, smoothstep(0.06, 0.42, q.y));
+          vec3 sky = mix(mix(u_midL, u_midR, wide), u_zenith, smoothstep(0.05, 0.42, q.y));
           vec3 mistC = mix(u_mistL, u_mistR, wide);
           sky += mistC * mist * (0.62 + drive * 0.42 + uBeat * 0.14) * (1.0 - gate * 0.55);
           sky += u_core * gate * (0.85 + drive * 0.35);
           vSky = sky;
-          vBase = mistC * (0.05 + 0.16 * exp(-up * 14.0)) + u_zenith * 0.35;
+          vec2 g2 = q - vec2(0.0, 0.035);
+          vBase = mistC * (0.05 + 0.16 * exp(-up * 14.0)) + u_zenith * 0.35
+                + u_gate * exp(-dot(g2 * g2, vec2(150.0, 340.0))) * (0.85 + drive * 0.30);
 
           float key = 0.52 + drive * 0.34 + uBeat * 0.10;
           vSteel = mix(u_steelL, u_steelR, wide) * key * mix(0.82, 1.08, home);
