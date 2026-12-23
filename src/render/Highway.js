@@ -224,7 +224,7 @@ export class Highway {
           float along = mod(uScroll, 500.0) + ahead;    // both waves close over 500 units
           vGrain = lane * 0.37 + 0.35 * sin(along * 0.3769911) + 0.12 * sin(along * 1.1309734);
 
-          float hit, age;
+          float hit, age, amp;
           vec3 strike = vec3(0.0);
         #if BM_BATERIA
           // the middle two strips are one wide lane
@@ -232,13 +232,15 @@ export class Highway {
           if (inner > 0.5) vQ.x = position.x / ${(LANE_W * 2).toFixed(2)};
           hit = max(uLaneHit.x, uLaneHit.y) * inner;
           age = uSongTime - max(uLaneHitT.x, uLaneHitT.y);
+          amp = uLaneHitT.x > uLaneHitT.y ? uLaneHitAmp.x : uLaneHitAmp.y;
         #else
           vec4 sel = vec4(equal(vec4(0.0, 1.0, 2.0, 3.0), vec4(lane)));
           hit = dot(uLaneHit, sel);
           float struckAt = dot(uLaneHitT, sel);
           age = uSongTime - struckAt;
+          amp = dot(uLaneHitAmp, sel);
           if (lane > -0.5 && lane < ${(lanes - 0.5).toFixed(1)}) {
-            strike = bmStrike(struckAt, dot(uLaneHitAmp, sel));
+            strike = bmStrike(struckAt, amp);
             // capped: two neighbours struck together must not merge
             float rEff = min(uDrumR * (1.0 + strike.z * 0.22), 0.425);
             vQ.zw = vec2(aStrip.y, -ahead / ${(LANE_W * DRUM_ASPECT).toFixed(4)}) / rEff;
@@ -246,7 +248,9 @@ export class Highway {
         #endif
           // the light runs up the lane from the drum and thins out as it goes
           float tail = clamp(1.0 - abs(ahead) / (ahead < 0.0 ? 7.0 : 38.0), 0.0, 1.0);
-          float glow = hit * tail * tail * smoothstep(-8.0, 0.0, clamp(age, 0.0, 1.0) * 130.0 - ahead);
+          // a held note re-strikes softly ten times a second: its column stays up
+          float rise = amp < 0.4 ? 1.0 : smoothstep(-8.0, 0.0, clamp(age, 0.0, 1.0) * 130.0 - ahead);
+          float glow = hit * tail * tail * rise;
           vHit = vec4(glow, strike.xy, (${((lanes - 1) / 2).toFixed(1)} - lane) * 0.125);
 
           // lacquer: near-black from above, a mirror along its length
@@ -321,8 +325,10 @@ export class Highway {
               float v = (qb - sqrt(max(qd, 0.0))) / qa;
               float n = clamp((p.x - s.x * v) / (R0 - DR * v), -1.0, 1.0);
               float edge = max(fw.w, 0.01) * 1.7;
-              float a = n * (0.64 + 0.36 * n * n * n * n);     // about asin(n), 1 at the side
-              vec3 wall = bmDrumWall(a, v, n, fwidth(a), edge, vHit.x);
+              float n4 = n * n * n * n;
+              float a = n * (0.64 + 0.36 * n4);      // about asin(n), 1 at the side
+              // its slope by hand: derivatives are undefined inside a branch
+              vec3 wall = bmDrumWall(a, v, n, fw.z * (0.70 + 1.95 * n4), edge, vHit.x);
               col = mix(col, wall, COV(v - 1.0, edge) * step(0.0, v) * clamp(qd / 0.03, 0.0, 1.0));
 
               float disc = COV(r - ${RIM_R.toFixed(3)}, max(dot(abs(p), fw.zw) / max(r, 0.1), 0.004));
@@ -370,8 +376,8 @@ export class Highway {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 0;
 
-    /* The BATERIA drum: contact shadow, shell and head in one mesh, scaled so its
-       unit circle is the outer edge of the ARO zone. */
+    /* The BATERIA drum: contact shadow, shell and head in one mesh. Its unit circle
+       is the edge of the COURO zone, and the hoop outside it is the ARO zone. */
     this.shellUniforms = {};
     for (const k of ['uSongTime', 'uCold', 'uLaneHit', 'uLaneHitT', 'uLaneHitAmp',
       'uSkin', 'uPaint', 'uTrim', 'uHoop', 'uStaveA', 'uStaveB', 'uRope', 'uFlash']) {
