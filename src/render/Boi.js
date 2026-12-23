@@ -141,15 +141,15 @@ function sculpt() {
     const a = v * TAU, w = pow(u, 0.8), f = cos(a * FOLDS), k = 1 + 0.06 * u * f;
     return [
       mix(BA * 0.95, BA * 1.36, w) * k * spow(cos(a), 2 / BE),
-      (belt + 0.25) * (1 - u) + 0.1 * u * (1 + f),
+      (belt + 0.25) * (1 - u) + u * (0.1 * f - 0.3),
       BZ + mix(BB * 0.96, BB * 1.17, w) * k * spow(sin(a), 2 / BE),
     ];
   }, { rig: (u) => [0, u, 0, 0], uv: (u, v) => [v * FOLDS, u] });
 
   /* garland around the neck, hanging deeper under the chin */
   S.loft(PART.RUFF, 2, 40, (u, v) => {
-    const a = v * TAU, low = 0.5 - 0.5 * sin(a), r = mix(2.3, mix(3.7, 4.5, low), u) * (1 + 0.06 * u * abs(cos(a * 10)));
-    return [r * 1.06 * cos(a), NECK[1] - 0.3 + r * sin(a), NECK[2] + 1.6 + 0.9 * low * (1 - u) + 0.5 * sin(u * PI)];
+    const a = v * TAU, low = 0.5 - 0.5 * sin(a), r = mix(1.5, mix(3.7, 4.5, low), pow(u, 0.7)) * (1 + 0.06 * u * abs(cos(a * 10)));
+    return [r * 1.06 * cos(a), NECK[1] - 0.3 + r * sin(a), NECK[2] + 1.6 + 0.4 * low * (1 - u) + 0.6 * sin(u * PI)];
   }, { rig: () => [0.5, 0, 0, 0], uv: (u, v) => [v * 20, u] });
 
   /* head: horizontal slices, broad at the brow, waisted at the bridge */
@@ -194,7 +194,7 @@ function sculpt() {
   /* tail */
   const T = [[0, 11.0, -6.8], [0, 15.0, -9.8], [0, 13.0, -13.0], [0, 9.6, -12.4]];
   S.loft(PART.COAT, 5, 5, (u, v) => {
-    const c = bezier(T, u), a = v * TAU, r = mix(0.55, 0.3, u);
+    const c = bezier(T, u), a = v * TAU, r = mix(0.8, 0.42, u);
     return [c[0] + r * cos(a), c[1] + r * sin(a) * 0.4, c[2] + r * sin(a)];
   }, { rig: (u) => [0, u * 0.8, 0, 0], uv: () => [0, 9] });
   S.loft(PART.TUFT, 4, 7, (u, v) => {
@@ -223,7 +223,7 @@ const LOOKS = {
   },
   caprichoso: {
     uStar: 1,
-    uCoat: [0.060, 0.074, 0.115], uShade: [0.012, 0.020, 0.050], uSkin: [0.20, 0.24, 0.34],
+    uCoat: [0.052, 0.058, 0.080], uShade: [0.012, 0.018, 0.040], uSkin: [0.20, 0.23, 0.30],
     uHorn: [0.66, 0.72, 0.80], uTip: [0.06, 0.30, 0.66],
     uTrim: [0.025, 0.25, 0.80], uMetal: [0.66, 0.78, 0.92], uCloth: [0.74, 0.80, 0.88],
     uKey: [0.90, 0.96, 1.0], uRim: [0.36, 0.72, 1.0], uGlow: [0.03, 0.16, 0.42], uIris: [0.02, 0.22, 0.62],
@@ -285,7 +285,7 @@ void main(){
       float w = cloth * cloth;
       p.x += (late - lean) * 0.7 * amp * w;
       p.xz *= 1.0 + w * (0.05 * (1.0 - up) * amp + 0.13 * air);
-      p.y += w * 0.28 * amp * (0.5 + 0.5 * sin(aSurf.y * 1.35 + PI * uBeat));
+      p.y += w * 0.28 * amp * (0.5 + 0.5 * sin(aSurf.y * 0.5 * PI + PI * uBeat));
     }
 
     p.y *= 1.0 + amp * (0.045 * up - 0.03) ;
@@ -295,6 +295,8 @@ void main(){
     p.x += lean * amp * (0.25 + 0.062 * p.y);
     p.y += air * 2.1 * (1.0 - 0.45 * cloth);
   }
+  // A landscape phone has little sky between the score bar and the road.
+  p *= mix(1.0, 0.72, smoothstep(1.85, 2.1, projectionMatrix[1][1] / projectionMatrix[0][0]));
   vSurf = aSurf;
   vN = n;
   gl_Position = projectionMatrix * viewMatrix * vec4(p + uRoot, 1.0);
@@ -353,13 +355,14 @@ void main(){
   if (part < 0.5) {                       /* coat, with a scalloped valance over the belt */
     float v = uv.y - 0.95 - 0.55 * abs(sin(uv.x * 28.0));
     satin = smoothstep(0.2, 0.3, v);
+    gloss = mix(0.15, gloss, satin);
     col = mix(col, uMetal, fill(v - 0.2));
     col = mix(col, uTrim, fill(v));
     col = mix(col, uMetal, fill(uv.y - 0.38));
   } else if (part < 1.5) {                /* head */
     col = mix(col, uMetal, fill(d - 0.22));
-    vec3 e = uTrim + 0.10 * smoothstep(0.1, 0.6, at.y - at.x * 0.7);
-    col = mix(col, e * (0.86 + 0.24 * uPulse), badge);
+    col = mix(col, uTrim * (0.86 + 0.24 * uPulse), badge);
+    glow = (uTrim * 0.25 + 0.05) * badge * smoothstep(0.0, 0.55, at.y - at.x * 0.6);
     satin = 1.0 - fill(d - 0.22);
     gloss *= satin;
   } else if (part < 2.5) {                /* horn */
@@ -410,7 +413,7 @@ void main(){
     col = mix(uTrim, uCloth, fill(-tip));
     col = mix(col, uMetal, fill(abs(tip) - 0.045) + fill(uv.y - 0.14));
     col = mix(col, uMetal, fill(length(vec2(petal * 0.5, (uv.y - 0.42) * 1.5)) - 0.15));
-    ao *= 0.78 + 0.22 * cos(petal * 3.14159265);
+    ao = max(ao * (0.8 + 0.2 * cos(petal * 3.14159265)), 0.5);
   } else if (part < 8.5) {                /* stage */
     col = mix(uTrim * 0.30, uMetal * 0.75, fill(uv.y - 0.22) + fill(abs(uv.y - 1.42) - 0.09));
     col *= 1.0 - smoothstep(1.5, 2.3, uv.y);
