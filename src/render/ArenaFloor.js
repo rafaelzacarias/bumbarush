@@ -34,7 +34,7 @@ const LOOK = {
   caprichoso: {
     ground: w3(0.110, 0.200, 0.330), paint: w3(0.030, 0.100, 0.250), line: w3(0.290, 0.610, 0.830),
     amb: w3(0.170, 0.200, 0.260), key: w3(0.330, 0.560, 0.780), road: w3(0.050, 0.260, 0.420),
-    boardL: w3(0.560, 0.380, 0.160), boardR: w3(0.180, 0.640, 0.950), far: w3(0.018, 0.050, 0.110),
+    boardL: w3(0.950, 0.640, 0.240), boardR: w3(0.260, 0.760, 1.000), far: w3(0.018, 0.050, 0.110),
     flakeA: w3(0.250, 0.680, 1.000), flakeB: w3(0.860, 0.950, 1.000), wet: 1,
   },
 };
@@ -75,7 +75,7 @@ export class ArenaFloor {
           float depth = 12.2 - z;
           // The far strip climbs like a bank to stay with the road: keep it in shade.
           float bank = clamp(bend.y * 6.0 * t * (1.0 - t) * 0.16, 0.0, 1.0);
-          float pool = 0.5 + 0.5 * cos((z + 9.0) * 0.4833);
+          float pool = 0.5 + 0.5 * cos((z + 8.0) * 0.4833);
           float wave = 0.5 + 0.5 * cos((z / ${WAVE.toFixed(1)} - uPhase) * 6.28319);
           wave *= wave;
           wave *= wave * smoothstep(95.0, 40.0, depth);
@@ -115,7 +115,7 @@ export class ArenaFloor {
           float edge = x - ${WELD_X.toFixed(3)};
 
           vec3 ground = u_ground * (0.72 + 0.56 * n);
-          float puddle = smoothstep(0.42, 0.56, n);
+          float puddle = smoothstep(0.36, 0.64, n);
 
           /* confetti: one flake per cell */
           vec2 cp = vec2(x * 3.1, z * 1.25);
@@ -143,18 +143,21 @@ export class ArenaFloor {
           vec3 albedo = mix(ground, paint * (0.86 + 0.28 * n), band);
 
           float shade = smoothstep(-0.02, 0.42, edge) * 0.90 + 0.10;
-          float foot = smoothstep(0.0, 0.20, outer) * 0.8 + 0.2;
+          float foot = smoothstep(0.02, 0.14, outer) * 0.75 + 0.25;
           vec3 light = vLight.rgb * shade;
           light += vBoard * exp(-outer * 2.4) * mix(0.55, 0.20, u_wet);
           light += vRoad * exp(-max(edge, 0.0) * 2.6) * shade;
           vec3 col = albedo * light * foot;
 
-          /* the boards, mirrored in the wet floor */
-          float r = x + (n - 0.5) * 0.10 + 0.035 * sin(z * 5.3 + 2.0 * sin(z * 1.7)) * (1.0 - vLight.a);
-          float mirror = smoothstep(4.66, 5.20, r) * smoothstep(5.52, 5.38, r);
-          float gloss = u_wet * (0.45 + 0.55 * puddle) * (1.0 - band);
-          col *= 1.0 - u_wet * (1.0 - band) * 0.40;
-          col += vBoard * mirror * mirror * gloss * 0.34;
+          /* the boards, mirrored in the wet floor: seen from the road their
+             lettering lands around x 5.0, softened and broken by ripples */
+          float near = 1.0 - vLight.a;
+          float r = x + 0.07 * sin(z * 2.9 + 2.0 * sin(z * 1.3)) * near;
+          float glow = smoothstep(4.45, 5.05, r) * smoothstep(5.50, 5.15, r);
+          float words = 0.5 + 0.5 * sin(z * 5.1 + 1.7 * sin(z * 1.9)) * near;
+          float water = u_wet * (1.0 - band);
+          col = mix(col, vLight.rgb * u_ground * 0.60 * shade, water * puddle);
+          col += vBoard * glow * glow * (0.10 + 0.24 * words) * water * mix(0.45, 1.0, puddle);
 
           col = mix(col, u_far, vLight.a * 0.85);
           highp float dither = fract(dot(gl_FragCoord.xy, vec2(0.7548777, 0.5698403)));

@@ -536,8 +536,8 @@ export class Ribbons {
   }
 
   /**
-   * Hangs the signs clear of the boi, the lamps and the buttons. On a short
-   * phone the buttons reach down to CSS y 155, so the signs drop below them.
+   * Hangs the signs clear of the boi, the lamps and the buttons. Where there is
+   * no sky left under the buttons, they go up level with the gap between the two.
    */
   _fit(aspect, height, ratio) {
     if (aspect === this._aspect && height === this._height && ratio === this._ratio) return;
@@ -551,7 +551,8 @@ export class Ribbons {
     const width = Math.min(tall ? 0.160 : 0.195, t * aspect - 0.042 - inner);
     const px = width * scale;
     const motto = px > 74 && px * ratio > 140 ? 1 : 0;
-    const top = tall ? Math.min(0.142, Math.tan(Math.atan((height / 2 - 164) / scale) - PITCH)) : 0.146;
+    const eyeRow = height / 2 - Math.tan(PITCH) * scale;
+    const top = !tall ? 0.146 : eyeRow - 0.142 * scale > 212 ? 0.142 : Math.min(0.176, (eyeRow - 130) / scale);
     this.uniforms.uSign.value.set(inner, width, top, motto);
   }
 
