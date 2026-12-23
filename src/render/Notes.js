@@ -113,23 +113,26 @@ export class Notes {
         attribute vec2  aState;
         uniform float uSpeed, uJudgeZ, uFarZ, uNearZ, uNoteW, uNoteL;
         uniform vec3 uHot[4], uBody[4];
-        varying vec2 vQ;
+        varying highp vec2 vQ;
         varying vec4 vKind;      // type, big, dir, zone
-        varying vec4 vFx;        // pop, miss, token scale, fade
+        varying vec4 vFx;        // hit progress, drained, token scale, fade
         varying vec3 vHot, vBody;
         void main(){
           vKind = vec4(aType, aBig, aDir, aZone);
           float z = uJudgeZ - (aTime - uSongTime) * uSpeed;
 
           float st = aState.x;
-          float pop = 0.0, miss = 0.0, alive = 1.0;
+          float age = clamp((uSongTime - aState.y) / 0.17, 0.0, 1.0);
+          float pop = 0.0, sink = 0.0, alive = 1.0;
+          // past the last scoring window the token is already dead: say so
+          float drain = smoothstep(0.0, 0.035, uSongTime - aTime - 0.138 - step(1.5, aType) * 0.03);
           if (st > 2.5) alive = 0.0;                     // the cord carries it now
+          else if (st > 1.5) { sink = age; drain = 1.0; alive = 1.0 - step(0.999, age); }
           else if (st > 0.5) {
-            pop = clamp((uSongTime - aState.y) / 0.17, 0.0, 1.0);
-            alive = 1.0 - step(0.999, pop);
-            miss = step(1.5, st);
-            // a hit is pinned to the line; a miss sinks where it was lost
-            z = mix(uJudgeZ, uJudgeZ - (aTime - aState.y) * uSpeed + pop * 1.4, miss);
+            pop = max(age, 0.001);
+            drain = 0.0;
+            alive = 1.0 - step(0.999, age);
+            z = uJudgeZ;
           }
           alive *= step(uFarZ, z) * step(z, uNearZ);
           if (alive < 0.5) {
@@ -139,8 +142,8 @@ export class Notes {
           }
 
           float punch = 1.0 - pow(1.0 - pop, 4.0);
-          float hit = step(0.0001, pop) * (1.0 - miss);
-          float scale = 1.0 + hit * 0.10 * punch - miss * 0.22 * pop;
+          float hit = step(0.0005, pop);
+          float scale = 1.0 + 0.10 * punch - 0.22 * sink;
 
           int face = int(aType + 0.5);
       #if BM_BATERIA
@@ -154,7 +157,7 @@ export class Notes {
              player, so it is offset that way — and opens only for a strike. */
           vec2 corner = position.xz * 2.0;
           vec2 q = corner * vec2(1.20, 1.21) + vec2(0.0, 0.11);
-          q = mix(q, corner * (1.32 + punch * 0.58), hit);
+          q = mix(q, corner * (1.32 + punch * 0.46), hit);
           vQ = q;
 
           vec2 size = vec2(uNoteW, uNoteL) * ${TOKEN_R.toFixed(4)};
@@ -175,9 +178,8 @@ export class Notes {
       #if !BM_BATERIA
           p.y += aBig * 0.025;
       #endif
-          p.y -= miss * pop * 0.05;
 
-          vFx = vec4(pop, miss, scale, smoothstep(0.0, 0.05, 1.0 - dist));
+          vFx = vec4(pop, drain, scale, smoothstep(0.0, 0.05, 1.0 - dist) * (1.0 - sink * sink));
           gl_Position = projectionMatrix * modelViewMatrix * vec4(bmBend(p), 1.0);
         }
       `,
@@ -185,7 +187,7 @@ export class Notes {
         precision mediump float;
         uniform vec3 uRimHi, uRimLo, uInk;
         uniform float uPulse, uCold;
-        varying vec2 vQ;
+        varying highp vec2 vQ;
         varying vec4 vKind;
         varying vec4 vFx;
         varying vec3 vHot, vBody;
@@ -325,9 +327,10 @@ export class Notes {
 
             // a white blade leading, a coloured one chasing it
             float gap = max(0.05, ga * 0.4);
-            vec3 blade = mix(vBody, vHot, smoothstep(-0.44, 0.10, s));
+            float facet = COV(-q.y, px.y);          // folded metal: the near half is in shade
+            vec3 blade = mix(vBody * 0.8, vHot, smoothstep(-0.44, 0.05, s)) * (1.12 - 0.34 * facet);
             blade = mix(blade, uInk, COV(abs(s - 0.16) - gap, ga));
-            blade = mix(blade, mix(uRimHi, uRimLo, smoothstep(-0.2, 1.0, g.y) * 0.45 * det), COV(0.16 + gap - s, ga));
+            blade = mix(blade, mix(uRimHi, uRimLo, facet * 0.30 * det), COV(0.16 + gap - s, ga));
             vec3 arrowCol = mix(uInk, vBody * 0.42, COV(wall + 0.035, ga) * det);
             arrowCol = mix(arrowCol, blade, COV(d, ga));
             col = mix(col, arrowCol, hull);
@@ -342,29 +345,26 @@ export class Notes {
           a = body + shade * (1.0 - body);
           col = mix(vec3(0.0), col, body / max(a, 1e-3));
 
+          col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * 0.42, vFx.y);
+
           if (vFx.x > 0.0) {
+            // struck: flash white, let go of the rim, gone in 170 ms
             float pop = vFx.x;
-            if (vFx.y > 0.5) {
-              // a miss drains to ash and sinks
-              col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * 0.42, min(1.0, pop * 3.0));
-              a *= 1.0 - pop * pop;
-            } else {
-              float b = 1.0 - (1.0 - pop) * (1.0 - pop) * (1.0 - pop) * (1.0 - pop);
-              float flash = 1.0 - smoothstep(0.0, 0.55, pop);
-              col = mix(col, vec3(1.0), flash * 0.9);
-              a = body * (1.0 - smoothstep(0.05, 0.38, pop));
-              // the rim lets go and opens; past the first frames it is feathers
-              float R = 1.0 + b * 0.68;
-              float rr = length(vQ);
-              float w = mix(0.30, 0.13, b);
-              float ring = smoothstep(w, 0.0, abs(rr - R)) * mix(1.0, 0.25 + 0.75 * smoothstep(-0.4, 0.8, c16), b);
-              float core = smoothstep(1.25, 0.0, rr) * flash;
-              float fx = clamp(ring * 1.25 * (1.0 - pop * pop) + core * 0.7, 0.0, 1.0);
-              vec3 spark = mix(vHot, vec3(1.0), clamp(1.15 - pop, 0.0, 1.0));
-              float o = fx + a * (1.0 - fx);
-              col = mix(col, spark, fx / max(o, 1e-3));
-              a = o;
-            }
+            float b = 1.0 - pop; b = 1.0 - b * b * b * b;
+            float flash = 1.0 - smoothstep(0.0, 0.55, pop);
+            col = mix(col, vec3(1.0), flash * mix(0.85, 0.45, smoothstep(0.2, 0.9, r)));
+            a = body * (1.0 - smoothstep(0.05, 0.38, pop));
+            float rr = length(vQ);
+            float R = 1.0 + b * 0.56;
+            // the ring opens into plumes: long and soft outside, crisp inside
+            float plume = 0.5 + 0.5 * c16;
+            float out1 = mix(0.16, 0.05 + 0.15 * plume, b);
+            float ring = smoothstep(-0.05, 0.0, rr - R) * smoothstep(out1, 0.0, rr - R);
+            ring *= mix(1.0, 0.45 + 0.55 * plume, b);
+            float fx = clamp(ring * 1.3 * (1.0 - pop * pop) + smoothstep(1.1, 0.0, rr) * flash * 0.7, 0.0, 1.0);
+            float o = fx + a * (1.0 - fx);
+            col = mix(col, mix(vHot, vec3(1.0), clamp(1.15 - pop, 0.0, 1.0)), fx / max(o, 1e-3));
+            a = o;
           }
 
           a *= vFx.w;
@@ -398,7 +398,7 @@ export class Notes {
         attribute vec2  aState;
         uniform float uSpeed, uJudgeZ, uFarZ, uNearZ, uNoteW;
         uniform vec3 uHot[4], uBody[4];
-        varying float vU;
+        varying highp float vU;
         varying highp vec2 vAlong;   // world units from the head, and from the tail
         varying vec4 vFx;        // fade, held, dead, distance to the drum
         varying vec3 vHot, vBody;
@@ -437,7 +437,7 @@ export class Notes {
         uniform vec3 uRimHi, uInk;
         uniform highp float uSongTime;
         uniform float uPulse;
-        varying float vU;
+        varying highp float vU;
         varying highp vec2 vAlong;
         varying vec4 vFx;
         varying vec3 vHot, vBody;
@@ -456,8 +456,8 @@ export class Notes {
           float lowD = abs(vU + s * 0.50) / 0.40;
           float top = smoothstep(1.0, 0.82, topD), low = smoothstep(1.0, 0.82, lowD);
           float topL = sqrt(max(0.0, 1.0 - topD * topD)), lowL = sqrt(max(0.0, 1.0 - lowD * lowD));
-          vec3 A = over > 0.0 ? vHot : vBody * 1.30;
-          vec3 B = over > 0.0 ? vBody * 1.30 : vHot;
+          vec3 A = over > 0.0 ? vHot : vBody * 1.15;
+          vec3 B = over > 0.0 ? vBody * 1.15 : vHot;
           vec3 braid = B * B * low * (0.35 + 0.35 * lowL) * smoothstep(0.95, 1.5, topD);
           braid = mix(braid, mix(A * A * 0.55, A, topL * topL), top);
           vec3 plain = mix(vBody, vHot, smoothstep(0.75, 0.0, au)) * smoothstep(1.0, 0.7, au);
@@ -468,7 +468,8 @@ export class Notes {
           // light running down the cord into the drum
           highp float flow = fract(vAlong.x * 0.13 + uSongTime * (1.6 + held * 2.6));
           float bead = smoothstep(0.0, 0.10, flow) * smoothstep(0.75, 0.10, flow);
-          col += (vHot * 0.55 + 0.12) * bead * rope * (0.55 + held * 0.75);
+          col *= 1.0 + bead * (0.55 + held * 0.55);
+          col += uRimHi * bead * top * topL * topL * (0.12 + held * 0.22);
 
           float bed = smoothstep(1.04, 0.92, au);
           float glow = smoothstep(1.30, 0.55, au);

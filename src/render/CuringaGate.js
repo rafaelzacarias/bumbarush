@@ -52,7 +52,7 @@ export class CuringaGate {
         uniform float uSpeed, uJudgeZ, uFarZ, uNearZ;
         // highp in both stages, or the program does not link
         uniform highp float uWidth, uLen;
-        varying vec2 vG;         // world units from the cue, +y up-track
+        varying highp vec2 vG;         // world units from the cue, +y up-track
         varying float vFx, vRel, vWin, vFade, vPop;
         void main(){
           vFx = aFx; vWin = aWin;
@@ -98,7 +98,7 @@ export class CuringaGate {
       fragmentShader: /* glsl */ `
         precision mediump float;
         uniform highp float uWidth;
-        varying vec2 vG;
+        varying highp vec2 vG;
         varying float vFx, vRel, vWin, vFade, vPop;
 
         #define COV(d, a) clamp(0.5 - (d) / (a), 0.0, 1.0)
@@ -136,10 +136,10 @@ export class CuringaGate {
           a = inside * 0.30 + feather * (0.18 + 0.30 * e) + quill * 0.12;
 
           float arch = up * COV(abs(e - 0.93) - 0.050, ea);
-          vec3 metal = mix(GOLD, CREAM, clamp((e - 0.90) * 9.0 - m.x * 0.12, 0.0, 1.0));
+          vec3 metal = mix(GOLD * 0.85, CREAM, clamp((e - 0.93) * 9.0 - m.x * 0.08, 0.0, 0.7));
           // festoon lamps strung along it
           float bulb = fract(m.x * 1.5) - 0.5;
-          metal = mix(metal, CREAM, smoothstep(0.30, 0.12, abs(bulb)) * 0.9);
+          metal = mix(metal, CREAM, smoothstep(0.20, 0.08, abs(bulb)));
           float line = up * COV(abs(e - 0.93) - 0.075, ea);
           col = mix(col, INK, line); a = max(a, line * 0.9);
           col = mix(col, metal, arch);
