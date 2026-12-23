@@ -43,9 +43,10 @@ All 3D objects are added once to `Stage.scene` and updated in place each frame w
 | `-4.0` | `Ribbons.signs` | 1 | Freestanding illuminated GARANTIDO / CAPRICHOSO signage above the far stands. |
 | `-4` | `Arena.spots` | 1 | Six soft additive light beams that swing on the beat. |
 | `-3` | `Arena.crowd` | 1 | Spectators, seven-person clusters, ridge masts, and big flags, cut from one 512 px mask atlas and packed far to near for the current screen ([ArenaCrowd.js](../src/render/ArenaCrowd.js)). |
-| `0` | `Highway.mesh` | 1 | Lacquered note highway, milled lane channels, beat grid, side rails, and judgment-line drum heads. |
+| `0` | `Highway.mesh` | 1 | Lacquered (Garantido) or night-glass (Caprichoso) road in six strips: four lanes with dividers, beat lines and strike light, two inlaid shoulders with beaded rails, and the four painted festival drums. Whatever only varies along the road is computed per vertex. |
 | `0.5` | `Arena.backdrop` | 1 | Sky, treeline, arches, floodlights, and end terrace, painted per boi into a mask texture at boot or when the screen changes shape ([ArenaBackdrop.js](../src/render/ArenaBackdrop.js)). Drawn last of the opaque meshes so early-Z skips what the road and stands cover. |
-| `1` | `Highway.shell` / `CuringaGate.mesh` | 1–2 | BATERIA 3D drum shell (visible in BATERIA mode) and scrolling gold Curinga gates. |
+| `0.6` | `Highway.shell` | 0–1 | The big BATERIA drum (visible in BATERIA mode): contact shadow, roped shell, COURO skin and ARO hoop in one mesh. |
+| `1` | `CuringaGate.mesh` | 1 | Scrolling gold Curinga gates. |
 | `2` | `AmbientDust.points` | 1 | GPU-integrated rising embers (Garantido) or falling star dust (Caprichoso). |
 | `3` | `Notes.holdMesh` | 1 | Sustained hold/roll cables with flowing energy chevrons. |
 | `4` | `Notes.tileMesh` | 1 | Round note tokens, type glyphs, contact shadows, and hit shockwaves. |
