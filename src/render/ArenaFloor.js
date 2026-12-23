@@ -18,15 +18,16 @@ const INNER_X = WELD_X - 0.30;          // tucked under the road
 const OUTER_X = 5.78;                   // and under the stands
 const APRON_Y = -0.06;                  // below the deck, clear of depth fighting
 const Z_NEAR = 9, Z_FAR = -100.5;
-const SEG_Z = 48, SEG_U = 5;
+const SEG_Z = 48;
+const COLUMNS = [INNER_X, WELD_X, 4.2, 4.65, 5.1, FREE_X, OUTER_X];
 const WAVE = 38;                        // distance between two beats of light
 
 const w3 = (r, g, b) => new THREE.Vector3(r, g, b);
 /* Written (display-referred) values. */
 const LOOK = {
   garantido: {
-    ground: w3(0.560, 0.250, 0.170), paint: w3(0.300, 0.045, 0.055), line: w3(0.820, 0.440, 0.160),
-    amb: w3(0.190, 0.135, 0.150), key: w3(0.720, 0.440, 0.250), road: w3(0.420, 0.080, 0.050),
+    ground: w3(0.500, 0.330, 0.280), paint: w3(0.270, 0.050, 0.065), line: w3(0.900, 0.560, 0.260),
+    amb: w3(0.190, 0.140, 0.160), key: w3(0.760, 0.500, 0.330), road: w3(0.420, 0.080, 0.050),
     boardL: w3(0.900, 0.300, 0.130), boardR: w3(0.560, 0.360, 0.130), far: w3(0.110, 0.030, 0.040),
     flakeA: w3(0.950, 0.200, 0.170), flakeB: w3(1.000, 0.820, 0.560), wet: 0,
   },
@@ -47,7 +48,6 @@ export class ArenaFloor {
       uHype: { value: 0.5 },
       uBeat: { value: 0 },
       uPhase: { value: 0 },
-      uDetail: { value: 1 },
     };
     for (const [k, v] of Object.entries(LOOK.garantido)) this.uniforms[`u_${k}`] = { value: k === 'wet' ? v : v.clone() };
 
@@ -92,7 +92,7 @@ export class ArenaFloor {
       fragmentShader: /* glsl */ `
         precision highp float;
         uniform vec3 u_ground, u_paint, u_line, u_flakeA, u_flakeB, u_far;
-        uniform float u_wet, uDetail;
+        uniform float u_wet;
         varying highp vec2 vP;
         varying vec4 vLight;
         varying vec3 vBoard, vRoad;
@@ -102,25 +102,20 @@ export class ArenaFloor {
           q += dot(q, q.yzx + 33.33);
           return fract((q.x + q.y) * q.z);
         }
-        float noise(vec2 p){
-          vec2 i = floor(p), f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-                     mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-        }
         // Coverage of d < 0, one pixel soft at any distance.
         float cover(float d, float w){ return clamp(0.5 - d / w, 0.0, 1.0); }
 
         void main(){
           float x = vP.x, z = vP.y;
-          float n = uDetail > 0.5 ? noise(vec2(x * 1.7, z * 0.55)) : 0.5;
+          // Soft organic patches: trodden earth on one side, puddles on the other.
+          float n = 0.5 + 0.5 * sin(x * 2.3 + 1.7 * sin(z * 0.37)) * sin(z * 0.61 + 1.3 * sin(x * 1.9 + z * 0.13));
 
           float wx = fwidth(x) + 1e-4;
           float outer = ${FREE_X.toFixed(2)} - x;
           float edge = x - ${WELD_X.toFixed(3)};
 
           vec3 ground = u_ground * (0.72 + 0.56 * n);
-          float puddle = smoothstep(0.30, 0.62, n);
+          float puddle = smoothstep(0.42, 0.56, n);
 
           /* confetti: one flake per cell */
           vec2 cp = vec2(x * 3.1, z * 1.25);
@@ -144,7 +139,7 @@ export class ArenaFloor {
           float weave = cover(abs(d - 0.86) - 0.10, wd) + cover(d - 0.42, wd);
           weave = mix(weave, 0.30, smoothstep(0.35, 0.95, wd)) * step(b, 0.90);
           float rules = cover(abs(b - 0.93) - 0.07, wb);
-          vec3 paint = mix(u_paint, u_line, min(1.0, weave * 0.62 + rules * 0.85));
+          vec3 paint = mix(u_paint, u_line, min(1.0, weave * 0.74 + rules * 0.85));
           vec3 albedo = mix(ground, paint * (0.86 + 0.28 * n), band);
 
           float shade = smoothstep(-0.02, 0.42, edge) * 0.90 + 0.10;
@@ -157,9 +152,10 @@ export class ArenaFloor {
           /* the boards, mirrored in the wet floor */
           float r = x + (n - 0.5) * 0.16;
           float mirror = smoothstep(4.60, 4.95, r) * smoothstep(5.52, 5.25, r);
-          float gloss = u_wet * (0.30 + 0.70 * puddle) * (1.0 - band);
-          col += vBoard * mirror * gloss * 0.30;
-          col += vLight.rgb * gloss * puddle * 0.10 * shade;
+          float gloss = u_wet * (0.25 + 0.75 * puddle) * (1.0 - band);
+          col *= 1.0 - u_wet * puddle * (1.0 - band) * 0.45;
+          col = mix(col, vBoard * 0.46, mirror * gloss * 0.80);
+          col += vLight.rgb * gloss * puddle * 0.06 * shade;
 
           col = mix(col, u_far, vLight.a * 0.85);
           highp float dither = fract(dot(gl_FragCoord.xy, vec2(0.7548777, 0.5698403)));
@@ -176,15 +172,15 @@ export class ArenaFloor {
   }
 
   _buildGeometry() {
-    const pos = [], idx = [], stride = SEG_U + 1;
+    const pos = [], idx = [], stride = COLUMNS.length;
     for (const s of [-1, 1]) {
       const base = pos.length / 3;
       for (let j = 0; j <= SEG_Z; j++) {
         const z = Z_NEAR + (Z_FAR - Z_NEAR) * (j / SEG_Z);
-        for (let i = 0; i <= SEG_U; i++) pos.push(s * (INNER_X + (OUTER_X - INNER_X) * (i / SEG_U)), APRON_Y, z);
+        for (const x of COLUMNS) pos.push(s * x, APRON_Y, z);
       }
       for (let j = 0; j < SEG_Z; j++) {
-        for (let i = 0; i < SEG_U; i++) {
+        for (let i = 0; i < stride - 1; i++) {
           const a = base + j * stride + i, c = a + stride;
           idx.push(a, c, a + 1, a + 1, c, c + 1);
         }
@@ -215,9 +211,8 @@ export class ArenaFloor {
     u.uCurveTwist.value = curveTwist;
   }
 
-  setQuality(tier) {
-    this.uniforms.uDetail.value = tier === 'low' ? 0 : 1;
-  }
+  /** Cheap enough to look the same on every tier. */
+  setQuality() {}
 
   dispose() {
     this.mesh.geometry.dispose();

@@ -252,19 +252,16 @@ function paintSign(c, x0, key, inner) {
     c.fillRect(px - 6, 120, 12, SIGN_H - 120);
   }
 
-  c.lineCap = 'round';
+  c.fillStyle = L.strip[1];
+  c.fillRect(58, PLATE_END - 24, SIGN_W - 116, 44);
+
   for (let i = -4; i <= 4; i++) {
     const [body, tip] = L.feathers[i & 1];
     feather(c, crestX, crestY, i * 0.30, i & 1 ? 62 : 72, 15, body, tip);
   }
 
-  const plate = () => L.path(c, X, Y, W, H, L.r);
-  c.fillStyle = L.rim[1];
-  plate(); c.fill();
-  c.save();
   c.fillStyle = vertical(c, Y, Y + H, L.rim);
-  plate(); c.fill();
-  c.restore();
+  L.path(c, X, Y, W, H, L.r); c.fill();
   const inset = 15;
   const face = () => L.path(c, X + inset, Y + inset, W - inset * 2, H - inset * 2, L.r * 0.6);
   c.fillStyle = vertical(c, Y + inset, Y + H - inset, L.face);
@@ -345,10 +342,15 @@ const AIR = {
   caprichoso: { left: w3(0.180, 0.050, 0.110), right: w3(0.050, 0.170, 0.330) },
 };
 
+/* The rival's sign rests in its own colour instead of fading to grey. */
+const LIT = w3(1, 1, 1);
+const RESTING = { garantido: w3(0.600, 0.330, 0.230), caprichoso: w3(0.240, 0.400, 0.620) };
+
 const EYE_Y = 6.4, EYE_Z = 12.2;
 const SIDE_X = 5.55, SIDE_Y = 0.17, SIDE_H = 0.98;
 const FAR_BOARD = { z: -100.35, y: 7.85, h: 1.45, x: 26 };
 const PASS = ATLAS_W / ROW;             // one strip, in board heights
+const STRETCH = 1.5;                    // side boards: wide letters read better end-on
 const BEATS_PER_PASS = 16;
 
 export class Ribbons {
@@ -393,7 +395,7 @@ export class Ribbons {
     for (const s of [-1, 1]) {
       for (let i = 0; i < SEG; i++) {
         const z0 = NEAR + (FAR - NEAR) * i / SEG, z1 = NEAR + (FAR - NEAR) * (i + 1) / SEG;
-        const u0 = s * z0 / SIDE_H / PASS, u1 = s * z1 / SIDE_H / PASS, x = s * SIDE_X;
+        const u0 = s * z0 / (SIDE_H * PASS * STRETCH), u1 = s * z1 / (SIDE_H * PASS * STRETCH), x = s * SIDE_X;
         quad([[x, SIDE_Y, z0, u0, 0, s, 0], [x, SIDE_Y, z1, u1, 0, s, 0],
           [x, SIDE_Y + SIDE_H, z1, u1, 1, s, 0], [x, SIDE_Y + SIDE_H, z0, u0, 1, s, 0]]);
       }
@@ -422,13 +424,15 @@ export class Ribbons {
     this.uniforms = {
       uTex: { value: this.tex },
       uRow: { value: new THREE.Vector2() },
-      uGain: { value: new THREE.Vector4() },
+      uSignL: { value: new THREE.Vector3() },
+      uSignR: { value: new THREE.Vector3() },
+      uHome: { value: 1 },
       uAirL: { value: new THREE.Vector3() },
       uAirR: { value: new THREE.Vector3() },
       uSign: { value: new THREE.Vector4(0.118, 0.146, 0.142, 1) },
       uScroll: { value: 0 },
       uBeatPos: { value: 0 },
-      uDrive: { value: new THREE.Vector3() },
+      uDrive: { value: new THREE.Vector2() },
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -439,20 +443,22 @@ export class Ribbons {
       fog: false,
       vertexShader: /* glsl */ `
         attribute vec2 aKind;
-        uniform vec4 uSign, uGain;
+        uniform vec4 uSign;
+        uniform float uHome;
         uniform vec2 uRow;
-        uniform vec3 uAirL, uAirR, uDrive;
+        uniform vec3 uAirL, uAirR, uSignL, uSignR;
+        uniform vec2 uDrive;
         uniform highp float uScroll;
         varying highp vec2 vUv;
         varying highp vec2 vCell;
-        varying vec4 vAir;
-        varying vec3 vGain;
+        varying vec4 vAir, vTint;
+        varying float vIsSign;
         const float PX = 1.0 / ${SIGN_W.toFixed(1)};
         void main(){
           float right = step(0.0, aKind.x);
           vec3 p = position;
           vec3 air = mix(uAirL, uAirR, right);
-          vec2 gain = mix(uGain.xz, uGain.yw, right);
+          float home = step(0.0, aKind.x * uHome);
           float depth;
           if (aKind.y < 0.5) {
             float row = mix(uRow.x, uRow.y, right);
@@ -460,7 +466,8 @@ export class Ribbons {
             vCell = vec2(uv.x * 4.0, 0.0);
             depth = ${EYE_Z} - p.z;
             float close = smoothstep(11.0, 26.0, depth);
-            vGain = vec3(gain.x * mix(0.62, 1.0, close), uDrive.x, 0.0);
+            vTint = vec4(vec3(mix(0.62, 1.0, close) * mix(0.86, 1.0, home)), uDrive.x);
+            vIsSign = 0.0;
             vAir = vec4(air, smoothstep(30.0, 125.0, depth) * 0.55);
           } else {
             // uSign: inner edge, width and plate top as view tangents, motto on/off.
@@ -478,7 +485,8 @@ export class Ribbons {
             float tv = aKind.y > 2.5 ? ${POLE_ROW.toFixed(1)} : row;
             vUv = vec2(uv.x, 1.0 - (${SIGN_TOP.toFixed(1)} + tv) / ${ATLAS_H.toFixed(1)});
             vCell = vec2((uv.x - right * 0.5) * ${ATLAS_W.toFixed(1)}, tv);
-            vGain = vec3(gain.y, uDrive.y * mix(0.4, 1.0, gain.y), 1.0);
+            vTint = vec4(mix(uSignL, uSignR, right), uDrive.y * mix(0.25, 1.0, home));
+            vIsSign = 1.0;
             vAir = vec4(air, 0.10);
           }
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -490,25 +498,26 @@ export class Ribbons {
         uniform highp float uBeatPos;
         varying highp vec2 vUv;
         varying highp vec2 vCell;
-        varying vec4 vAir;
-        varying vec3 vGain;
+        varying vec4 vAir, vTint;
+        varying float vIsSign;
         void main(){
           vec4 t = texture2D(uTex, vUv);
+          if (t.a < 0.02) discard;   // this writes depth: keep the gaps open
           float hot = max(t.r, max(t.g, t.b));
           hot *= hot;
           float k;
-          if (vGain.z > 0.5) {
+          if (vIsSign > 0.5) {
             // Odd and even bulbs of the frame trade places on every beat.
             highp vec2 c = floor((vCell - vec2(24.0, 60.0)) / 24.0);
             float odd = step(0.5, fract((c.x + c.y + floor(uBeatPos)) * 0.5));
             highp vec2 e = abs(vCell - vec2(256.0, 118.0));
-            float frame = max(step(218.0, e.x), step(34.0, e.y)) * step(e.y, 58.0) * vGain.y;
-            k = 1.0 + (vGain.y * 0.55) - frame * 0.62 * odd;
+            float frame = max(step(218.0, e.x), step(34.0, e.y)) * step(e.y, 58.0) * vTint.a;
+            k = 1.0 + vTint.a * 0.55 - frame * 0.62 * odd;
           } else {
             float w = 0.5 + 0.5 * cos((vCell.x - uBeatPos * 0.5) * 3.14159);
-            k = 1.0 + vGain.y * w * w;
+            k = 1.0 + vTint.a * w * w;
           }
-          vec3 col = t.rgb * vGain.x * mix(1.0, k, hot);
+          vec3 col = t.rgb * vTint.rgb * mix(1.0, k, hot);
           col = mix(col, vAir.rgb * t.a, vAir.a * (1.0 - hot * 0.55));
           gl_FragColor = vec4(col, t.a);
         }
@@ -542,9 +551,9 @@ export class Ribbons {
     const key = AIR[theme.key] ? theme.key : 'garantido', home = key === 'garantido';
     const u = this.uniforms;
     u.uRow.value.set((home ? ROWS.garantido : ROWS.festival) * ROW, (home ? ROWS.festival : ROWS.caprichoso) * ROW);
-    // Boards left and right, then signs left and right: home is lit, the rival rests.
-    if (home) u.uGain.value.set(1, 0.86, 1, 0.42);
-    else u.uGain.value.set(0.86, 1, 0.42, 1);
+    u.uHome.value = home ? -1 : 1;
+    u.uSignL.value.copy(home ? LIT : RESTING.garantido);
+    u.uSignR.value.copy(home ? RESTING.caprichoso : LIT);
     u.uAirL.value.copy(AIR[key].left);
     u.uAirR.value.copy(AIR[key].right);
   }
@@ -560,7 +569,7 @@ export class Ribbons {
     u.uBeatPos.value = beat % 64;
     u.uDrive.value.set(
       0.10 + hype * 0.16 + beatPulse * 0.14 + unison * 0.20,
-      0.35 + hype * 0.35 + beatPulse * 0.20 + unison * 0.20, 0,
+      0.35 + hype * 0.35 + beatPulse * 0.20 + unison * 0.20,
     );
   }
 
