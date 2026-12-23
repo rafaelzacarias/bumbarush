@@ -63,6 +63,7 @@ export class Arena {
     };
     for (const s of [-1, 1]) {
       quad(30.9, 13.1, 30.9, 14.5, s, 1);
+      quad(5.6, -0.4, 5.6, 0.15, s, 3);
       quad(5.6, 0.15, 31, 13.2, s, 0);
       quad(31, 13.2, 33.6, 21.5, s, 2);
     }
@@ -80,12 +81,12 @@ export class Arena {
       fog: false,
       vertexShader: /* glsl */ `
         attribute vec2 aKind;
-        uniform vec3 u_teamL, u_teamR, u_hazeL, u_hazeR;
+        uniform vec3 u_teamL, u_teamR, u_hazeL, u_hazeR, u_stone, u_lamp, u_edge;
         uniform float uMySide, uHype, uBeat, uUnison;
         varying highp vec3 vW;
         varying highp float vDepth;
         varying vec2 vKind;
-        varying vec3 vTeam, vHaze;
+        varying vec3 vTeam, vHaze, vStone, vLamp, vEdge;
         void main(){
           vW = position;
           vKind = aKind;
@@ -94,6 +95,9 @@ export class Arena {
           float drive = uHype * 0.7 + uUnison * 0.5 + uBeat * 0.15;
           vTeam = mix(u_teamL, u_teamR, right) * mix(0.42, 0.60 + drive * 0.40, home);
           vHaze = mix(u_hazeL, u_hazeR, right) * mix(0.75, 0.85 + drive * 0.30, home);
+          vStone = mix(u_stone * 0.55, vHaze * 0.62, mix(0.85, 0.55, home));
+          vLamp = u_lamp * mix(0.35, 1.0, home);
+          vEdge = u_edge * home;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           vDepth = -mv.z;
           gl_Position = projectionMatrix * mv;
@@ -101,12 +105,11 @@ export class Arena {
       `,
       fragmentShader: /* glsl */ `
         precision mediump float;
-        uniform vec3 u_stone, u_lamp, u_edge;
         uniform highp vec4 uPool;
         varying highp vec3 vW;
         varying highp float vDepth;
         varying vec2 vKind;
-        varying vec3 vTeam, vHaze;
+        varying vec3 vTeam, vHaze, vStone, vLamp, vEdge;
         void main(){
           float aa = clamp(vDepth * 0.011, 0.04, 0.5);
           highp float z = vW.z;
@@ -120,27 +123,29 @@ export class Arena {
             float stair = 1.0 - smoothstep(0.50, 0.66 + aa, a);
             float tread = smoothstep(0.55 - aa, 0.75, fract(t * 40.0));
             float pool = exp(-abs(z - uPool.x) * 0.10) + exp(-abs(z - uPool.y) * 0.10);
-            col = u_stone * (0.42 + 0.46 * f + nose * 0.75) * dark;
+            col = vStone * (0.42 + 0.46 * f + nose * 0.75) * dark;
             col += vTeam * (0.05 + 0.20 * exp(-t * 7.0) + nose * 0.10 + pool * 0.05) * dark;
-            col += u_edge * nose * nose * dark * 0.55;
-            col = mix(col, u_stone * (0.55 + tread * 0.80) + u_lamp * tread * 0.16 * dark, stair);
+            col += vEdge * nose * nose * dark * 0.55;
+            col = mix(col, vStone * (0.55 + tread * 0.80) + vLamp * tread * 0.16 * dark, stair);
             // Beyond this nobody is resolvable: the block itself carries the colour.
             col = mix(col, vTeam * (0.30 + 0.12 * f) * dark, smoothstep(30.0, 74.0, vDepth) * (1.0 - stair * 0.6) * 0.8);
           } else if (vKind.x < 1.5) {
             float y = vKind.y;
             highp float w = abs(fract(z * 0.42) - 0.5) * 2.0;
             float zig = smoothstep(0.16 + aa, 0.10, abs(y - 0.24 - w * 0.40));
-            col = mix(vTeam * 0.18, vTeam * 0.62 + u_lamp * 0.06, zig);
-            col += u_lamp * smoothstep(0.84 - aa * 0.3, 0.92, y) * 0.42;
+            col = mix(vTeam * 0.18, vTeam * 0.62 + vLamp * 0.06, zig);
+            col += vLamp * smoothstep(0.84 - aa * 0.3, 0.92, y) * 0.42;
+          } else if (vKind.x > 2.5) {
+            col = vStone * 0.12;
           } else {
             float y = vKind.y;
             highp float b = fract(z / 5.5);
             float cloth = smoothstep(0.0, 0.03 + aa * 0.1, b) * smoothstep(0.50, 0.47 - aa * 0.1, b);
             float fold = 0.72 + 0.28 * cos(b * 25.13);
             float tip = smoothstep(0.02, 0.06, y - 0.16 - abs(b - 0.25) * 0.55);
-            col = u_stone * (0.52 + 0.34 * (1.0 - y)) * (0.86 + 0.14 * cos(z * 9.0));
+            col = vStone * (0.52 + 0.34 * (1.0 - y)) * (0.86 + 0.14 * cos(z * 9.0));
             col = mix(col, vTeam * fold * (0.55 - 0.32 * y), cloth * tip);
-            col += u_lamp * 0.20 * exp(-y * 16.0);
+            col += vLamp * 0.20 * exp(-y * 16.0);
           }
           col = mix(col, vHaze, smoothstep(22.0, 118.0, vDepth) * 0.72);
           gl_FragColor = vec4(col, 1.0);
@@ -253,7 +258,7 @@ export class Arena {
     b.uBeat.value = beatPulse;
     b.uUnison.value = unison;
     this._backdrop.update(time, hype, beatPulse, beat, unison);
-    this._crowd.update(time, hype, beatPulse, beat, unison);
+    this._crowd.update(time, hype, beat, unison);
   }
 
   dispose() {

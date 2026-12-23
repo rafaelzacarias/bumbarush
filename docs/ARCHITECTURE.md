@@ -26,7 +26,7 @@ is required. Optional analytics are the only configured external service.
 | Audio | [AudioEngine.js](../src/audio/AudioEngine.js), [Conductor.js](../src/audio/Conductor.js), [MusicDirector.js](../src/audio/MusicDirector.js), [dsp.js](../src/audio/dsp.js) | Web Audio mix graph, stem streaming, PLL audio-clock synchronization, section transition cues, and procedural percussion synthesis. |
 | Input | [TouchInput.js](../src/input/TouchInput.js), [GamepadInput.js](../src/input/GamepadInput.js) | Lowest-latency pointer, touch, keyboard, and gamepad gameplay events timestamped on `event.timeStamp`. |
 | Rendering & stage | [Stage.js](../src/render/Stage.js), [PostFX.js](../src/render/PostFX.js), [Themes.js](../src/render/Themes.js), [layout.js](../src/render/layout.js), [geometry.js](../src/render/geometry.js), [shaders.js](../src/render/shaders.js) | WebGLRenderer, camera shake/drift, 4-octave bloom + ACES composite, boi palettes, shared world-space layout, and indexed multi-instance quad geometry baking. |
-| Scene renderables | [Arena.js](../src/render/Arena.js), [ArenaFloor.js](../src/render/ArenaFloor.js), [Ribbons.js](../src/render/Ribbons.js), [Highway.js](../src/render/Highway.js), [Notes.js](../src/render/Notes.js), [CuringaGate.js](../src/render/CuringaGate.js), [Particles.js](../src/render/Particles.js), [ShockRings.js](../src/render/ShockRings.js) | Procedural Bumbódromo stadium, sand apron, scrolling LED ribbons & signage, drum highway, GPU-driven notes/holds/cues, sparks/embers, and impact shockwaves. |
+| Scene renderables | [Arena.js](../src/render/Arena.js), [ArenaBackdrop.js](../src/render/ArenaBackdrop.js), [ArenaCrowd.js](../src/render/ArenaCrowd.js), [ArenaMasks.js](../src/render/ArenaMasks.js), [ArenaFloor.js](../src/render/ArenaFloor.js), [Ribbons.js](../src/render/Ribbons.js), [Highway.js](../src/render/Highway.js), [Notes.js](../src/render/Notes.js), [CuringaGate.js](../src/render/CuringaGate.js), [Particles.js](../src/render/Particles.js), [ShockRings.js](../src/render/ShockRings.js) | Procedural Bumbódromo stadium, sand apron, scrolling LED ribbons & signage, drum highway, GPU-driven notes/holds/cues, sparks/embers, and impact shockwaves. |
 | Overlays & calibration | [HUD.js](../src/ui/HUD.js), [LyricBar.js](../src/ui/LyricBar.js), [TimingReport.js](../src/ui/TimingReport.js), [LatencyCalibration.js](../src/ui/LatencyCalibration.js), [ResultShare.js](../src/ui/ResultShare.js) | Gameplay DOM text, 30 Hz Canvas2D gauges, karaoke lyric bar, post-run offset histogram, interactive latency calibration, and result story cards. |
 | Cross-cutting & QA | [Settings.js](../src/core/Settings.js), [I18n.js](../src/core/I18n.js), [PerfMonitor.js](../src/core/PerfMonitor.js), [EventBus.js](../src/core/EventBus.js), [MathUtils.js](../src/core/MathUtils.js), [Analytics.js](../src/core/Analytics.js), [qa.js](../src/dev/qa.js) | Persistent preferences, PT/ES/EN translations, adaptive quality & frame pacing, zero-allocation event bus, math/stats helpers, optional PostHog analytics, and `window.__BM__.qa` instrumentation. |
 
@@ -36,15 +36,14 @@ All 3D objects are added once to `Stage.scene` and updated in place each frame w
 
 | Render order | Component | Draw calls | Description |
 | ---: | --- | ---: | --- |
-| `-10` | `Arena.backdrop` | 1 | Inside-out cylinder: night sky, stars, far bowl seating, central stair pier, exposed steel roof truss, and floodlight shafts. |
 | `-6` | `ArenaFloor.mesh` | 1 | Lit sand apron welded to the bent highway inboard and fixed to the seating foot outboard. |
-| `-5` | `Arena.stands` | 1 | Raked concrete banks on both sides, procedural crowd fill, and pitched sheet-metal roofs. |
+| `-5` | `Arena.stands` | 1 | Raked terraces, kickboards, parapets, and draped roofs on both sides. |
 | `-4.6` | `Ribbons.boards` | 1 | Five LED ribbon runs ringing the seating bowl (`CanvasTexture` mask atlas). |
-| `-4.2` | `Arena.crest` | 1 | Handrails, cloth banners, flagpoles, and floodlight masts along the stand crests. |
 | `-4.0` | `Ribbons.signs` | 1 | Freestanding illuminated GARANTIDO / CAPRICHOSO signage above the far stands. |
-| `-4` | `Arena.spots` | 1 | Three volumetric spotlight cones anchored to roof floodlight bays. |
-| `-3` | `Arena.crowd` | 1 | Up to 11,774 billboard spectators in a single indexed `BufferGeometry`, shaded and animated in GLSL with early frustum culling. |
+| `-4` | `Arena.spots` | 1 | Six soft additive light beams that swing on the beat. |
+| `-3` | `Arena.crowd` | 1 | Spectators, seven-person clusters, ridge masts, and big flags, cut from one 512 px mask atlas and packed far to near for the current screen ([ArenaCrowd.js](../src/render/ArenaCrowd.js)). |
 | `0` | `Highway.mesh` | 1 | Lacquered note highway, milled lane channels, beat grid, side rails, and judgment-line drum heads. |
+| `0.5` | `Arena.backdrop` | 1 | Sky, treeline, arches, floodlights, and end terrace, painted per boi into a mask texture at boot or when the screen changes shape ([ArenaBackdrop.js](../src/render/ArenaBackdrop.js)). Drawn last of the opaque meshes so early-Z skips what the road and stands cover. |
 | `1` | `Highway.shell` / `CuringaGate.mesh` | 1–2 | BATERIA 3D drum shell (visible in BATERIA mode) and scrolling gold Curinga gates. |
 | `2` | `AmbientDust.points` | 1 | GPU-integrated rising embers (Garantido) or falling star dust (Caprichoso). |
 | `3` | `Notes.holdMesh` | 1 | Sustained hold/roll cables with flowing energy chevrons. |

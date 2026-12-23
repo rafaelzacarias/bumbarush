@@ -257,7 +257,8 @@ function seatPlan() {
         const pack = k < 0.78 ? b.pack : 0;
         const chevron = (r + Math.abs((((z % AISLE) + AISLE) % AISLE) - AISLE / 2) * 1.5) % 6 < 3;
         out.push({
-          x: s * x, y: y + 0.05, z, w: 2.75, h: 1.72, col: pack, kind: 1, flip: (s > 0) !== rand() < 0.3,
+          // A cluster is wide: keep the front one behind the LED boards.
+          x: s * Math.max(x, 7.2), y: y + 0.05, z, w: 2.75, h: 1.72, col: pack, kind: 1, flip: (s > 0) !== rand() < 0.3,
           lit: lit(t, z), wear: wear(b), prop: [CLAP, CARD, FLAG, PHONE][pack], chevron, seed: rand(),
         });
       }
@@ -360,7 +361,7 @@ export class ArenaCrowd {
     const look = LOOK.garantido;
     const uniforms = {
       tMap: { value: this.tex },
-      uMySide: { value: -1 }, uTime: { value: 0 }, uBeatPos: { value: 0 }, uBeat: { value: 0 },
+      uMySide: { value: -1 }, uTime: { value: 0 }, uBeatPos: { value: 0 },
       uHype: { value: 0.5 }, uUnison: { value: 0 }, uPool: { value: new THREE.Vector4() },
       uGrow: { value: 1 },
     };
@@ -376,7 +377,7 @@ export class ArenaCrowd {
         uniform vec3 ${Object.keys(look).map((k) => `u_${k}`).join(', ')};
         uniform highp float uTime, uBeatPos;
         uniform highp vec4 uPool;
-        uniform float uMySide, uBeat, uHype, uUnison, uGrow;
+        uniform float uMySide, uHype, uUnison, uGrow;
         varying highp vec2 vUv;
         varying vec3 vShirt, vSkin, vGlow, vAir;
         void main(){
@@ -474,9 +475,9 @@ export class ArenaCrowd {
     this.pack();
   }
 
-  /** Tier budgets count spectators out of a full house; keep roughly that share. */
+  /** Tier budgets count spectators out of a full house; a cut one is thinned to no less than half. */
   setBudget(n) {
-    const share = 0.22 + 0.78 * Math.min(1, Math.max(0, n) / FULL_HOUSE) ** 0.8;
+    const share = 0.50 + 0.50 * Math.min(1, Math.max(0, n) / FULL_HOUSE) ** 0.8;
     if (share === this.share) return;
     this.share = share;
     this.mat.uniforms.uGrow.value = 1 + (1 - share) * 0.45;
@@ -490,11 +491,10 @@ export class ArenaCrowd {
     u.uMySide.value = theme.key === 'garantido' ? -1 : 1;
   }
 
-  update(time, hype, beatPulse, beat, unison) {
+  update(time, hype, beat, unison) {
     const u = this.mat.uniforms;
     u.uTime.value = time;
     u.uBeatPos.value = beat;
-    u.uBeat.value = beatPulse;
     u.uHype.value = hype;
     u.uUnison.value = unison;
   }
