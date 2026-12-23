@@ -122,8 +122,8 @@ export class ArenaFloor {
           vec2 ci = floor(cp), cf = cp - ci - 0.5;
           float h = hash(ci + 7.0);
           vec2 at = cf - (vec2(fract(h * 17.0), fract(h * 53.0)) - 0.5) * 0.55;
-          float a = h * 40.0;
-          at = vec2(at.x * cos(a) + at.y * sin(a), at.y * cos(a) - at.x * sin(a));
+          vec2 turn = normalize(vec2(fract(h * 29.0) - 0.5, 0.35));
+          at = vec2(at.x * turn.x + at.y * turn.y, at.y * turn.x - at.x * turn.y);
           float fd = max(abs(at.x) - 0.17, abs(at.y) - 0.10);
           float fw = wx * 3.1 + 0.02;
           float flake = cover(fd, fw) * step(h, 0.56) * (1.0 - vLight.a) * smoothstep(0.30, 0.10, fw);
@@ -151,13 +151,15 @@ export class ArenaFloor {
 
           /* the boards, mirrored in the wet floor: seen from the road their
              lettering lands around x 5.0, softened and broken by ripples */
-          float near = 1.0 - vLight.a;
-          float r = x + 0.07 * sin(z * 2.9 + 2.0 * sin(z * 1.3)) * near;
-          float glow = smoothstep(4.45, 5.05, r) * smoothstep(5.50, 5.15, r);
-          float words = 0.5 + 0.5 * sin(z * 5.1 + 1.7 * sin(z * 1.9)) * near;
-          float water = u_wet * (1.0 - band);
-          col = mix(col, vLight.rgb * u_ground * 0.60 * shade, water * puddle);
-          col += vBoard * glow * glow * (0.10 + 0.24 * words) * water * mix(0.45, 1.0, puddle);
+          if (u_wet > 0.5) {
+            float near = 1.0 - vLight.a;
+            float r = x + 0.07 * sin(z * 2.9 + 2.0 * sin(z * 1.3)) * near;
+            float glow = smoothstep(4.45, 5.05, r) * smoothstep(5.50, 5.15, r);
+            float words = 0.5 + 0.5 * sin(z * 5.1 + 1.7 * sin(z * 1.9)) * near;
+            float water = 1.0 - band;
+            col = mix(col, vLight.rgb * u_ground * 0.60 * shade, water * puddle);
+            col += vBoard * glow * glow * (0.10 + 0.24 * words) * water * mix(0.45, 1.0, puddle);
+          }
 
           col = mix(col, u_far, vLight.a * 0.85);
           highp float dither = fract(dot(gl_FragCoord.xy, vec2(0.7548777, 0.5698403)));

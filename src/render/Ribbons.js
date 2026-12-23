@@ -429,7 +429,7 @@ export class Ribbons {
       uHome: { value: 1 },
       uAirL: { value: new THREE.Vector3() },
       uAirR: { value: new THREE.Vector3() },
-      uSign: { value: new THREE.Vector4(0.118, 0.146, 0.142, 1) },
+      uSign: { value: new THREE.Vector4(0.130, 0.142, 0.142, 1) },
       uScroll: { value: 0 },
       uBeatPos: { value: 0 },
       uDrive: { value: new THREE.Vector2() },
@@ -547,8 +547,8 @@ export class Ribbons {
     const tall = aspect <= 1;
     const fov = tall ? Math.min(82, Math.max(58, 58 + (1 / aspect - 1.6) * 16)) : 52;
     const t = Math.tan(fov * Math.PI / 360), scale = height / (2 * t);
-    const inner = 0.118;
-    const width = Math.min(tall ? 0.160 : 0.195, t * aspect - 0.042 - inner);
+    const inner = 0.130;
+    const width = Math.min(tall ? 0.160 : 0.195, t * aspect - 0.034 - inner);
     const px = width * scale;
     const motto = px > 74 && px * ratio > 140 ? 1 : 0;
     const eyeRow = height / 2 - Math.tan(PITCH) * scale;
