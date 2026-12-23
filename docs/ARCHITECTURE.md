@@ -36,6 +36,7 @@ All 3D objects are added once to `Stage.scene` and updated in place each frame w
 
 | Render order | Component | Draw calls | Description |
 | ---: | --- | ---: | --- |
+| `-11` | `Boi.mesh` | 1 | Giant festival ox on its stage at the end of the road: one opaque lofted mesh (2,422 triangles) with baked occlusion, painted and danced to the beat in the shader. Drawn first so depth testing skips the backdrop behind it. |
 | `-10` | `Arena.backdrop` | 1 | Inside-out cylinder: night sky, stars, far bowl seating, central stair pier, exposed steel roof truss, and floodlight shafts. |
 | `-6` | `ArenaFloor.mesh` | 1 | Lit sand apron welded to the bent highway inboard and fixed to the seating foot outboard. |
 | `-5` | `Arena.stands` | 1 | Raked concrete banks on both sides, procedural crowd fill, and pitched sheet-metal roofs. |
@@ -44,7 +45,6 @@ All 3D objects are added once to `Stage.scene` and updated in place each frame w
 | `-4.0` | `Ribbons.signs` | 1 | Freestanding illuminated GARANTIDO / CAPRICHOSO signage above the far stands. |
 | `-4` | `Arena.spots` | 1 | Three volumetric spotlight cones anchored to roof floodlight bays. |
 | `-3` | `Arena.crowd` | 1 | Up to 11,774 billboard spectators in a single indexed `BufferGeometry`, shaded and animated in GLSL with early frustum culling. |
-| `-2` | `Boi.mesh` | 1 | Giant festival ox on its stage at the end of the road: one opaque lofted mesh (2,422 triangles) with baked occlusion, painted and danced to the beat in the shader. |
 | `0` | `Highway.mesh` | 1 | Lacquered note highway, milled lane channels, beat grid, side rails, and judgment-line drum heads. |
 | `1` | `Highway.shell` / `CuringaGate.mesh` | 1–2 | BATERIA 3D drum shell (visible in BATERIA mode) and scrolling gold Curinga gates. |
 | `2` | `AmbientDust.points` | 1 | GPU-integrated rising embers (Garantido) or falling star dust (Caprichoso). |

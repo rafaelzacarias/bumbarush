@@ -466,7 +466,8 @@ export class Boi {
     this.mesh = new THREE.Mesh(sculpt(), this.material);
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
-    this.mesh.renderOrder = -2;
+    // First of all, so the depth test spares the costly backdrop pixels behind it.
+    this.mesh.renderOrder = -11;
     this.setTheme(theme);
   }
 
