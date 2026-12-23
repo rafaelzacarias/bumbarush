@@ -9,10 +9,13 @@ import { HORIZON_LIFT } from './layout.js';
  * Model space is world units with +z toward the player. Head parts are modelled
  * around HEAD and swing about NECK.
  */
-const ROOT_Z = -88;
-const HEAD = [0, 11.5, 5.9];
-const NECK = [0, 10.4, 3.2];
-const FOLDS = 14;
+const ROOT_Z = -90;
+const HEAD = [0, 10.9, 7.9];
+const NECK = [0, 10.2, 5.0];
+const TURN_Z = 2.2;
+const FOLDS = 16;
+/** Body plan, shared by the barrel's lower edge and the top of the skirt. */
+const PLAN = { a: 4.5, b: 6.9, z: -1.0, belt: 5.7, e: 2.5 };
 
 const PART = { COAT: 0, HEAD: 1, HORN: 2, EAR: 3, EYE: 4, MUZZLE: 5, SKIRT: 6, RUFF: 7, STAGE: 8, TUFT: 9 };
 
@@ -41,7 +44,7 @@ function bezier(p, t) {
 
 /** Spheres standing in for the big masses when occlusion is baked. */
 const OCCLUDERS = [
-  [0, 8.6, -0.5, 5.0], [0, 8.4, -4.0, 4.4],
+  [0, 9.0, 1.6, 4.5], [0, 8.8, -3.6, 4.4],
   [HEAD[0], HEAD[1] + 1.2, HEAD[2] - 0.2, 2.9], [HEAD[0], HEAD[1] - 2.3, HEAD[2] + 1.8, 2.3],
 ];
 
@@ -126,26 +129,28 @@ function sculpt() {
   const headRig = () => [1, 0, 0, 0];
 
   /* body: a barrel with a shoulder hump, open underneath where the skirt starts */
-  const back = curve([[0, 0], [0.07, 3.6], [0.24, 7.6], [0.42, 7.0], [0.62, 6.5], [0.82, 6.4], [0.95, 3.9], [1, 0]]);
-  const girth = curve([[0, 0], [0.07, 2.9], [0.24, 4.7], [0.5, 4.9], [0.78, 4.9], [0.95, 3.0], [1, 0]]);
+  const { a: BA, b: BB, z: BZ, belt, e: BE } = PLAN;
+  const ridge = curve([[-1, 6.6], [-0.6, 7.0], [-0.1, 6.5], [0.42, 7.9], [0.75, 6.9], [1, 5.6]]);
   S.loft(PART.COAT, 12, 14, (u, v) => {
-    const a = v * PI, c = cos(a), s = sin(a);
-    return [girth(u) * spow(c, 0.82), 5.0 + back(u) * pow(max(0, s), 0.86), 4.9 - 11.6 * u];
+    const t = cos(u * PI), k = pow(max(0, 1 - pow(abs(t), BE)), 1 / BE), a = v * PI;
+    return [BA * k * spow(cos(a), 0.84), belt + ridge(t) * pow(k, 0.9) * pow(max(0, sin(a)), 0.84), BZ + BB * t];
   }, { open: true });
 
   /* skirt */
   S.loft(PART.SKIRT, 4, FOLDS * 4, (u, v) => {
-    const a = v * TAU, w = pow(u, 0.85);
-    const fold = 1 + (0.015 + 0.055 * u) * cos(a * FOLDS);
-    const rx = mix(4.55, 6.7, w) * fold, rz = mix(5.35, 7.4, w) * fold;
-    return [rx * spow(cos(a), 0.9), 6.1 * (1 - u) + 0.22 * u * (1 + cos(a * FOLDS)) * 0.5, -0.9 + rz * spow(sin(a), 0.9)];
+    const a = v * TAU, w = pow(u, 0.8), f = cos(a * FOLDS), k = 1 + 0.06 * u * f;
+    return [
+      mix(BA * 0.95, BA * 1.36, w) * k * spow(cos(a), 2 / BE),
+      (belt + 0.25) * (1 - u) + 0.1 * u * (1 + f),
+      BZ + mix(BB * 0.96, BB * 1.17, w) * k * spow(sin(a), 2 / BE),
+    ];
   }, { rig: (u) => [0, u, 0, 0], uv: (u, v) => [v * FOLDS, u] });
 
-  /* ruff: ribbon garland framing the face */
-  S.loft(PART.RUFF, 2, 36, (u, v) => {
-    const a = v * TAU, r = mix(2.5, 5.0, u) * (1 + 0.07 * u * cos(a * 12));
-    return [r * cos(a), NECK[1] - 0.2 + r * 1.02 * sin(a), NECK[2] + 1.5 - 0.7 * u + 0.5 * sin(u * PI)];
-  }, { rig: (u) => [0.55, 0, 0, 0], uv: (u, v) => [v * 12, u] });
+  /* garland around the neck, hanging deeper under the chin */
+  S.loft(PART.RUFF, 2, 40, (u, v) => {
+    const a = v * TAU, low = 0.5 - 0.5 * sin(a), r = mix(2.3, mix(3.7, 4.5, low), u) * (1 + 0.06 * u * abs(cos(a * 10)));
+    return [r * 1.06 * cos(a), NECK[1] - 0.3 + r * sin(a), NECK[2] + 1.6 + 0.9 * low * (1 - u) + 0.5 * sin(u * PI)];
+  }, { rig: () => [0.5, 0, 0, 0], uv: (u, v) => [v * 20, u] });
 
   /* head: horizontal slices, broad at the brow, waisted at the bridge */
   const hw = curve([[-3.9, 0], [-3.5, 1.7], [-2.4, 2.25], [-1.0, 2.2], [0.4, 2.65], [1.6, 3.05], [2.8, 2.85], [3.7, 1.9], [4.2, 0]]);
@@ -187,21 +192,21 @@ function sculpt() {
   }
 
   /* tail */
-  const T = [[0, 10.4, -6.0], [0, 13.4, -9.4], [0, 8.6, -9.4], [0, 6.6, -9.2]];
+  const T = [[0, 11.2, -7.0], [0, 13.6, -10.2], [0, 9.6, -10.6], [0, 7.6, -10.4]];
   S.loft(PART.COAT, 5, 5, (u, v) => {
     const c = bezier(T, u), a = v * TAU, r = mix(0.55, 0.3, u);
     return [c[0] + r * cos(a), c[1] + r * sin(a) * 0.4, c[2] + r * sin(a)];
   }, { rig: (u) => [0, u * 0.8, 0, 0] });
   S.loft(PART.TUFT, 4, 7, (u, v) => {
     const a = v * TAU, r = 0.95 * pow(sin(PI * pow(u, 0.7)), 0.8);
-    return [r * cos(a), 7.2 - 3.4 * u, -9.2 + r * sin(a)];
+    return [r * cos(a), 8.1 - 3.6 * u, -10.4 + r * sin(a)];
   }, { rig: (u) => [0, 0.8 + 0.3 * u, 0, 0] });
 
   /* stage: only its rim is ever visible, the camera sits below its top */
+  const sr = curve([[0, 10.6], [0.33, 10.9], [0.67, 10.6], [1, 7.0]]);
   S.loft(PART.STAGE, 3, 24, (u, v) => {
-    const a = v * PI, k = [0, 1, 2, 3][Math.round(u * 3)];
-    const r = [10.2, 10.6, 10.4, 7.5][k], y = [0, -0.25, -1.7, -4.6][k];
-    return [r * cos(a), y, 1.6 + r * 0.42 * sin(a)];
+    const a = v * PI, r = sr(u);
+    return [r * cos(a), -4.6 * pow(u, 1.45), 2.4 + r * 0.42 * sin(a)];
   }, { open: true, uv: (u, v) => [v * 24, u * 3], rig: () => [0, 0, 0, -1] });
 
   return S.build();
@@ -210,17 +215,17 @@ function sculpt() {
 const LOOKS = {
   garantido: {
     uStar: 0,
-    uCoat: [0.80, 0.755, 0.70], uShade: [0.33, 0.16, 0.15], uSkin: [0.72, 0.42, 0.36],
+    uCoat: [0.86, 0.83, 0.79], uShade: [0.36, 0.25, 0.25], uSkin: [0.76, 0.56, 0.50],
     uHorn: [0.74, 0.60, 0.38], uTip: [0.16, 0.06, 0.03],
-    uTrim: [0.66, 0.035, 0.05], uMetal: [0.90, 0.56, 0.16], uCloth: [0.82, 0.76, 0.66],
-    uKey: [1.0, 0.93, 0.82], uRim: [1.0, 0.42, 0.20], uGlow: [0.50, 0.06, 0.04], uIris: [0.35, 0.13, 0.03],
+    uTrim: [0.70, 0.03, 0.05], uMetal: [0.90, 0.56, 0.16], uCloth: [0.82, 0.76, 0.66],
+    uKey: [1.0, 0.93, 0.82], uRim: [1.0, 0.42, 0.20], uGlow: [0.34, 0.07, 0.05], uIris: [0.35, 0.13, 0.03],
     uSatin: 0.10,
   },
   caprichoso: {
     uStar: 1,
-    uCoat: [0.050, 0.062, 0.095], uShade: [0.010, 0.016, 0.040], uSkin: [0.17, 0.20, 0.28],
+    uCoat: [0.060, 0.074, 0.115], uShade: [0.012, 0.020, 0.050], uSkin: [0.20, 0.24, 0.34],
     uHorn: [0.66, 0.72, 0.80], uTip: [0.03, 0.10, 0.26],
-    uTrim: [0.025, 0.20, 0.72], uMetal: [0.66, 0.78, 0.92], uCloth: [0.74, 0.80, 0.88],
+    uTrim: [0.02, 0.22, 0.80], uMetal: [0.66, 0.78, 0.92], uCloth: [0.74, 0.80, 0.88],
     uKey: [0.90, 0.96, 1.0], uRim: [0.36, 0.72, 1.0], uGlow: [0.03, 0.16, 0.42], uIris: [0.02, 0.22, 0.62],
     uSatin: 0.55,
   },
@@ -236,13 +241,13 @@ uniform highp float uUnison;
 varying vec4 vSurf;
 varying vec3 vN;
 
-const float PI = 3.14159265;
+const float PI = 3.14159265, TURN_Z = ${TURN_Z.toFixed(1)};
 
 void rot(inout vec2 a, float t){ float c = cos(t), s = sin(t); a = vec2(a.x * c - a.y * s, a.x * s + a.y * c); }
 /* -1..1 over two beats, landing on each beat rather than gliding through it */
 float step2(float b){ float s = cos(PI * b); return s * (1.5 - 0.5 * s * s); }
 /* the boi shows one flank, then the other, every eight beats */
-float turnAt(float b){ float s = sin(PI * (b + 2.0) / 8.0); return 0.66 * s * (1.9 - 0.9 * s * s); }
+float turnAt(float b){ float s = sin(PI * (b - 1.0) / 8.0); return 0.70 * s * (1.9 - 0.9 * s * s); }
 
 void main(){
   vec3 p = position, n = normal;
@@ -267,7 +272,7 @@ void main(){
     if (head > 0.0) {
       float bar = fract(uBeat * 0.25) * 4.0;
       float toss = smoothstep(2.5, 3.1, bar) * (1.0 - smoothstep(3.35, 4.0, bar));
-      float bow = 0.13 * (1.0 - up) - 0.04 - 0.34 * toss + uUnison * mix(0.22, -0.5, up);
+      float bow = 0.05 + 0.13 * (1.0 - up) - 0.26 * toss + uUnison * mix(0.2, -0.26, up);
       vec3 q = p - vec3(${NECK.map((x) => x.toFixed(2)).join(', ')});
       float pitch = bow * amp * head, roll = -0.17 * late * amp * head, yaw = -0.72 * turn * head;
       rot(q.zy, -pitch); rot(n.zy, -pitch);
@@ -284,7 +289,9 @@ void main(){
     }
 
     p.y *= 1.0 + amp * (0.045 * up - 0.03) ;
+    p.z -= TURN_Z;
     rot(p.zx, turn); rot(n.zx, turn);
+    p.z += TURN_Z;
     p.x += lean * amp * (0.25 + 0.062 * p.y);
     p.y += air * 2.1 * (1.0 - 0.45 * cloth);
   }
@@ -331,14 +338,18 @@ void main(){
   vec3 col = uCoat, glow = vec3(0.0);
   float gloss = uSatin;
 
-  if (part < 0.5) {                       /* coat */
+  if (part < 0.5) {                       /* coat, with a scalloped valance over the belt */
+    float h = 0.5 - abs(uv.y - 0.5), s = abs(sin(uv.x * 30.0));
+    float d = h - 0.085 - 0.05 * s;
+    col = mix(col, uMetal, fill(d - 0.016));
+    col = mix(col, uTrim, fill(d));
+    col = mix(col, uMetal, fill(h - 0.045));
   } else if (part < 1.5) {                /* head */
     float d = emblem((uv - vec2(0.0, 2.35)) / 2.3) * 2.3;
     col = mix(col, uMetal, fill(d - 0.24));
-    vec3 e = mix(uTrim, uTrim * 1.25 + 0.06, smoothstep(0.0, -0.5, d));
     float f = fill(d);
-    col = mix(col, e, f);
-    glow = e * f * (0.25 + 0.35 * uPulse);
+    col = mix(col, uTrim, f);
+    glow = uTrim * f * (0.12 + 0.22 * uPulse);
   } else if (part < 2.5) {                /* horn */
     col = mix(uHorn, uTip, smoothstep(0.62, 0.95, uv.x));
     col = mix(col, uMetal, fill(abs(uv.x - 0.2) - 0.035));
