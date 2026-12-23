@@ -15,6 +15,7 @@ import { locale, t } from '../core/I18n.js';
 
 const POOL = 18;
 const POPUP_DROP = 80;
+const POPUP_MS = 460;
 const TAU = Math.PI * 2;
 const TOP = -Math.PI / 2;
 
@@ -24,6 +25,7 @@ const INK = '#07060b';
 const PAPER = '#f6f2ea';
 const ALARM = '#ff3046';
 const FACE = '"Permanent Marker", system-ui, sans-serif';
+const PCT_FONT = `16px ${FACE}`;
 
 /** Crowd level where fever unlocks (Scoring) and where the meter raises the alarm. */
 const FEVER_AT = 0.88;
@@ -90,7 +92,7 @@ export class HUD {
       const inner = document.createElement('i');
       d.appendChild(inner);
       this.el.popupLayer.appendChild(d);
-      this._pool.push({ node: d, inner, flip: false });
+      this._pool.push({ node: d, inner, flip: false, x: 0, y: 0, until: 0 });
     }
 
     this.pads = {};
@@ -131,6 +133,8 @@ export class HUD {
     this._boost = 0;
     this._boostGlow = 0;
 
+    // sprites painted before the face arrived would keep the fallback
+    document.fonts?.load(PCT_FONT).then(() => { this._art = null; }, () => {});
     this.resize();
   }
 
@@ -276,6 +280,15 @@ export class HUD {
   popup(text, cls, x, y, lateness = 0) {
     const p = this._pool[this._poolIdx];
     this._poolIdx = (this._poolIdx + 1) % POOL;
+    // The newest verdict replaces the one it would land on.
+    const now = performance.now();
+    for (const o of this._pool) {
+      if (o.until > now && Math.abs(o.x - x) < 60 && Math.abs(o.y - y) < 20) {
+        o.until = 0;
+        o.node.className = 'popup';
+      }
+    }
+    p.x = x; p.y = y; p.until = now + POPUP_MS;
     p.inner.textContent = text;
     p.inner.dataset.when = lateness ? t(lateness < 0 ? 'timing.early' : 'timing.late') : '';
     p.flip = !p.flip;
@@ -379,7 +392,7 @@ export class HUD {
   _draw(state) {
     const geo = this._geo;
     if (!geo) return;
-    if (!this._art || this._art.key !== state.color1) this._buildArt(state.color1, state.color2);
+    if (!this._art || this._art.key !== state.color1 || this._art.lang !== locale()) this._buildArt(state.color1, state.color2);
     const c = this.ctx;
     c.clearRect(0, geo.y0, geo.x1, geo.y1 - geo.y0);
     this._drawMast(c, geo, state);
@@ -413,7 +426,7 @@ export class HUD {
 
     const pct = Math.round(g * 100);
     if (pct !== this._pct) { this._pct = pct; this._pctText = `${pct}%`; }
-    c.font = `16px ${FACE}`;
+    c.font = PCT_FONT;
     c.textAlign = 'center';
     c.textBaseline = 'alphabetic';
     c.fillStyle = high ? INK : PAPER;
@@ -643,6 +656,7 @@ export class HUD {
 
     this._art = {
       key: c1,
+      lang: locale(),
       mast,
       high: litMast('#ff9d2a', '#fff0b4', GOLD, GOLD_HI, GOLD),
       mid: litMast(c1, c2, ice ? '#0a2f66' : '#7a0a1a', null, PAPER),

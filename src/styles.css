@@ -1224,11 +1224,18 @@ body[data-side="caprichoso"] .hud {
 /* Wide screens: the bar opens in the middle, over the boi, and the combo takes the gap. */
 @media (orientation: landscape) {
   .hud-top {
-    --song-w: min(260px, calc(50vw - var(--safe-l) - 118px - var(--score-w)));
+    --song-w: min(260px, calc(50vw - var(--safe-l) - 96px - var(--score-w)));
     grid-template-columns: var(--score-w) var(--song-w) minmax(0, 1fr) 48px;
   }
   .hud-top::before { right: auto; width: calc(var(--score-w) + var(--song-w)); }
+  .song-title { overflow-wrap: anywhere; }
   .hud-pause { grid-column: 4; border: 1px solid transparent; border-image: var(--plate) 14 fill / 14px; }
+}
+
+@media (orientation: landscape) and (max-width: 740px) {
+  .hud-top { --score-w: 100px; --type: .78px; }
+  .hud-song { padding-left: 6px; padding-right: 5px; }
+  .song-title { font-size: 9.5px; }
 }
 
 /* Combo. HUD._layout() sets --combo-y (its foot, just clear of the boi's horns)
@@ -1267,6 +1274,7 @@ body[data-side="caprichoso"] .hud {
   opacity: 0;
   transition: transform .32s cubic-bezier(.2,1.6,.4,1), opacity .12s linear;
 }
+.combo-stack.tight::before { height: calc(var(--combo-size, 72px) * 1.08); }
 .combo-stack.fever::before { opacity: 1; transform: translateX(-50%) scale(1); }
 .combo-stack.fever .combo-number { color: var(--gold); }
 .combo-stack.fever .combo-word { visibility: hidden; }
@@ -1370,6 +1378,8 @@ body[data-side="caprichoso"] .hud {
   transition: transform .1s ease;
   touch-action: none;
 }
+/* Keeps the whole square tappable: a rounded corner is not hit-tested. */
+.curinga-pad::before { content: ""; position: absolute; inset: -1px; }
 .curinga-pad .pad-glyph {
   position: absolute; left: 50%; top: 10%;
   width: 54%; height: 54%; margin-left: -27%;
