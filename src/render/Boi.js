@@ -336,19 +336,31 @@ void main(){
   float part = vSurf.x, ao = vSurf.w;
   vec2 uv = vSurf.yz;
   vec3 col = uCoat, glow = vec3(0.0);
-  float gloss = 0.12 + uSatin;
+  float gloss = 0.12 + uSatin, satin = 0.0, badge = 0.0;
+  vec3 badgeCol = uTrim;
+
+  /* the heart or star: big on the forehead, small on every other skirt panel */
+  vec2 at = vec2(uv.x, uv.y - 2.3) / 2.35;
+  float size = 2.35;
+  if (part > 5.5) {
+    at = vec2((fract(uv.x * 0.5) - 0.5) * 2.7, (0.31 - uv.y) * 4.3);
+    size = 1.0;
+    badgeCol = uMetal;
+  }
+  float d = emblem(at) * size;
+  if (part < 1.5 || part > 5.5) badge = fill(d);
 
   if (part < 0.5) {                       /* coat, with a scalloped valance over the belt */
-    float d = uv.y - 0.95 - 0.55 * abs(sin(uv.x * 28.0));
-    col = mix(col, uMetal, fill(d - 0.2));
-    col = mix(col, uTrim, fill(d));
+    float v = uv.y - 0.95 - 0.55 * abs(sin(uv.x * 28.0));
+    satin = smoothstep(0.2, 0.3, v);
+    col = mix(col, uMetal, fill(v - 0.2));
+    col = mix(col, uTrim, fill(v));
     col = mix(col, uMetal, fill(uv.y - 0.38));
   } else if (part < 1.5) {                /* head */
-    float d = emblem((uv - vec2(0.0, 2.35)) / 2.3) * 2.3;
-    col = mix(col, uMetal, fill(d - 0.24));
-    float f = fill(d);
-    col = mix(col, uTrim, f);
-    glow = uTrim * f * (0.12 + 0.22 * uPulse);
+    col = mix(col, uMetal, fill(d - 0.22));
+    col = mix(col, uTrim * (0.82 + 0.3 * uPulse), badge);
+    satin = 1.0 - fill(d - 0.22);
+    gloss *= satin;
   } else if (part < 2.5) {                /* horn */
     col = mix(uHorn, uTip, smoothstep(0.62, 0.95, uv.x));
     col = mix(col, uMetal, fill(abs(uv.x - 0.2) - 0.035));
@@ -363,9 +375,11 @@ void main(){
     col = mix(col, uIris, fill(iris - 0.60));
     col = mix(col, vec3(0.008), fill(iris - 0.43));
     col = mix(col, vec3(1.0), fill(length(g - vec2(-0.2, 0.26)) - 0.19));
-    float lid = uv.y - 0.62 + 0.25 * uv.x * uv.x;
-    col = mix(col, vec3(0.01), fill(-lid - 0.0) + fill(0.93 - r));
-    glow = col * 0.25;
+    float beats = abs(fract((uBeat + 1.5) * 0.125) - 0.5) * 8.0;
+    float lid = uv.y - mix(-0.75, 0.70, smoothstep(0.05, 0.2, beats)) + 0.22 * uv.x * uv.x;
+    col = mix(col, mix(uCoat, uShade, 0.25), fill(-lid));
+    col = mix(col, vec3(0.012), fill(abs(lid) - 0.09) + fill(0.92 - r));
+    glow = col * 0.2;
     gloss = 0.0;
   } else if (part < 5.5) {                /* muzzle */
     col = uSkin;
@@ -378,13 +392,15 @@ void main(){
   } else if (part < 6.5) {                /* skirt */
     float v = uv.y;
     float panel = fract(uv.x);
-    col = mix(uTrim, uTrim * 0.55, step(0.5, fract(uv.x * 0.5)));
+    col = mix(uTrim, uTrim * 0.55, step(0.25, abs(fract(uv.x * 0.5) - 0.5)));
+    col = mix(col, badgeCol, badge);
     float zig = abs(panel - 0.5) * 2.0;
     col = mix(col, uCloth, fill(abs(v - 0.70 + 0.10 * (zig - 0.5)) - 0.045));
     col = mix(col, uMetal, fill(abs(v - 0.54) - 0.022) + fill(abs(v - 0.86) - 0.022) + fill(v - 0.09));
     float fr = step(0.88, v);
     col = mix(col, uCloth * (0.72 + 0.28 * step(0.35, fract(uv.x * 5.0))), fr);
     float s = cos(uv.x * 6.2831853);
+    gloss = 0.3;
     ao *= 0.62 + 0.38 * smoothstep(-1.0, 0.6, s);
     ao = max(ao, 0.42);
   } else if (part < 7.5) {                /* ruff */
@@ -404,7 +420,7 @@ void main(){
   float key = clamp(dot(n, vec3(-0.50, 0.56, 0.66)) * 0.62 + 0.38, 0.0, 1.0);
   key *= key;
   float edge = 1.0 - clamp(n.z, 0.0, 1.0);
-  float rim = edge * edge * edge * (0.35 + 0.65 * smoothstep(-0.5, 0.6, n.y + abs(n.x) * 0.5));
+  float rim = edge * edge * mix(edge, 1.0, uSatin) * (0.35 + 0.65 * smoothstep(-0.5, 0.6, n.y + abs(n.x) * 0.5));
   float spec = pow(clamp(dot(n, vec3(-0.274, 0.307, 0.911)), 0.0, 1.0), 14.0);
 
   vec3 lit = col * (uKey * key + mix(uShade, uKey * 0.22, up) * 0.55) * (0.25 + 0.75 * ao);
@@ -413,8 +429,8 @@ void main(){
   // let white highlights do the shining.
   float peak = max(max(lit.r, lit.g), max(lit.b, 1e-3));
   float chroma = 1.0 - min(min(lit.r, lit.g), lit.b) / peak;
-  lit *= mix(1.0, min(1.0, 0.64 / peak), smoothstep(0.35, 0.8, chroma));
-  lit += uKey * (spec * gloss * 0.42 + uSatin * 0.10 * smoothstep(0.35, 1.0, key)) * ao;
+  lit *= mix(1.0, min(1.0, 0.58 / peak), smoothstep(0.35, 0.8, chroma));
+  lit += uKey * (spec * gloss * 0.42 + satin * uSatin * 0.12 * smoothstep(0.3, 1.0, key)) * ao;
   lit += uRim * rim * (0.60 + 0.25 * uHype + 0.2 * uPulse) * (0.4 + 0.6 * ao);
   gl_FragColor = vec4(min(lit + glow, 1.0), 1.0);
 }
