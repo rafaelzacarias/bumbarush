@@ -34,7 +34,7 @@ const BEADS = 25;
 const SOLID = [];
 
 /** Mast sprite, CSS px: the pole's centre line, its width and the crest above it. */
-const MAST = { w: 60, cx: 20, pole: 17, crest: 15, top: 34, foot: 42 };
+const MAST = { w: 60, cx: 20, pole: 20, crest: 15, top: 34, foot: 42 };
 
 const TICK_COLORS = ['#ffe08a', '#9ff5c6', '#b9c6ff'];
 
@@ -160,13 +160,15 @@ export class HUD {
     const { w, h, dpr } = this;
     const portrait = h >= w;
 
-    // Where the boi's horns end, from the same lens Stage uses.
+    // Where the boi's horns end: Stage's lens, and Boi.js shrinking it to 0.72
+    // on screens wider than about 2:1.
     const lens = Math.tan((portrait ? clamp(58 + (h / w - 1.6) * 16, 58, 82) : 52) * Math.PI / 360);
-    const boiTop = h * (0.5 - (portrait ? 0.2055 : 0.172) / lens);
+    const wide = clamp((w / h - 1.85) / 0.25, 0, 1);
+    const boiTop = h * (0.5 - (0.2055 - 0.0335 * wide * wide * (3 - 2 * wide)) / lens);
 
     // Portrait: between the bar and the horns. Wide: in the gap of the bar.
-    const ceil = portrait ? bar.bottom + 4 : bar.top;
-    const floor = Math.max(boiTop - 6, ceil + 33);
+    const ceil = portrait ? bar.bottom + 3 : bar.top - 3;
+    const floor = Math.max(boiTop - 6, ceil + 31);
     const room = floor - ceil;
     const size = Math.min(portrait ? 72 : 88, (room > 84 ? room - 20 : room) / 0.76);
     const style = this.el.comboStack.style;
@@ -183,7 +185,7 @@ export class HUD {
     const mastH = Math.round(Math.max(96, h * (portrait ? 0.585 : 0.70) - mastY));
 
     const meterW = Math.min(210, w * 0.56);
-    const meterY = h * (portrait ? 0.815 + clamp(1.85 - h / w, 0, 0.1) * 0.24 : 0.925);
+    const meterY = h * (portrait ? 0.815 + clamp(1.85 - h / w, 0, 0.1) * 0.3 : 0.908);
 
     // The canvas covers the gauges, not the screen: less to clear and to blend.
     const x1 = Math.min(w, Math.ceil(Math.max(mx + r * 2.2, (w + meterW) / 2 + 6)));
@@ -230,7 +232,6 @@ export class HUD {
     this._lastCombo = n;
     this._lastFever = fv;
     const stack = this.el.comboStack;
-    this.el.hud.classList.toggle('is-fever', fv && n >= 2);
     if (n < 2) {
       stack.classList.remove('on', 'fever', 'pop-a', 'pop-b');
       return;
@@ -305,7 +306,7 @@ export class HUD {
     const q = hot ? 1 : Math.round(cueGlow * 50) / 50;
     if (q !== pad.lead) {
       pad.lead = q;
-      pad.collar.style.transform = `scale(${(1 + (1 - q) * 0.5).toFixed(2)})`;
+      pad.collar.style.transform = `scale(${(1 + (1 - q) * 0.42).toFixed(2)})`;
       pad.collar.style.opacity = q > 0.02 ? (0.35 + q * 0.65).toFixed(2) : '0';
     }
     const cdQ = Math.round(cooldown * 50) / 50;
@@ -548,9 +549,9 @@ export class HUD {
     const chevrons = (g) => {
       g.beginPath();
       const a = pole / 2 - 3;
-      for (let y = bottom - 9; y > top - 4; y -= 9) {
-        g.moveTo(cx - a, y + 5); g.lineTo(cx, y); g.lineTo(cx + a, y + 5);
-        g.lineTo(cx + a, y + 10.5); g.lineTo(cx, y + 5.5); g.lineTo(cx - a, y + 10.5);
+      for (let y = bottom - 14; y > top - 8; y -= 12) {
+        g.moveTo(cx - a, y + 6); g.lineTo(cx, y); g.lineTo(cx + a, y + 6);
+        g.lineTo(cx + a, y + 14); g.lineTo(cx, y + 8); g.lineTo(cx - a, y + 14);
         g.closePath();
       }
     };
@@ -560,11 +561,10 @@ export class HUD {
       g.clip();
     };
     const plaque = (g, grow) => {
-      const x0 = 2 - grow, x1 = 52 + grow, y0 = bottom + 1 - grow, y1 = bottom + 27 + grow, s = 4;
+      const x0 = 2 - grow, x1 = 52 + grow, y0 = bottom + 1 - grow, y1 = bottom + 27 + grow, s = 6;
       g.beginPath();
-      g.moveTo(x0 + s, y0); g.lineTo(x1 - s, y0); g.lineTo(x1 - s, y0 + s); g.lineTo(x1, y0 + s);
-      g.lineTo(x1, y1 - s); g.lineTo(x1 - s, y1 - s); g.lineTo(x1 - s, y1); g.lineTo(x0 + s, y1);
-      g.lineTo(x0 + s, y1 - s); g.lineTo(x0, y1 - s); g.lineTo(x0, y0 + s); g.lineTo(x0 + s, y0 + s);
+      g.moveTo(x0 + s, y0); g.lineTo(x1 - s, y0); g.lineTo(x1, y0 + s); g.lineTo(x1, y1 - s);
+      g.lineTo(x1 - s, y1); g.lineTo(x0 + s, y1); g.lineTo(x0, y1 - s); g.lineTo(x0, y0 + s);
       g.closePath();
     };
     const label = t('fx.crowd');
@@ -583,9 +583,9 @@ export class HUD {
       // the fever mark
       const fy = top + (bottom - top) * (1 - FEVER_AT);
       g.fillStyle = INK;
-      g.beginPath(); g.moveTo(cx + 7, fy); g.lineTo(cx + 13, fy - 6); g.lineTo(cx + 19, fy); g.lineTo(cx + 13, fy + 6); g.fill();
+      g.beginPath(); g.moveTo(cx + 9, fy); g.lineTo(cx + 15, fy - 6); g.lineTo(cx + 21, fy); g.lineTo(cx + 15, fy + 6); g.fill();
       g.fillStyle = GOLD;
-      g.beginPath(); g.moveTo(cx + 9, fy); g.lineTo(cx + 13, fy - 4); g.lineTo(cx + 17, fy); g.lineTo(cx + 13, fy + 4); g.fill();
+      g.beginPath(); g.moveTo(cx + 11, fy); g.lineTo(cx + 15, fy - 4); g.lineTo(cx + 19, fy); g.lineTo(cx + 15, fy + 4); g.fill();
       // crest
       g.translate(cx, crest);
       g.fillStyle = INK; g.beginPath(); g.arc(0, 0, 14.5, 0, TAU); g.fill();
@@ -669,7 +669,6 @@ export class HUD {
     this._boostGlow = 0;
     this._timingAge.fill(99);
     this.el.comboStack.classList.remove('on', 'fever', 'pop-a', 'pop-b');
-    this.el.hud.classList.remove('is-fever');
     for (const fx of FX_LIST) this.setPad(fx, 0, false, 0, false);
   }
 }
