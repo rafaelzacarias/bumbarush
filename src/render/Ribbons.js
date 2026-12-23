@@ -1,1694 +1,591 @@
 import * as THREE from 'three';
 import { THEMES } from './Themes.js';
+import { heart, star } from './ArenaMasks.js';
 
 /**
- * ============================================================================
- *  RIBBONS — the LED boards that ring the bowl, and the boi signage above the
- *  far stands.
- * ============================================================================
+ * Everything lettered in the arena, in one draw: the LED boards along both
+ * stands and across the far end, and the two illuminated name signs either side
+ * of the boi.
  *
- *  Two draw calls:
- *    1. boards — five long thin quads carrying TWO scrolling LED strips, one
- *       per bank: the front edge of the seating down both banks, the ring
- *       board across the far end, and the crest run along the top of each bank
- *    2. signs  — two freestanding illuminated letter runs above the far stands
+ * One canvas atlas holds the finished paintings (three board strips above, two
+ * signs below) in written, display-referred colour. Each boi's art never
+ * changes, so switching side only moves uniforms: no repaint, no upload.
  *
- *  Every photograph of the real Bumbódromo has these in it and the game had
- *  none of them. They matter for three reasons. They are the only pure
- *  EMITTERS in the room, so they are the one thing that is allowed to cross
- *  the bloom threshold and therefore the one thing that says "this building is
- *  full of light" rather than "this building is lit". They are continuous
- *  lines that follow the bowl, so in perspective they hand the eye a pair of
- *  converging rails that measure how long the arena is — the same job the
- *  crest board does, one storey lower and a great deal brighter. And they are
- *  the only surface in the arena that can SAY something.
- *
- *  WHAT EACH BOARD SAYS, AND WHAT COLOUR IT IS. This is now a function of the
- *  boi the player picked in the menu, and it swaps live on setTheme:
- *
- *    - the bank the player's own torcida sits in keeps that boi's colour and
- *      reads ONLY that boi's name, repeated, with the boi's own emblem between
- *      the repeats (a heart for garantido, a star for caprichoso). Nothing
- *      else is written on it — not the town, not the building, and above all
- *      not the rival.
- *    - the bank OPPOSITE turns GREEN and reads FESTIVAL DE PARINTINS.
- *    - the far ring crosses both halves, so it does both: it changes colour
- *      and message at the centre line like everything else here.
- *
- *  Green is the one board colour in this room that belongs to neither boi, and
- *  it is not invented: the sponsor ribbon boards in the reference photographs
- *  of the real Bumbódromo are a vivid green. That is what makes the away bank
- *  readable as "the festival's board" rather than as "the rival's board with
- *  the wrong words on it".
- *
- *  This SUPERSEDES the previous policy, which pinned each board's colour to
- *  the stand it was bolted to and gave the whole ring one shared message
- *  naming both bois, the town and the building. That policy existed to stop an
- *  amber board reading CAPRICHOSO, and the rule it was protecting still holds
- *  — a board is never lettered in a colour that contradicts what it says — but
- *  it holds for free now: the boi board carries only its own boi's name in its
- *  own colour, and the green board carries only the festival's.
- *
- *  A stadium with no lettering in it is a stadium in no particular country.
- *
- *  The text is drawn ONCE into a canvas at construction and scrolled by moving
- *  a UV offset, which is exactly how the real boards work and costs one float
- *  per frame. Building glyphs in GLSL would cost a great deal more and read
- *  worse: at the far end a board is nine pixels tall and all that survives is
- *  the rhythm of bright and dark, which a texture gives away for free.
- *
- *  WHERE THINGS ARE, and why (all measured against the shipping camera: eye
- *  (0, 6.4, 12.2) toward (0, 0.9, -22), portrait fov 65.9, 712x1490):
- *
- *    - the bank tops at |x| = 31 are off the SIDE of the frame for all but the
- *      last ten units of their length, so a run along the side banks is only
- *      ever seen as a line converging into the bottom corners. That is a
- *      feature, not a problem: it is the strongest depth cue in the frame.
- *    - the ground plane's horizon lands at uy 0.376 and the notes spawn at
- *      uy 0.429. NOTHING bright of ours may sit between those two, or it sits
- *      directly behind the note spawn and eats token contrast. That single
- *      constraint is why the far ring board is at y 8.0 (uy 0.358..0.364) and
- *      not at floor level, where a real ring board would also be: at floor
- *      level across the far end it would land at uy 0.417, right on top of the
- *      spawn line.
- *    - above that: the far crest at uy 0.327, the painted far deck at 0.332,
- *      the roof rig's lamp row at 0.291..0.316. The signage therefore lives in
- *      the 60 px between the crowd and the roof, at uy 0.284..0.324.
- *    - the COMBO counter owns frame x 0.45..0.57 at exactly that height. Two
- *      sign runs with a gap between them (world |x| < 5.2, frame x 0.426 to
- *      0.574) is a better answer than a screen-space hole punched through the
- *      middle of the boi's name — the HUD then sits in a dark window in the
- *      signage instead of on top of it. The screen guard is still there for
- *      the button stack and for aspect ratios this was not measured on.
- *
- *  BRIGHTNESS. There is only one table that matters and this is it, measured
- *  end to end with readPixels rather than predicted by a port of the post
- *  chain. A raw ShaderMaterial writes into an SRGB8 render target, so what a
- *  shader writes is DISPLAY-REFERRED, and the composite then does toLinear ->
- *  vignette -> x0.74 -> ACES -> toSrgb on top of it:
- *
- *    written    0.10 0.15 0.20 0.25 0.30 0.35 0.40 0.50 0.60 0.74
- *    on screen     6   15   28   42   57   74   90  123  152  183
- *
- *  Anything written under about 0.15 resolves to literal zero. The bright pass
- *  cuts in at 0.74 written, on the MAX CHANNEL of the display value, so a
- *  saturated colour blooms on the strength of its one live channel.
- *
- *  THE MODULE USED TO BE NET-DARK AND THAT WAS THE WHOLE PROBLEM. Toggling
- *  group.visible and diffing, the footprint measured display luminance mean
- *  46.7 / p90 121 with the module SHOWN against 47.3 / p90 130 with it hidden:
- *  switching the LED boards on made their own footprint darker than the crowd
- *  they occlude. The far ring was the worst of it — p50 26 against seating at
- *  55 above and 85 below, i.e. a dark navy strip with five pixels of pale text
- *  in it, which is painted fascia and not an emitter.
- *
- *  Three things were wrong and only one of them was a level:
- *
- *    1. THE FIELD WAS NORMALISED ON ITS PEAK CHANNEL. Written 0.600 in a
- *       saturated blue is display luminance 47; the same number as a neutral
- *       is 152. Every colour here is now normalised on LUMINANCE and capped on
- *       the peak channel instead (atLuma), with the hue first rotated toward
- *       green (leadGreen) so that it can carry value at all. The two bois then
- *       land within one display value of each other at every step.
- *    2. THE VEIL TARGETED theme.haze, which is display luminance 0. Mixing
- *       45% of the way toward it at the far end is not aerial perspective, it
- *       is deletion. It targets the room's LIT AIR now, at a third the amount.
- *    3. THE CHASE AND THE CHANT SCALED THE FIELD, so the field had to be held
- *       low enough that x1.75 of it would not bloom, and a soft ceiling on the
- *       max channel spent the rest. They mix toward a near-white HOT colour
- *       now, which is what an over-driven LED cell actually does, and the
- *       bound is then a constant computed on the CPU rather than a curve.
- *
- *  MEASURED (readPixels, 712x1490 dpr2, galera 92, both bois in ONE page
- *  session so the second one is a live setTheme swap, toggling group.visible
- *  and diffing; display luminance unless stated):
- *
- *                            garantido             caprichoso
- *    module, with            mean 89  p90 165     mean 88  p90 165
- *    module, without         mean 40  p90  87     mean 47  p90 131
- *
- *  BOARD AGAINST CROWD on matched scanlines — board pixels against UNCHANGED
- *  pixels in the SAME ROW and within 60 device px of the board, because a band
- *  average sweeps in road, sky and apron and means nothing. Split by bank,
- *  because the two banks are now two different boards:
- *
- *                          the boi's own board      the festival green
- *    gar night, uy .46-.60      87 vs  82               98 vs  44
- *    gar night, uy .60-.75      79 vs 110               81 vs  35
- *    gar night, far ring        97 vs  47              108 vs   9
- *    cap night, uy .46-.60      87 vs  95               96 vs  39
- *    cap night, uy .60-.75      51 vs 124               87 vs  36
- *    cap night, far ring       100 vs  47              111 vs  10
- *
- *    far ring against the seating in its OWN columns, above / below:
- *      gar night   own  97 vs 32 / 72      green 108 vs 17 / 17
- *      cap night   own 100 vs 43 / 75      green 111 vs 19 / 25
- *
- *    board mean RGB, which is the colour claim stated as a number:
- *      gar night   left bank (142, 76, 48)   right bank ( 40, 111,  61)
- *      cap night   left bank ( 46,106, 50)   right bank ( 46,  92, 135)
- *
- *  THE GREEN BOARD CLEARS THE CROWD IT SITS OVER BY 2.2x TO 11x on every row
- *  of both nights, which is the thing to watch: it is an emitter, and the last
- *  review's whole complaint was that these boards were net-dark. It has an
- *  easier job than it looks, because the bank it is on is always the AWAY
- *  bank, and Arena.js runs the away torcida at half the home one's band mean.
- *
- *  The one row where a board loses is the player's OWN near lower ring, and it
- *  is not this change: those boards' colour uniforms are the same numbers they
- *  have always been (written peak 0.730, the field quoted below), and what
- *  moved under them is the crowd — Arena's near-camera packing put 20% more
- *  bodies in exactly that band and took its mean up with them. The board is
- *  bright; the people three metres in front of the camera, lit and hyped, are
- *  brighter. That is the correct order for those two things to be in.
- *
- *  BUDGET. The note corridor (uy 0.55..0.97, x 0.28..0.72) peaks at 228 with
- *  the module shown and 228 with it hidden on both bois at the high tier, and
- *  225/225 and 224/224 at the low one; the module owns between 0 and 48 pixels
- *  inside it, all antialiasing at its own boundary, and its hottest pixel
- *  there measures 141 against 140 at the same pixel with the module HIDDEN.
- *  The frame's area over the 189 bright cut goes DOWN when the module is shown
- *  (0.57 vs 0.68 gar, 0.56 vs 0.63 cap) because the boards occlude crowd
- *  hotter than they are; a live chant takes it to 0.68, against a budget of
- *  2.5. Two draw calls at both tiers, 26 draws and 52.8k triangles in the
- *  frame at high, 16 and 34.5k at low.
- *
- *  The composite's highlight chroma ceiling still forbids "bright AND
- *  saturated" in one pixel — a saturated fill grades to S 0.71 by display 0.77
- *  and S 0.35 by 0.88. What changed is where the two live. Colour is in the
- *  FIELD, which is the subject; value is in the GLYPHS, which sit only 1.5x
- *  above it because that is what an LED wall looks like; and the legibility
- *  that ratio costs is bought back by NOT DRIVING THE CELLS around a letter
- *  (see SHADE) rather than by pushing either level. The signage runs the
- *  opposite way round — a white light box with the boi's ink cut out of it —
- *  because that is what the sign on the real building is.
+ * The player's bank carries its own boi's name, the bank opposite the festival's.
  */
+const ATLAS_W = 1024, ATLAS_H = 512;
+const ROW = 80;
+const ROWS = { garantido: 0, caprichoso: 1, festival: 2 };
+const SIGN_W = 512, SIGN_H = 256, SIGN_TOP = 256;
+/* Rows of a sign: end of the name plate, end of the motto strip, bare poles. */
+const PLATE_END = 176, MOTTO_END = 234, POLE_ROW = 246;
 
-
-/* --------------------------------------------------------------------------
- * Canvas layout constants. Both textures are power-of-two so they can carry
- * mipmaps and repeat wrapping on a WebGL1 phone; both are at or under 1024
- * wide as budgeted. Together they are 2 MB of texture memory before mips.
- * -------------------------------------------------------------------------- */
-const RIB_TEX_W = 1024;
-const RIB_ROW_H = 128;      // ~2.5x the tallest the board ever draws on screen
-
-/* TWO STRIPS, STACKED. The ring has to carry two different messages at once —
- * the player's boi on their own bank, FESTIVAL DE PARINTINS on the bank
- * opposite — and the cheapest way to do that inside one draw call and one
- * texture is an atlas ROW PER BANK, selected in the fragment by the very same
- * world-x test that already picks between the two colour palettes.
- *
- * CanvasTexture flips y, so canvas rows 0..127 are texture v 0.5..1.0 and
- * belong to bank A (world x < 0), and canvas rows 128..255 are v 0.0..0.5 and
- * belong to bank B (x > 0). A board's own v still runs 0..1 across its height;
- * the fragment scales it into the half it wants.
- *
- * Mipmaps cannot leak one row into the other at any level this ships at. A
- * board is nine device pixels tall at the far end and about fifty in the
- * bottom corner of the frame, which selects mip 3 or 4, where one row is still
- * eight to sixteen texels; and each row carries about twenty-four rows of
- * black margin above and below its type, so the first level that could mix
- * across the join is mixing black with black. */
-const RIB_TEX_H = RIB_ROW_H * 2;
-const RIB_ROW_V = RIB_ROW_H / RIB_TEX_H;   // what fraction of the atlas one row is
-const RIB_V_A = 0.5;        // bank A: board v 0..1 -> texture v 0.5..1.0
-const RIB_V_B = 0.0;        // bank B: board v 0..1 -> texture v 0.0..0.5
-
-const SIGN_TEX_W = 1024;
-const SIGN_TEX_H = 256;
-const SIGN_PANEL_W = 512;   // one panel per half of the sign texture
-const SIGN_PANEL_H = 200;   // 512 x 200 == the panels' world aspect, 13.8 x 5.4
-const SIGN_PANEL_TOP = 28;
-
-// Texture v of the panel band, in three's UV convention (CanvasTexture flips
-// y, so canvas row 0 is v = 1).
-const SIGN_V1 = 1 - SIGN_PANEL_TOP / SIGN_TEX_H;
-const SIGN_V0 = 1 - (SIGN_PANEL_TOP + SIGN_PANEL_H) / SIGN_TEX_H;
-
-/* The sentence is CONDENSED to fit its tile, and the condense is then undone
- * in world space. This is the whole trick that makes the strip legible.
- *
- * The naive fit — shrink the type until the sentence fits 1024 px — put the
- * cap height at 32 of the 128 rows, i.e. a quarter of the board, and on screen
- * that is a 12 px letter on a 50 px board: nobody reads it and the board looks
- * like a pinstripe. So the type is drawn at a FIXED cap height (61 rows, just
- * under half the strip, which is what a real ribbon board carries) and
- * squeezed horizontally by whatever factor makes it fit. The board then
- * stretches its pass over MORE world units by exactly the same factor, so the
- * letters come back out at their natural proportions, only bigger.
- *
- * The cost is horizontal texture resolution — about 48 texture pixels per
- * world unit against 136 vertically — and it is a cost worth paying, because
- * one board pixel is never more than about 1.3 screen pixels even at the
- * closest point the run is still in frame.
- *
- * It also means the message can grow a word without the letters shrinking:
- * a longer sentence makes the board's PASS longer instead. That is why a
- * nine-letter name and a twenty-one-letter sentence can share a ring at the
- * size the first version was measured at, and they must share a letter size
- * in any case — it is the same building, and half of it is in shot next to
- * the other half. */
-const CAP_ROWS = 61;
-// Past this the letters stop being letters. A message long enough to need it
-// gives up cap height instead, because the tile is a fixed 1024 px and there
-// is no margin to overflow into — the next pass starts there. Neither of the
-// two messages gets anywhere near it (see RIB_CONDENSE).
-const CONDENSE_FLOOR = 0.30;
-const SIGN_CONDENSE_FLOOR = 0.45;
-
-/* The condense both rows are AIMED at, and the reason the aim exists at all.
- *
- * The two rows of the atlas hold different sentences but they are one texture
- * with one pass-length uniform, so they must come out at ONE condense factor:
- * two rows at different factors would mean two letter sizes and, worse, two
- * scroll speeds in world units, which the far ring would show off by running
- * both of them past the same point at once.
- *
- * So each row is REPEATED whatever whole number of times brings it closest to
- * this width, the tighter of the two then sets the shared factor, and the
- * looser row spends the difference on its gaps rather than on its letters.
- * 0.42 is where the message this replaced landed (0.41), which is the whole
- * point of quoting it: the letters keep the size they were measured and
- * reviewed at. In practice the name repeats four times per pass and the
- * festival sentence twice, and they land within 8% of each other. */
-const RIB_CONDENSE = 0.42;
-
-/* SIGN TYPE, in panel rows. The panel is 512 x 200 for a 145 x 59 px footprint
- * on the shipping frame, so one panel row is 0.296 screen px and a cap height
- * converts straight across: 84 rows = 24.9 px, 58 rows = 17.2 px.
- *
- * The first pass set these at 66 and 30. The name at 66 rows (19.5 px) was
- * fine. The line under it at 30 rows was 8.9 SCREEN PIXELS, through a texture
- * that is being minified 3.5:1, condensed to 0.58 on top of that — and that is
- * not small type, it is a grey smear with a word-shaped rhythm in it. Nobody
- * read "Brinquedo do Povo" and nobody was ever going to.
- *
- * The fix is two-thirds layout and one-third arithmetic. The old panel spent
- * 41 rows above its first line and 50 below its last, i.e. 45% of the tile on
- * padding; taking that back pays for both lines to grow. What is left over
- * after that is the width, and width is the constraint that cannot be
- * argued with: 145 px across 23 characters is 5.5 px per character, so
- * "O REINO DO ENCANTAMENTO" is not a small sentence, it is an unbuildable one.
- * It is gone. What sits under PARINTINS now is AMAZONAS, at eight characters
- * and 17 px of cap — a civic nameplate, which is what the second panel always
- * was. The boi's own motto is 14-17 characters and survives at that size, so
- * the panel the reference photograph is actually about keeps its second line.
- *
- * Rule for anything added later: a line only earns its place at 6 px of
- * advance per character or better. Count the characters first. */
-const SIGN_BIG_CAP = 84;
-const SIGN_SMALL_CAP = 58;
-const SIGN_BIG_BASE = 108;    // baseline, panel rows from the panel's top
-const SIGN_SMALL_BASE = 181;
-
-/* Board runs. Order matters: setQuality('low') draws only the first three, so
- * the two least visible runs (the crest returns, which show in the outermost
- * 5% of frame for their last ten units and nowhere else) are the ones that go.
- *
- *   lower ring  x +/-5.55, y 0.22..1.16  — the front edge of the seating,
- *               standing on the apron exactly where the stands' rake begins at
- *               x 5.6. Runs z +14 to -98; it only enters frame past z = -6,
- *               where it comes in at the bottom corner and converges to within
- *               28 px of the highway's edge at the far end.
- *   far ring    z -100.35, y 8.00..9.15  — across the far end, behind the last
- *               seat row (-99.5) and in front of the crest plane (-100.5). It
- *               is naturally cut off at |x| = 21.85 by the near banks' own
- *               rake, which is where the sight line to it grazes the ramp, so
- *               it ends by disappearing behind the seating rather than in air.
- *   crest ring  x +/-30.88, y 13.40..14.26 — just inboard of the crest rail at
- *               30.95, so it reads as the crest board being lit.
- */
-const RUNS = [
-  { axis: 'z', s: 1, x: 5.55, y: 0.22, h: 0.94, a: 14, b: -98, i: 1.00 },
-  { axis: 'z', s: -1, x: 5.55, y: 0.22, h: 0.94, a: 14, b: -98, i: 1.00 },
-  { axis: 'x', z: -100.35, y: 8.00, h: 1.15, a: -26, b: 26, i: 0.86 },
-  { axis: 'z', s: 1, x: 30.88, y: 13.40, h: 0.86, a: -70, b: -100.3, i: 0.92 },
-  { axis: 'z', s: -1, x: 30.88, y: 13.40, h: 0.86, a: -70, b: -100.3, i: 0.92 },
-];
-const LOW_TIER_RUNS = 3;
-
-/* The freestanding signs sit in open sky above the far curtain/crowd line and
- * below the central roof truss. z = -99.0 keeps them on the front of the far
- * support structure. The outer edge stops at x 19.0 because the button stack
- * owns the right edge; the inner edge at 5.2 leaves the COMBO counter a dark
- * central window. */
-const SIGN_Z = -99.0;
-const SIGN_Y = 21.6;
-const SIGN_H = 5.4;
-const SIGN_X0 = 5.2;
-const SIGN_X1 = 19.0;
-
-/* The halo, in world units of quad grown outside the panel on every edge. It
- * costs no draw call and no triangle — the two panels were already quads, they
- * are simply bigger than the thing painted on them now, and the shader knows
- * where the panel stops because the margin is passed to it.
- *
- * 0.78 is about eight device pixels at this depth. The falloff has COMPACT
- * SUPPORT (a squared ramp that reaches exactly zero at the quad edge) and the
- * fragment discards below 3% alpha, which matters more than it looks: this
- * material writes depth, so every surviving halo fragment rejects whatever is
- * behind it, and an exponential tail would put a rectangle of rejection around
- * each panel. Nothing that reads as a glow may be allowed to reach the edge. */
-const SIGN_HALO = 0.95;
-
-
-/* Written values, and the one operator that makes them possible.
- *
- * EVERY colour in this file is normalised to a WRITTEN LUMINANCE and then
- * capped on its peak channel — never normalised on the peak channel itself,
- * which is what the first version did and what made caprichoso's boards fail.
- * The composite grades each channel separately and display luminance then
- * weights green at 0.7152 and blue at 0.0722, so a saturated blue written at
- * peak 0.60 measures display luminance 47 while the identical number as a
- * neutral measures 152. The board was not dark because it was written low; it
- * was dark because it was blue. See leadGreen and atLuma below.
- *
- * The ladder, computed through the calibration table at the top of this file
- * and confirmed with readPixels in the frame:
- *
- *                          written            display L / max channel
- *   board field, rest      0.730 peak           109-112 / 181
- *   board field, chant     mix 0.46 to hot      146-148 / 189
- *   board field, chase     mix 0.70 to hot      163-164 / 194   crosses the cut
- *   board bezel            field x 0.30          11     /  25
- *   board glyph            0.825 peak           182-185 / 202   crosses the cut
- *   board emblem           0.790 peak           132-135 / 194
- *   far ring, veiled       field mixed to air   100-101 / 163
- *   sign plate             0.725 peak           168-169 / 180
- *   sign keyline           0.850 peak           176-180 / 207   crosses the cut
- *   sign ink (boi)         0.400 peak            16-20  /  90
- *   lit air (the veil)     0.520 peak            71     / 103
- *
- * The two bois land within three display values of each other on every term,
- * which is the point of normalising on luminance: they are the same building
- * with a different rig in it.
- *
- * The FIELD is where the colour lives and the field is what got raised. The
- * glyphs sit only 1.5x above it, which is what a real LED wall does — a board
- * whose text is six times its field is a road sign — and the legibility that
- * costs is bought back by the unlit cells around each letter rather than by
- * moving either level. What the field can never do is carry both saturation
- * and value past the composite's highlight chroma ceiling, so the extra value
- * at the chase and at the chant is bought by mixing toward HOT (a near-white
- * at the same hue) rather than by scaling the field, which is also what an LED
- * cell driven past its rated current actually does. That mix has a hard bound
- * built into it: nothing can be brighter than uHot, so the soft ceiling the
- * old version needed is gone.
- *
- * THE FESTIVAL GREEN runs through the same operators and the same ceilings,
- * and it needs its own LUMINANCE TARGETS for one arithmetic reason: display
- * luminance weights green at 0.7152, so green is the one hue that reaches the
- * ceiling before it reaches its target. Both bois' fields end up CAPPED at
- * peak 0.730 and land at display 109-112, which is why they match each other.
- * A green asked for the same written luminance 0.62 arrives at display 145 —
- * a third brighter than either boi's board, on the away bank, which is the
- * quieter half of the room. So the green asks for less written luminance
- * instead, and lands next to them:
- *
- *                       written peak     display L / max channel
- *   green field, rest       0.604          121 / 153
- *   green field, chant      0.678          150 / 169
- *   green field, chase      0.724          168 / 179   still UNDER the cut
- *   green glyph             0.781          186 / 192   crosses the cut
- *   green emblem            0.615          136 / 155
- *
- * Note the third line. The boi field crosses the 0.74 bright cut on a chase
- * (0.769) and the green field never does, because green buys its luminance in
- * the channel the eye is most sensitive to rather than by driving one channel
- * at the ceiling. The green board is therefore CHEAPER for the bloom budget
- * than the board it replaces, at a display luminance 10% higher. */
-const LUMA_R = 0.2126, LUMA_G = 0.7152, LUMA_B = 0.0722;
-
-const FIELD_LEAD = 0.38, FIELD_WHITE = 0.28, FIELD_LUMA = 0.62, FIELD_CAP = 0.730;
-const HOT_WHITE = 0.86, HOT_LUMA = 0.80, HOT_CAP = 0.815;
-const GLYPH_WHITE = 0.86, GLYPH_LUMA = 0.78, GLYPH_CAP = 0.825;
-const NEON_LEAD = 0.42, NEON_WHITE = 0.34, NEON_LUMA = 0.70, NEON_CAP = 0.790;
-const PLATE_WHITE = 0.90, PLATE_LUMA = 0.74, PLATE_CAP = 0.725;
-const KEY_WHITE = 0.78, KEY_LUMA = 0.84, KEY_CAP = 0.850;
-const SINK_LUMA = 0.14, SINK_CAP = 0.400;
-const EMB_LEAD = 0.25, EMB_LUMA = 0.22, EMB_CAP = 0.520;
-const AIR_LUMA = 0.34, AIR_CAP = 0.520;
-
-/* The festival board's hue, quoted DIRECTLY IN WRITTEN SPACE rather than as a
- * hex. THREE.Color colour-manages a hex from sRGB into the linear working
- * space and that stretches the ratios between the channels — 0x33ff55 does not
- * arrive as the green a designer picked — and what this shader writes goes
- * straight into an SRGB8 target, so the numbers below ARE the ones the display
- * sees graded. A pure-ish 525 nm LED green with a little blue in it, which is
- * what the boards in the photographs are, plus a chartreuse for the emblems so
- * a heart or a star reads as a mark on the field rather than as a hole in it.
- *
- * Neither of these is either boi's colour and neither can be mistaken for one:
- * that is the entire requirement. leadGreen is a NO-OP on both of them (it
- * lends the peak channel's height to green and green is already the peak),
- * which is the same fact as the luminance note above, seen from the other end. */
-const FEST_LED = new THREE.Color(0.10, 1.00, 0.34);
-const FEST_PRIMARY = new THREE.Color(0.55, 1.00, 0.10);
-const FEST_TUNE = { field: 0.50, hot: 0.740, glyph: 0.755, neon: 0.55 };
-const BOI_TUNE = { field: FIELD_LUMA, hot: HOT_LUMA, glyph: GLYPH_LUMA, neon: NEON_LUMA };
-
-/* The bezel the lit field is set into, as a fraction of the field, and where
- * the lit band starts and ends across the board. A board with no bezel is a
- * glowing stripe rather than an object bolted to concrete; a board with too
- * much of one is a dark strip with a line in it, which is what the far ring
- * was. 0.105 either side is about two device pixels at the far end. */
-const BEZEL = 0.30;
-const V_LIT_LO = 0.105, V_LIT_HI = 0.895;
-
-/* How far the lit field is knocked down in the unlit cells immediately around
- * a letter, and how wide that surround is drawn into the canvas as a fraction
- * of the cap height. This is the whole answer to "bright type on a bright
- * field is not legible": raising the glyph does not help, because the glyph is
- * already within one step of the bright pass and the field has to stay where
- * the review put it. A real board solves it the same way — the cells around a
- * character are simply not driven — and it costs one canvas shadow, painted
- * once, in the channel the boards were not using. */
-const SHADE = 0.50;
-const SHADE_BLUR = 0.12;
-
-/* Which boi's TORCIDA sits on which bank. This part is not ours to choose and
- * has not changed: Arena.js paints the crowd with
- * `mine = step(0, aSide * uMySide)` and uMySide is -1 for garantido, so the
- * bank at x < 0 is garantido's people and the bank at x > 0 is caprichoso's,
- * on both nights. The red half of the room and the blue half of the room stay
- * where they are.
- *
- * What the boards do with that is the thing the player asked for and it is a
- * different rule from the crowd's. A board takes its boi's colour and its
- * boi's NAME only on the bank the player's own torcida is in; the bank
- * opposite goes green and carries the festival. So these two constants are
- * still the map from world x to a bank, but the palette that bank gets is
- * chosen per run, in boardPalettes() \u2014 not fixed here.
- *
- * SEAM is the half-width, in world units, of the crossfade between the two.
- * It only ever bites on the far ring, which runs the whole way across; the
- * side runs are wholly one side or the other. At the far end one world unit is
- * about ten device pixels, so 1.6 is a 30 px transition \u2014 short enough to read
- * as a join between two boards and long enough not to alias.
- *
- * WIPE is the same join for the LETTERING, and it is deliberately much tighter
- * than the colour's. Thirty pixels is a good length to change colour over and
- * a terrible one to change sentence over: two messages at half strength on top
- * of each other for thirty pixels is a smudge, not a transition. At 0.15 of
- * the seam the words change over about ten device pixels, which at nine pixels
- * of board height is one letter \u2014 it reads as the butt joint between two
- * boards, which is what it is. It cannot alias, because both rows are sampled
- * unconditionally with their own smooth derivatives and only the BLEND between
- * them is sharp. */
-const LEFT_BOI = 'garantido';
-const RIGHT_BOI = 'caprichoso';
-const SEAM = 1.6;
-const WIPE = 0.15;
-
-
-/* The canvas is a MASK ATLAS, not a picture, and it now carries three separate
- * masks in the three channels:
- *
- *   R  TYPE    the lettering. On the boards the shader paints it near-white;
- *              on the signage it paints it in the boi's own ink, because the
- *              signage runs the opposite polarity (see _paintPanel).
- *   G  MOTIF   the stars, hearts and bulls.
- *   B  SUPPORT the signage's sparse rails and uprights. The boards reuse this
- *              channel for the unlit surround around each glyph.
- *
- * Drawing the actual colours into the canvas instead would mean re-painting
- * both textures on every theme change for no gain, would put the ink's value
- * beyond the reach of the hype and beat terms, and would premultiply alpha
- * into the anti-aliasing of every glyph edge. */
-const INK_TYPE = '#ff0000';
-const INK_MOTIF = '#00ff00';
-const INK_LAMP = '#0000ff';
-
-
-/* The arena lettering uses the same painted face as the HUD and menus. The
- * constructor repaints both textures after document.fonts confirms the bundled
- * face is ready, so an early CanvasTexture paint can never bake in a fallback
- * for the rest of the session. */
-const BOARD_FONT = '400 %PXpx "Permanent Marker", "Arial Narrow", sans-serif';
-
-/* The boi's own epithet, which is what the real signage actually carries. Not
- * in Themes.js, and Themes.js is not ours to edit.
- *
- * Garantido's is 22 characters against Caprichoso's 17, which is why the
- * second line below sizes itself instead of trusting one constant: at a fixed
- * cap height the condense needed to fit this in would take the letters under
- * six screen pixels wide and the line would stop being readable. */
 const MOTTO = {
   garantido: 'PORTAL DO ENCANTAMENTO',
   caprichoso: 'BRINQUEDO DO POVO',
 };
-
-/* What the two rows of the ring say.
- *
- * The player's own bank gets THE BOI'S NAME AND NOTHING ELSE. That is the
- * instruction and it is also the better board: a torcida's ribbon is a chant
- * written down, and a chant is one word. The emblem between the repeats is not
- * decoration, it is the beat \u2014 without a mark the wrap reads GARANTIDOGARANTIDO
- * and with one it reads as a rhythm, which is the only thing that survives at
- * the far end anyway, where a letter is four device pixels wide.
- *
- * The bank opposite gets the festival, because that is the one thing said in
- * this building that is not either boi's to say. Its separators ALTERNATE the
- * heart and the star: the festival belongs to both bois equally, and a green
- * board carrying only one of the two marks would be quietly taking a side. */
 const FEST_TEXT = 'FESTIVAL DE PARINTINS';
-const BOI_MOTIF = { garantido: 'heart', caprichoso: 'star' };
 
-const font = (px) => BOARD_FONT.replace('%PX', String(Math.round(px)));
+const FONT = '"Permanent Marker", "Arial Narrow", sans-serif';
 
-/** Cap height of the current font, measured rather than assumed. */
-function capOf(ctx, px) {
-  const m = ctx.measureText('H');
-  return m.actualBoundingBoxAscent || px * 0.72;
+const INK = {
+  garantido: {
+    field: ['#8c1220', '#450610'], weave: '#ff5a3a', trim: '#ff8a34', glow: '#ff4a24',
+    type: ['#fffaf0', '#ffd58a'], mark: heart, markFill: '#ff3a40',
+  },
+  caprichoso: {
+    field: ['#0a4688', '#041f48'], weave: '#3fb4ff', trim: '#4cc8ff', glow: '#1e90ff',
+    type: ['#ffffff', '#a8ecff'], mark: star, markFill: '#8ef1ff',
+  },
+  festival: {
+    field: ['#3a2410', '#170d08'], weave: '#ffce4d', trim: '#c98a2a', glow: '#b86a10',
+    type: ['#ffe9ae', '#ffbe45'], mark: heart, markFill: '#ffce4d',
+  },
+};
+
+const vertical = (c, y0, y1, stops) => {
+  const g = c.createLinearGradient(0, y0, 0, y1);
+  stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s));
+  return g;
+};
+
+function setType(c, cap) {
+  c.font = `400 100px ${FONT}`;
+  const h = c.measureText('H').actualBoundingBoxAscent || 72;
+  c.font = `400 ${(100 * cap / h).toFixed(1)}px ${FONT}`;
 }
 
-/**
- * LUMINANCE-EFFICIENT SATURATION — lend the peak channel's height to green.
- *
- * Display luminance weights green at 0.7152 and blue at 0.0722, so caprichoso's
- * blue driven all the way to the bloom threshold still measures display
- * luminance 82 where a neutral at the same number measures 183. An LED board
- * that has to be BRIGHTER than the crowd behind it cannot be built out of that
- * blue as it stands, and the choice is between washing it out toward white —
- * which is how a board ends up looking like painted fascia — and rotating it
- * toward the channel that pays for luminance.
- *
- * Rotating is the right answer and it is what the reference photographs show:
- * an LED wall driven hard reads turquoise where it is blue and amber where it
- * is red, because the cells clip toward their own white point. 0.38 here
- * rather than the 0.62 the floats use, because a board is a large flat surface
- * that has to stay recognisably the boi's colour from across the arena — at
- * 0.45 garantido's field came out sandy against its own red crowd — and
- * because the rest of the value is bought by FIELD_WHITE instead.
- */
-function leadGreen(c, amt) {
-  const m = Math.max(c.r, c.g, c.b, 1e-4);
-  return new THREE.Color(c.r, c.g + (m - c.g) * amt, c.b);
+/** Centred lettering, condensed to `maxW`: glow, dark outline, then the paint. */
+function lettering(c, text, x, y, cap, maxW, { fill, edge, edgeW = 0, glow, blur = 0 }) {
+  setType(c, cap);
+  const w = c.measureText(text).width;
+  const sx = Math.min(1, maxW / w);
+  c.save();
+  c.translate(x, y + cap / 2);
+  c.scale(sx, 1);
+  c.textAlign = 'center';
+  c.textBaseline = 'alphabetic';
+  c.lineJoin = 'round';
+  if (glow) {
+    c.shadowColor = glow;
+    c.shadowBlur = blur;
+    c.fillStyle = glow;
+    c.fillText(text, 0, 0);
+    c.shadowBlur = 0;
+    c.shadowColor = 'transparent';
+  }
+  if (edgeW) {
+    c.strokeStyle = edge;
+    c.lineWidth = edgeW;
+    c.strokeText(text, 0, 0);
+  }
+  c.fillStyle = vertical(c, -cap, 0, fill);
+  c.fillText(text, 0, 0);
+  c.restore();
+  return w * sx;
 }
 
-/**
- * Scale a hue to a target WRITTEN LUMINANCE, then pull it back if that put a
- * channel over `cap`. Normalising on the PEAK channel — which is what this
- * module used to do — makes a red and a blue of the same nominal peak differ
- * by 40% in what the player sees. Normalising on luminance lands the two bois
- * within a display value of each other at every step of the ladder, and the
- * cap is what stops a saturated hue buying that luminance with a channel that
- * would reach the bright pass.
- */
-function atLuma(c, luma, cap) {
-  const l = Math.max(c.r * LUMA_R + c.g * LUMA_G + c.b * LUMA_B, 1e-4);
-  let s = luma / l;
-  const m = Math.max(c.r, c.g, c.b) * s;
-  if (cap && m > cap) s *= cap / m;
-  return new THREE.Color(c.r * s, c.g * s, c.b * s);
+const diamond = (c, x, y, rx, ry) => {
+  c.beginPath();
+  c.moveTo(x - rx, y); c.lineTo(x, y - ry); c.lineTo(x + rx, y); c.lineTo(x, y + ry);
+  c.fill();
+};
+
+/* -------------------------------- boards --------------------------------- */
+
+/** One seamless strip: `texts` spaced evenly, a woven separator after each. */
+function paintBoard(c, row, ink, texts, marks) {
+  const y0 = row * ROW, mid = y0 + ROW / 2, cap = 40;
+  c.save();
+  c.beginPath();
+  c.rect(0, y0, ATLAS_W, ROW);
+  c.clip();
+  c.fillStyle = '#07060b';
+  c.fillRect(0, y0, ATLAS_W, ROW);
+  c.fillStyle = vertical(c, y0 + 5, y0 + ROW - 5, ink.field);
+  c.fillRect(0, y0 + 5, ATLAS_W, ROW - 10);
+
+  c.globalAlpha = 0.16;
+  c.strokeStyle = ink.weave;
+  c.lineWidth = 3;
+  for (const s of [-1, 1]) {
+    c.beginPath();
+    for (let i = -1; i <= 33; i++) c.lineTo(i * 32, mid + s * (i % 2 ? 26 : 10));
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+
+  setType(c, cap);
+  const widths = texts.map((t) => c.measureText(t).width);
+  const total = widths.reduce((a, b) => a + b, 0);
+  const squeeze = Math.min(1, (ATLAS_W - texts.length * 150) / total);
+  const gap = (ATLAS_W - total * squeeze) / texts.length;
+  let x = 0;
+  texts.forEach((text, i) => {
+    const w = widths[i] * squeeze;
+    lettering(c, text, x + gap / 2 + w / 2, mid, cap, w, { fill: ink.type, glow: ink.glow, blur: 12 });
+    x += w + gap;
+    // Centred on the seam between two names, so it is drawn on both sides of the wrap.
+    for (const at of [x, x - ATLAS_W]) {
+      const m = marks[i % marks.length], n = marks.length > 1 ? 24 : 0;
+      c.fillStyle = ink.trim;
+      for (const s of [-1, 1]) {
+        diamond(c, at + s * (gap * 0.5 - 40), mid, 6, 9);
+        diamond(c, at + s * (gap * 0.5 - 24), mid, 3.5, 5);
+      }
+      c.fillStyle = ink.markFill;
+      if (n) {
+        heart(c, at - n, mid - 1, 14);
+        star(c, at + n, mid + 1, 17);
+      } else {
+        m(c, at, mid, m === star ? 21 : 18);
+      }
+    }
+  });
+
+  c.fillStyle = ink.trim;
+  c.fillRect(0, y0 + 7, ATLAS_W, 3);
+  c.fillRect(0, y0 + ROW - 10, ATLAS_W, 3);
+  c.restore();
 }
 
-const mixCol = (a, b, t) => new THREE.Color(
-  a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t);
-const WHITE = new THREE.Color(1, 1, 1);
+/* --------------------------------- signs --------------------------------- */
 
-/**
- * One board's whole palette.
- *
- * `tune` carries the four LUMINANCE TARGETS, because they are the one thing
- * that cannot be shared between a boi's hue and the festival green: the
- * operators below normalise WRITTEN luminance and the display response then
- * weights green at 0.7152, so the same target lands a red board and a green
- * board 36 display values apart. The ceilings (*_CAP) are NOT tunable and are
- * the same numbers for every palette \u2014 they are the bloom contract, and the
- * whole point of them is that no colour in this module gets to negotiate.
- *
- *  field  the lit LED field. This is the module's subject and where all the
- *         colour is; everything else is measured against it.
- *  hot    what the field mixes toward under the chase and the chant. Near
- *         white at the same hue, and it is the hard upper bound on anything
- *         the field can become.
- *  glyph  the board lettering. Near white, 1.5x the field \u2014 an LED wall, not
- *         a motorway sign.
- *  neon   the emblems between the words on the boards.
- *  plate  the SIGN's field. This is the polarity flip the review asked for:
- *         the sign is a white light box, so its field is nearly neutral and
- *         sits at display 168, three times what the old blue enamel plate did.
- *  key    the light box's frame, and the only thing in the module deliberately
- *         written over the bright pass. The bloom turns it into the halo.
- *  sink   the sign's INK. Deep, fully saturated boi colour on a white box:
- *         display luminance 16-20 against a plate at 168.
- *  emb    the sign's emblems, a step up from the ink so a star reads as a mark
- *         rather than as a hole.
- *
- * The last four are the SIGNAGE's, and the signage is built from the two bois
- * and never from the festival palette, so a green plate/key/sink/emb is
- * computed and never sampled. Four multiplies at construction is a cheaper
- * price than a second function that could drift out of step with this one.
- */
-function bankPalette(theme, tune) {
-  const T = tune || BOI_TUNE;
-  const led = theme.led, primary = theme.primary;
-  return {
-    field: atLuma(mixCol(leadGreen(led, FIELD_LEAD), WHITE, FIELD_WHITE), T.field, FIELD_CAP),
-    hot: atLuma(mixCol(led, WHITE, HOT_WHITE), T.hot, HOT_CAP),
-    glyph: atLuma(mixCol(led, WHITE, GLYPH_WHITE), T.glyph, GLYPH_CAP),
-    neon: atLuma(mixCol(leadGreen(primary, NEON_LEAD), WHITE, NEON_WHITE), T.neon, NEON_CAP),
-    plate: atLuma(mixCol(led, WHITE, PLATE_WHITE), PLATE_LUMA, PLATE_CAP),
-    key: atLuma(mixCol(led, WHITE, KEY_WHITE), KEY_LUMA, KEY_CAP),
-    sink: atLuma(led, SINK_LUMA, SINK_CAP),
-    emb: atLuma(leadGreen(primary, EMB_LEAD), EMB_LUMA, EMB_CAP),
+function ticketPath(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.lineTo(x + w - r, y);
+  c.arc(x + w, y, r, Math.PI, Math.PI / 2, true);
+  c.lineTo(x + w, y + h - r);
+  c.arc(x + w, y + h, r, -Math.PI / 2, -Math.PI, true);
+  c.lineTo(x + r, y + h);
+  c.arc(x, y + h, r, 0, -Math.PI / 2, true);
+  c.lineTo(x, y + r);
+  c.arc(x, y, r, Math.PI / 2, 0, true);
+  c.closePath();
+}
+
+function steppedPath(c, x, y, w, h, r) {
+  const s = r * 0.55;
+  c.beginPath();
+  const pts = [[r, 0], [w - r, 0], [w - r, s], [w - s, s], [w - s, r], [w, r],
+    [w, h - r], [w - s, h - r], [w - s, h - s], [w - r, h - s], [w - r, h], [r, h],
+    [r, h - s], [s, h - s], [s, h - r], [0, h - r], [0, r], [s, r], [s, s], [r, s]];
+  for (const [px, py] of pts) c.lineTo(x + px, y + py);
+  c.closePath();
+}
+
+function feather(c, x, y, angle, len, wide, body, tip) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(angle);
+  const shape = (k) => {
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.quadraticCurveTo(-wide, -len * 0.62, 0, -len * k);
+    c.quadraticCurveTo(wide, -len * 0.62, 0, 0);
+    c.fill();
   };
+  c.fillStyle = tip;
+  shape(1);
+  c.fillStyle = body;
+  shape(0.78);
+  c.restore();
 }
 
-/**
- * The two palettes the BOARDS run on, as a pair indexed by bank: A is the bank
- * at world x < 0 and B the bank at x > 0, which is the order the fragment
- * picks them in.
- *
- * One of the two is always the festival green and the other is always the
- * player's own boi, and which is which is the whole of the change: garantido's
- * torcida sits at x < 0, so playing garantido puts the boi's palette on A and
- * the green on B, and playing caprichoso does the opposite. Neither bank ever
- * gets the RIVAL's palette, which is what makes it impossible to letter a
- * board in a colour that contradicts what it says \u2014 there is no rival colour
- * in the boards at all any more.
- */
-function boardPalettes(theme) {
-  const key = theme && THEMES[theme.key] ? theme.key : LEFT_BOI;
-  const mine = bankPalette(THEMES[key]);
-  const fest = bankPalette({ led: FEST_LED, primary: FEST_PRIMARY }, FEST_TUNE);
-  return key === RIGHT_BOI ? { A: fest, B: mine } : { A: mine, B: fest };
+function bulb(c, x, y, r) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r * 2.6);
+  g.addColorStop(0, 'rgba(255,190,90,.75)');
+  g.addColorStop(1, 'rgba(255,120,30,0)');
+  c.fillStyle = g;
+  c.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+  c.fillStyle = '#fff2cf';
+  c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
 }
 
-/* Which member of a palette feeds which uniform. Boards are bright coloured
- * fields with near-white type. Signage is freestanding bright type on slim
- * steel supports, with no plate behind it. */
-const boardRoles = (p) => ({ field: p.field, ink: p.glyph, motif: p.neon, hot: p.hot, lamp: p.glyph });
-const signRoles = (p) => ({ field: p.plate, ink: p.glyph, motif: p.neon, hot: p.key, lamp: p.sink });
-
-/**
- * The lit air the whole module veils toward with distance. It belongs to the
- * PLAYER's theme, because it is the room's own atmosphere rather than either
- * bank's identity.
- *
- * This is the single change that fixes the far ring. Aerial perspective must
- * target the radiance of the air, never theme.haze — haze is display luminance
- * 0 on caprichoso, so mixing 45% of the way toward it at the far end was not
- * distance, it was deletion, and it is why a board written at display 152 was
- * measuring 65 by the time it reached the far wall.
- */
-function airFor(theme) {
-  const hue = mixCol(mixCol(theme.haze, theme.flood, 0.55), theme.floor, 0.35);
-  return atLuma(hue, AIR_LUMA, AIR_CAP);
+function tube(c, path, color, width) {
+  c.lineJoin = 'round';
+  c.shadowColor = color;
+  c.shadowBlur = 14;
+  c.strokeStyle = color;
+  c.lineWidth = width;
+  path(); c.stroke(); c.stroke();
+  c.shadowBlur = 0;
+  c.shadowColor = 'transparent';
+  c.strokeStyle = '#f2fdff';
+  c.lineWidth = width * 0.42;
+  path(); c.stroke();
 }
 
+const SIGN_LOOK = {
+  garantido: {
+    path: ticketPath, r: 17, steel: ['#160709', '#7a3a24', '#160709'],
+    rim: ['#ffd873', '#b05a14'], face: ['#a80f1c', '#640712', '#3c040b'], rays: '#ff5a34',
+    type: ['#fffdf4', '#ffe2a0'], edge: '#3a0208', glow: '#ff6a1e',
+    strip: ['#4a060e', '#22020a'], stripRim: '#d8872c', motto: ['#ffe6b0', '#ffc05a'],
+    feathers: [['#c01020', '#ffb84a'], ['#7a0814', '#ff6a2a']],
+  },
+  caprichoso: {
+    path: steppedPath, r: 18, steel: ['#040c18', '#3a6a90', '#040c18'],
+    rim: ['#dfe9ff', '#3a6aa8'], face: ['#0a3f86', '#05224e', '#031230'], rays: '#2ea8ff',
+    type: ['#ffffff', '#b8f2ff'], edge: '#021026', glow: '#2a9cff',
+    strip: ['#05264e', '#020f26'], stripRim: '#5aa8d8', motto: ['#eafaff', '#8edcff'],
+    feathers: [['#0f56c0', '#6fd8ff'], ['#08306e', '#2a96f0']],
+  },
+};
 
-/* --------------------------------------------------------------------------
- *  Canvas ink. The motifs are PATHS, not glyphs: a star and a heart exist in
- *  most system faces but not all of them, they land on different baselines in
- *  each, and on iOS a couple of the candidates are emoji-presentation by
- *  default, which would put a full-colour bitmap into what has to be a
- *  single-channel mask. Two dozen lines of bezier is the cheaper certainty.
- * -------------------------------------------------------------------------- */
-function starPath(ctx, cx, cy, r) {
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const rr = i % 2 ? r * 0.44 : r;
-    const x = cx + Math.cos(a) * rr;
-    const y = cy + Math.sin(a) * rr;
-    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+/** `inner` is the end nearest the boi: the crest sits there. */
+function paintSign(c, x0, key, inner) {
+  const L = SIGN_LOOK[key], y0 = SIGN_TOP;
+  const X = 12, Y = 66, W = SIGN_W - 24, H = PLATE_END - 6 - Y;
+  const crestX = inner > 0 ? SIGN_W - 84 : 84, crestY = 74;
+  c.save();
+  c.beginPath();
+  c.rect(x0, y0, SIGN_W, SIGN_H);
+  c.clip();
+  c.translate(x0, y0);
+
+  for (const px of [104, SIGN_W - 104]) {
+    const g = c.createLinearGradient(px - 7, 0, px + 7, 0);
+    L.steel.forEach((s, i) => g.addColorStop(i / 2, s));
+    c.fillStyle = g;
+    c.fillRect(px - 6, 120, 12, SIGN_H - 120);
   }
-  ctx.closePath();
-  ctx.fill();
-}
 
-function heartPath(ctx, cx, cy, r) {
-  ctx.beginPath();
-  ctx.moveTo(cx, cy + r * 0.92);
-  ctx.bezierCurveTo(cx - r * 1.42, cy + r * 0.02, cx - r * 0.64, cy - r * 1.12, cx, cy - r * 0.28);
-  ctx.bezierCurveTo(cx + r * 0.64, cy - r * 1.12, cx + r * 1.42, cy + r * 0.02, cx, cy + r * 0.92);
-  ctx.closePath();
-  ctx.fill();
-}
+  c.fillStyle = L.strip[1];
+  c.fillRect(58, PLATE_END - 24, SIGN_W - 116, 44);
 
-/* The boi himself, front on, as a silhouette: horns, ears, skull, muzzle. At
- * the size this ships — about 11 screen px — nothing survives except the HORN
- * SPREAD, so the horns carry twice the width of the head and sweep OUT before
- * they turn up. The first pass had them rising nearly vertically off a small
- * skull and read as a jester's cap. */
-function bullPath(ctx, cx, cy, s) {
-  const P = (x, y) => [cx + x * s, cy + y * s];
-  for (const m of [-1, 1]) {
-    // horn: out and up to a point, then back along the underside
-    ctx.beginPath();
-    ctx.moveTo(...P(m * 0.32, -0.22));
-    ctx.quadraticCurveTo(...P(m * 0.80, -0.30), ...P(m * 1.00, -0.70));
-    ctx.quadraticCurveTo(...P(m * 0.82, -0.34), ...P(m * 0.34, 0.00));
-    ctx.closePath();
-    ctx.fill();
-    // ear, tucked under it
-    ctx.beginPath();
-    ctx.moveTo(...P(m * 0.34, -0.02));
-    ctx.quadraticCurveTo(...P(m * 0.76, 0.02), ...P(m * 0.40, 0.24));
-    ctx.closePath();
-    ctx.fill();
+  for (let i = -4; i <= 4; i++) {
+    const [body, tip] = L.feathers[i & 1];
+    feather(c, crestX, crestY, i * 0.30, i & 1 ? 62 : 72, 15, body, tip);
   }
-  ctx.beginPath();
-  ctx.moveTo(...P(-0.40, -0.14));
-  ctx.quadraticCurveTo(...P(0.0, -0.40), ...P(0.40, -0.14));
-  ctx.lineTo(...P(0.30, 0.22));
-  ctx.quadraticCurveTo(...P(0.22, 0.58), ...P(0.0, 0.62));
-  ctx.quadraticCurveTo(...P(-0.22, 0.58), ...P(-0.30, 0.22));
-  ctx.closePath();
-  ctx.fill();
-}
 
-function drawMotif(ctx, kind, cx, cy, r) {
-  if (kind === 'heart') heartPath(ctx, cx, cy, r);
-  else starPath(ctx, cx, cy, r);
-}
-
-/* Letter-by-letter so the tracking is ours. Canvas letterSpacing is not on
- * every engine this ships to, and the layout below needs the exact advance
- * anyway: the repeating unit has to fill the texture to the pixel or the tile
- * seam shows up as a stutter in the scroll. */
-function runWidth(ctx, s, track) {
-  let w = 0;
-  for (const ch of s) w += ctx.measureText(ch).width + track;
-  return w - track;
-}
-
-function drawTracked(ctx, s, x, y, track) {
-  let cx = x;
-  for (const ch of s) {
-    ctx.fillText(ch, cx, y);
-    cx += ctx.measureText(ch).width + track;
+  c.fillStyle = vertical(c, Y, Y + H, L.rim);
+  L.path(c, X, Y, W, H, L.r); c.fill();
+  const inset = 15;
+  const face = () => L.path(c, X + inset, Y + inset, W - inset * 2, H - inset * 2, L.r * 0.6);
+  c.fillStyle = vertical(c, Y + inset, Y + H - inset, L.face);
+  face(); c.fill();
+  c.save();
+  face(); c.clip();
+  c.globalAlpha = 0.16;
+  c.fillStyle = L.rays;
+  for (let i = 0; i < 28; i++) {
+    const a = i * Math.PI / 14;
+    c.beginPath();
+    c.moveTo(crestX, crestY);
+    c.lineTo(crestX + Math.cos(a) * 600, crestY + Math.sin(a) * 600);
+    c.lineTo(crestX + Math.cos(a + 0.11) * 600, crestY + Math.sin(a + 0.11) * 600);
+    c.fill();
   }
-  return cx - track - x;
+  c.restore();
+
+  if (key === 'garantido') {
+    c.strokeStyle = '#4a1406';
+    c.lineWidth = 10;
+    L.path(c, X + 7.5, Y + 7.5, W - 15, H - 15, L.r * 0.8); c.stroke();
+    // On a 24 px grid so the shader can tell odd bulbs from even ones.
+    for (let x = 36; x <= SIGN_W - 36; x += 24) { bulb(c, x, Y + 7.5, 4.4); bulb(c, x, Y + H - 7.5, 4.4); }
+    for (let y = Y + 30; y <= Y + H - 28; y += 24) { bulb(c, X + 7.5, y, 4.4); bulb(c, SIGN_W - X - 7.5, y, 4.4); }
+  } else {
+    c.strokeStyle = '#03142c';
+    c.lineWidth = 11;
+    L.path(c, X + 7.5, Y + 7.5, W - 15, H - 15, L.r * 0.8); c.stroke();
+    tube(c, () => L.path(c, X + 7.5, Y + 7.5, W - 15, H - 15, L.r * 0.8), '#38b6ff', 5);
+  }
+
+  const name = THEMES[key].name;
+  lettering(c, name, SIGN_W / 2, Y + H / 2 + 3, 56, W - 62,
+    { fill: L.type, edge: L.edge, edgeW: 9, glow: L.glow, blur: 16 });
+
+  const mark = key === 'garantido' ? heart : star, r = key === 'garantido' ? 27 : 33;
+  c.shadowColor = L.glow;
+  c.shadowBlur = 16;
+  c.fillStyle = L.type[0];
+  mark(c, crestX, crestY - 12, r * 1.12);
+  c.shadowBlur = 0;
+  c.shadowColor = 'transparent';
+  c.fillStyle = key === 'garantido' ? '#d40a1c' : '#0f62d0';
+  mark(c, crestX, crestY - 12, r * 0.80);
+
+  const top = PLATE_END + 4, h = MOTTO_END - PLATE_END - 8;
+  const fita = (g) => {
+    c.beginPath();
+    c.moveTo(20 + g, top + g); c.lineTo(SIGN_W - 20 - g, top + g);
+    c.lineTo(SIGN_W - 34 - g, top + h / 2); c.lineTo(SIGN_W - 20 - g, top + h - g);
+    c.lineTo(20 + g, top + h - g); c.lineTo(34 + g, top + h / 2);
+    c.closePath();
+  };
+  c.fillStyle = L.stripRim;
+  fita(0); c.fill();
+  c.fillStyle = vertical(c, top, top + h, L.strip);
+  fita(4); c.fill();
+  lettering(c, MOTTO[key], SIGN_W / 2, top + h / 2 + 1, 27, W - 74, { fill: L.motto });
+  c.restore();
 }
+
+function paintAtlas(c) {
+  c.clearRect(0, 0, ATLAS_W, ATLAS_H);
+  for (const key of ['garantido', 'caprichoso']) {
+    paintBoard(c, ROWS[key], INK[key], [THEMES[key].name, THEMES[key].name], [INK[key].mark]);
+  }
+  paintBoard(c, ROWS.festival, INK.festival, [FEST_TEXT], [heart, star]);
+  paintSign(c, 0, 'garantido', 1);
+  paintSign(c, SIGN_W, 'caprichoso', -1);
+}
+
+/* --------------------------------- scene --------------------------------- */
+
+const w3 = (r, g, b) => new THREE.Vector3(r, g, b);
+const AIR = {
+  garantido: { left: w3(0.300, 0.080, 0.070), right: w3(0.080, 0.075, 0.190) },
+  caprichoso: { left: w3(0.180, 0.050, 0.110), right: w3(0.050, 0.170, 0.330) },
+};
+
+/* The rival's sign rests in its own colour instead of fading to grey. */
+const LIT = w3(1, 1, 1);
+const RESTING = { garantido: w3(0.600, 0.330, 0.230), caprichoso: w3(0.240, 0.400, 0.620) };
+
+const EYE_Y = 6.4, EYE_Z = 12.2, PITCH = Math.atan2(5.5, 34.2);
+const SIDE_X = 5.55, SIDE_Y = 0.17, SIDE_H = 0.98;
+const FAR_BOARD = { z: -100.35, y: 7.85, h: 1.45, x: 26 };
+const PASS = ATLAS_W / ROW;             // one strip, in board heights
+const STRETCH = 1.5;                    // side boards: wide letters read better end-on
+const BEATS_PER_PASS = 16;
 
 export class Ribbons {
   constructor(theme) {
-    this.group = new THREE.Group();
-    this.theme = theme;
-    this.quality = 'high';
-    this._scroll = 0;
-    this._last = 0;
+    const canvas = document.createElement('canvas');
+    canvas.width = ATLAS_W;
+    canvas.height = ATLAS_H;
+    this.ctx = canvas.getContext('2d');
+    paintAtlas(this.ctx);
 
-    this.ribCanvas = this._canvas(RIB_TEX_W, RIB_TEX_H);
-    this.signCanvas = this._canvas(SIGN_TEX_W, SIGN_TEX_H);
-    this._paintRibbon(theme);
-    this._paintSign(theme);
+    this.tex = new THREE.CanvasTexture(canvas);
+    this.tex.wrapS = THREE.RepeatWrapping;
+    this.tex.wrapT = THREE.ClampToEdgeWrapping;
+    this.tex.colorSpace = THREE.NoColorSpace;
+    this.tex.premultiplyAlpha = true;
+    this.tex.anisotropy = 8;
+    this.tex.minFilter = THREE.LinearMipmapLinearFilter;
 
-    this.ribTex = new THREE.CanvasTexture(this.ribCanvas);
-    /* Repeat in u because the strip tiles along the run; clamp in v because
-       the strip has a top and a bottom. NoColorSpace on purpose: this is a
-       coverage mask, and letting three decode it as sRGB would put a gamma
-       curve through the anti-aliasing on every glyph edge. Anisotropy is not
-       a luxury here — every one of these boards is seen at a grazing angle,
-       and without it the far half of a side run is a grey smear. */
-    this.ribTex.wrapS = THREE.RepeatWrapping;
-    this.ribTex.wrapT = THREE.ClampToEdgeWrapping;
-    this.ribTex.colorSpace = THREE.NoColorSpace;
-    this.ribTex.anisotropy = 8;
-    this.ribTex.generateMipmaps = true;
-    this.ribTex.minFilter = THREE.LinearMipmapLinearFilter;
-    this.ribTex.magFilter = THREE.LinearFilter;
-
-    this.signTex = new THREE.CanvasTexture(this.signCanvas);
-    this.signTex.wrapS = THREE.ClampToEdgeWrapping;
-    this.signTex.wrapT = THREE.ClampToEdgeWrapping;
-    this.signTex.colorSpace = THREE.NoColorSpace;
-    this.signTex.anisotropy = 4;
-    this.signTex.generateMipmaps = true;
-    this.signTex.minFilter = THREE.LinearMipmapLinearFilter;
-    this.signTex.magFilter = THREE.LinearFilter;
-
-    this._buildBoards(theme);
-    this._buildSigns(theme);
-
-    if (document.fonts?.load) {
-      document.fonts.load('16px "Permanent Marker"').then(() => {
-        this._paintRibbon(this.theme);
-        this._paintSign(this.theme);
-        this.ribTex.needsUpdate = true;
-        this.signTex.needsUpdate = true;
-        this.boardMat.uniforms.uUScale.value = this._uScale;
-      });
+    this._build();
+    this.setTheme(theme);
+    if (typeof window !== 'undefined') {
+      this._fit(window.innerWidth / Math.max(1, window.innerHeight), window.innerHeight, Math.min(2, window.devicePixelRatio || 1));
     }
-  }
 
-  _canvas(w, h) {
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    return c;
-  }
-
-  /* ------------------------------------------------------------------ */
-  /**
-   * The two scrolling strips, painted into one atlas: the player's own boi on
-   * the row belonging to the bank their torcida sits in, and the festival on
-   * the row belonging to the bank opposite. Real boards carry sponsors; these
-   * carry the identity, because a fake sponsor is the fastest way to make a
-   * room look like stock footage.
-   *
-   * This takes a theme, and that is the whole reason it exists as a function
-   * of one: what the player's bank says IS the player's boi, so a version of
-   * this that only ran at construction would be right for the first song of a
-   * session and wrong for every song after it. setTheme repaints.
-   */
-  _paintRibbon(theme) {
-    const ctx = this.ribCanvas.getContext('2d');
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, RIB_TEX_W, RIB_TEX_H);
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-
-    /* ONE NAME on the player's bank, the festival opposite. Nothing else is
-       written on either row: no rival, no town, no building. The board a
-       torcida is sitting under says who they are and says it again. */
-    const key = theme && THEMES[theme.key] ? theme.key : LEFT_BOI;
-    const mineUnit = () => [{ text: THEMES[key].name }, { motif: BOI_MOTIF[key] }];
-    const festUnit = (i) => [{ text: FEST_TEXT }, { motif: i % 2 ? 'star' : 'heart' }];
-
-    // Type at the height the board wants, laid out at its NATURAL width, then
-    // squeezed into the tile. See CAP_ROWS for why round this way.
-    let px = 84;
-    ctx.font = font(px);
-    px *= CAP_ROWS / capOf(ctx, px);
-    const layout = (size, items) => {
-      ctx.font = font(size);
-      const track = size * 0.05;
-      const w = items.map((it) => (it.motif ? size * 0.86 : runWidth(ctx, it.text, track)));
-      const content = w.reduce((a, b) => a + b, 0);
-      const gap = size * 0.42;
-      return { track, w, content, natural: content + items.length * gap };
-    };
-
-    /* How many times each message goes round one texture pass. Both rows aim
-       at the same natural width (see RIB_CONDENSE) precisely so that ONE
-       condense factor can serve both of them, and the count is a whole number
-       because a message that wrapped mid-word at the tile seam would show it
-       every 17 board heights, for ever.
-
-       The festival row is forced EVEN because its separators alternate: an odd
-       count puts a heart next to a heart across the seam, which is the one
-       place the tiling is visible. The counts land at four and two. */
-    const repeats = (unit, even) => {
-      const n = Math.max(1, Math.round((RIB_TEX_W / RIB_CONDENSE) / layout(px, unit(0)).natural));
-      return even ? Math.max(2, 2 * Math.round(n / 2)) : n;
-    };
-    const build = (n, unit) => {
-      const out = [];
-      for (let i = 0; i < n; i++) out.push(...unit(i));
-      return out;
-    };
-    const mineItems = build(repeats(mineUnit, false), mineUnit);
-    const festItems = build(repeats(festUnit, true), festUnit);
-
-    let M = layout(px, mineItems);
-    let F = layout(px, festItems);
-    // The WIDER row sets the shared condense; the other spends the difference
-    // on its gaps a few lines down, never on its letters. Two rows at two
-    // letter sizes would be two scroll speeds in world units as well, and the
-    // far ring runs both of them past the same point at once.
-    let sx = RIB_TEX_W / Math.max(M.natural, F.natural);
-    if (sx < CONDENSE_FLOOR) {
-      px *= sx / CONDENSE_FLOOR;
-      M = layout(px, mineItems);
-      F = layout(px, festItems);
-      sx = RIB_TEX_W / Math.max(M.natural, F.natural);
-    }
-    // Short message: do not stretch the letters, just let it breathe.
-    sx = Math.min(1, sx);
-
-    /* THE UNLIT SURROUND. Every mark below is painted with a soft shadow in
-       the LAMP channel, which the boards read back as cells that are not being
-       driven. It has to exist because the field is now four times the value it
-       was: near-white type on a display-179 field is a contrast ratio of 1.5,
-       and at the far end that is a bright strip with a smudge in it. Knocking
-       the field down around each letter buys the contrast back without moving
-       either level, which is what the review's own budget requires — the field
-       is not allowed to come down and the glyph is not allowed to go up.
-
-       A canvas shadow rather than a stroked outline because it applies to the
-       bezier motifs and the glyphs alike without either path knowing about it,
-       and because a soft surround reads as unlit cells where a hard one reads
-       as a drop shadow. Source-over then paints the mark itself over its own
-       shadow, so the surround only ever exists outside the ink. */
-    ctx.shadowColor = INK_LAMP;
-    ctx.shadowBlur = px * SHADE_BLUR;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
-    ctx.font = font(px);
-
-    /* Half a gap of lead-in, half of run-out: the tile seam then falls in the
-       middle of a gap and the wrap is invisible. Both messages ending on a
-       motif is the other half of that — the wrap reads as one more separator
-       rather than as GARANTIDOGARANTIDO. */
-    const drawRow = (rowTop, L, items) => {
-      // Whatever the shared condense left over goes into this row's gaps, so
-      // both rows fill a pass exactly and therefore wrap at the same place.
-      const gap = (RIB_TEX_W / sx - L.content) / items.length;
-      const mid = rowTop + RIB_ROW_H * 0.5;
-      const base = mid + CAP_ROWS * 0.5;
-      ctx.setTransform(sx, 0, 0, 1, 0, 0);
-      let x = gap * 0.5;
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].motif) {
-          ctx.fillStyle = INK_MOTIF;
-          drawMotif(ctx, items[i].motif, x + L.w[i] * 0.5, mid, px * 0.40);
-        } else {
-          ctx.fillStyle = INK_TYPE;
-          drawTracked(ctx, items[i].text, x, base, L.track);
-        }
-        x += L.w[i] + gap;
-      }
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-    };
-
-    /* Canvas rows 0..127 are bank A (world x < 0) and 128..255 are bank B,
-       because CanvasTexture flips y. Garantido's torcida is the bank at x < 0,
-       so the boi's own row is the top half on a garantido night and the bottom
-       half on a caprichoso one, and the festival takes whichever is left. */
-    const mineIsB = key === RIGHT_BOI;
-    drawRow(0, mineIsB ? F : M, mineIsB ? festItems : mineItems);
-    drawRow(RIB_ROW_H, mineIsB ? M : F, mineIsB ? mineItems : festItems);
-
-    ctx.shadowBlur = 0;
-    ctx.shadowColor = 'transparent';
-
-    /* And the payback: one texture pass now spans (1 / uScale) board heights
-       of run instead of a fixed number of world units, so the condense above
-       is undone exactly and every board in the ring — 0.86, 0.94 and 1.15
-       units tall — carries the same letter, scaled by its own height. It is
-       the ROW height that divides here, not the atlas height: a board's own
-       height maps to one row, not to both. */
-    this._uScale = (sx * RIB_ROW_H) / RIB_TEX_W;
-  }
-
-  /* ------------------------------------------------------------------ */
-  /** The two freestanding letter runs above the far stands. */
-  _paintSign(theme) {
-    const ctx = this.signCanvas.getContext('2d');
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, SIGN_TEX_W, SIGN_TEX_H);
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
-
-    /* EACH BANK GETS ITS OWN BOI, ALWAYS — the sign does not change when the
-       player picks a side, and it deliberately does NOT follow the rule the
-       boards below it now follow. The left bank is garantido's torcida and the
-       right is caprichoso's, permanently, and each panel is lettered in the
-       ink of the bank it stands over, so the only arrangement that is not a
-       boi's name written in the rival's colour is one panel per boi, each over
-       its own people. That is also what the building actually does: both
-       currais are named up there all night, and neither name goes away because
-       the other boi is the one currently singing. A ribbon board is a chant
-       and changes with who is singing; a sign is a nameplate and does not. */
-    const rightKey = RIGHT_BOI;
-    const leftKey = rightKey === 'garantido' ? 'caprichoso' : 'garantido';
-    const panelFor = (key) => ({
-      big: (THEMES[key] || {}).name || key.toUpperCase(),
-      small: MOTTO[key] || (THEMES[key] || {}).band || '',
-      flank: key === 'garantido' ? 'heart' : 'star',
+    // The lettering must not be baked in a fallback face.
+    document.fonts?.load('16px "Permanent Marker"').then(() => {
+      paintAtlas(this.ctx);
+      this.tex.needsUpdate = true;
     });
-    const mottoLayout = this._mottoLayout(ctx, SIGN_PANEL_W - 60);
-    this._paintPanel(ctx, 0, panelFor(leftKey), mottoLayout);
-    this._paintPanel(ctx, SIGN_PANEL_W, panelFor(rightKey), mottoLayout);
   }
 
-  _mottoLayout(ctx, inner) {
-    let size = 100;
-    ctx.font = font(size);
-    size *= SIGN_SMALL_CAP / capOf(ctx, size);
-
-    const measure = () => {
-      ctx.font = font(size);
-      const track = size * 0.03;
-      const widest = Math.max(...Object.values(MOTTO).map((text) => runWidth(ctx, text, track)));
-      return { track, widest, fit: inner / widest };
+  _build() {
+    const pos = [], uv = [], kind = [], idx = [];
+    const quad = (verts) => {
+      const n = pos.length / 3;
+      for (const [x, y, z, u, v, side, k] of verts) { pos.push(x, y, z); uv.push(u, v); kind.push(side, k); }
+      idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
     };
 
-    let layout = measure();
-    if (layout.fit < SIGN_CONDENSE_FLOOR) {
-      size *= layout.fit / SIGN_CONDENSE_FLOOR;
-      layout = measure();
-    }
-    return { size, track: layout.track, sx: Math.min(1, inner / layout.widest) };
-  }
-
-  _paintPanel(ctx, x0, spec, mottoLayout) {
-    const top = SIGN_PANEL_TOP;
-    const cx = x0 + SIGN_PANEL_W * 0.5;
-    const inner = SIGN_PANEL_W - 60;
-
-     /* Freestanding letters in the real Bumbódromo hang from a sparse steel
-       rail, not a luminous rectangular box. The blue mask channel is reused
-       for those supports: one top rail, one lower tie and four uprights. The
-       shader gives them dim steel while every untouched pixel stays fully
-       transparent, so the crowd and night remain visible between letters. */
-     ctx.fillStyle = INK_LAMP;
-     ctx.fillRect(x0 + 18, top + 25, SIGN_PANEL_W - 36, 5);
-     ctx.fillRect(x0 + 18, top + 158, SIGN_PANEL_W - 36, 4);
-     for (const x of [34, 180, 332, 478]) {
-      ctx.fillRect(x0 + x - 2, top - 4, 4, SIGN_PANEL_H + 8);
-     }
-
-    /* Both lines are set the way the ribbon is: fixed cap height, then
-       condensed to fit. Unlike the ribbon this condense is NOT undone in world
-       space — the panel's proportions are fixed by the building — so it really
-       does narrow the letters, which is what illuminated architectural
-       lettering does anyway, for exactly the same reason: the wall is only so
-       wide. CAPRICHOSO lands at 0.51, GARANTIDO at 0.55, PARINTINS at 0.57. */
-    let px = 100;
-    ctx.font = font(px);
-    px *= SIGN_BIG_CAP / capOf(ctx, px);
-    const bigLayout = (size) => {
-      ctx.font = font(size);
-      const track = size * 0.05;
-      // The emblems are the one thing on the panel that can afford to shrink,
-      // so they did: they were 0.95 and 1.30 of the type size with a 0.30 pad
-      // either side, which is half the panel's width on the bull panel spent
-      // on two marks that resolve to about 13 screen px.
-      const fw = size * (spec.flank === 'bull' ? 0.68 : 0.62);
-      const pad = size * 0.18;
-      const natural = runWidth(ctx, spec.big, track) + 2 * fw + 2 * pad;
-      return { track, fw, pad, natural, sx: inner / natural };
-    };
-    let B = bigLayout(px);
-    if (B.sx < SIGN_CONDENSE_FLOOR) { px *= B.sx / SIGN_CONDENSE_FLOOR; B = bigLayout(px); }
-    const sx = Math.min(1, B.sx);
-
-    const bigY = top + SIGN_BIG_BASE;
-    ctx.textBaseline = 'alphabetic';
-    // Condense about the panel's own centre line, not about the texture origin.
-    ctx.setTransform(sx, 0, 0, 1, cx * (1 - sx), 0);
-    ctx.fillStyle = INK_TYPE;
-    drawTracked(ctx, spec.big, cx - B.natural * 0.5 + B.fw + B.pad, bigY, B.track);
-    ctx.fillStyle = INK_MOTIF;
-    const fx = B.natural * 0.5 - B.fw * 0.5;
-    // Sat on the type's optical centre, not on its baseline.
-    const my = bigY - SIGN_BIG_CAP * 0.38;
-    if (spec.flank === 'bull') {
-      bullPath(ctx, cx - fx, my, px * 0.36);
-      bullPath(ctx, cx + fx, my, px * 0.36);
-    } else {
-      drawMotif(ctx, spec.flank, cx - fx, my, px * 0.36);
-      drawMotif(ctx, spec.flank, cx + fx, my, px * 0.36);
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-
-    /* The second line, in the same ink as the name. The polarity is inverted
-       now — deep boi colour on a white light box, which is what the reference
-       photograph of the real sign is — so the old worry about a blue sentence
-       on a blue board is gone with the blue board. Value is still the only
-       axis a 17 px letter has left after the minification takes its edges, and
-       the ink has all of it: display luminance 16-20 against a plate at 168.
-       The size hierarchy between the two lines does the rest. */
-     /* One shared type layout for both mottos. The longer Garantido phrase sets
-       the size and condense once; Caprichoso uses those exact metrics instead
-       of independently arriving at a different-looking face. */
-     const px2 = mottoLayout.size;
-     const track2 = mottoLayout.track;
-     const sx2 = mottoLayout.sx;
-     ctx.font = font(px2);
-     const sw = runWidth(ctx, spec.small, track2);
-    ctx.setTransform(sx2, 0, 0, 1, cx * (1 - sx2), 0);
-    ctx.fillStyle = INK_TYPE;
-    drawTracked(ctx, spec.small, cx - sw * 0.5, top + SIGN_SMALL_BASE, track2);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-  }
-
-  /* ------------------------------------------------------------------ */
-  _buildBoards(theme) {
-    const pos = [];
-    const uvs = [];
-    const meta = [];
-
-    for (const r of RUNS) {
-      /* uv.x is carried in BOARD HEIGHTS along the run, not in texture passes:
-         the pass length is a uniform, because it moves with how long the boi's
-         name is (see CAP_ROWS) and setTheme must be able to change it without
-         touching a buffer. Dividing by the board's own height is what gives
-         every run in the ring the same letter, scaled by its own size.
-
-         u increases toward SCREEN RIGHT on every run — on the +x bank that is
-         +z, on the -x bank it is -z, and across the far end it is +x — so a
-         single scroll uniform moves every board's text the same way and the
-         ring reads as one system of boards rather than as five, which is what
-         the eye checks first and the only thing that would give the trick
-         away. The two banks say different things now; they must still say them
-         in the same direction, at the same speed. */
-      const uPerUnit = 1 / r.h;
-      let a, b, u0, u1;
-      if (r.axis === 'z') {
-        a = [r.s * r.x, r.y, r.a];
-        b = [r.s * r.x, r.y, r.b];
-        u0 = r.s * r.a * uPerUnit;
-        u1 = r.s * r.b * uPerUnit;
-      } else {
-        a = [r.a, r.y, r.z];
-        b = [r.b, r.y, r.z];
-        u0 = r.a * uPerUnit;
-        u1 = r.b * uPerUnit;
-      }
-      /* Which bank each end of the run stands on, in units of the seam's own
-         half width, UNCLAMPED — the clamp belongs in the fragment. A side run
-         is 3.5 or 19 seams out on one side and interpolates to no purpose; the
-         far ring runs from -16 to +16 and its interpolation IS the join, where
-         the boi's board becomes the festival's. On the shipping camera that
-         join sits behind the highway deck, so the changeover is not even in
-         shot — the ring simply arrives out of the road one colour on the left
-         and the other on the right. */
-      this._quad(pos, uvs, meta, a, b, r.h, u0, u1, 0, 1, r.i, a[0] / SEAM, b[0] / SEAM);
-    }
-
-
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    g.setAttribute('aMeta', new THREE.Float32BufferAttribute(meta, 4));
-    g.computeBoundingSphere();
-    this.boardGeo = g;
-    this.boardVerts = pos.length / 3;
-
-    this.boardMat = this._material(theme, this.ribTex, {
-      sign: 0,
-      // One palette is the player's boi and the other is the festival green;
-      // which is which follows the player's own bank. See boardPalettes.
-      pal: boardPalettes(theme),
-      uScale: this._uScale,
-      vLit: new THREE.Vector2(V_LIT_LO, V_LIT_HI),
-      // Field, then ink. See uVeil in the shader for why the boards are veiled
-      // harder than the signage is.
-      veil: new THREE.Vector2(0.30, 0.17),
-      panel: new THREE.Vector2(0, 0),
-    });
-    this.boards = new THREE.Mesh(g, this.boardMat);
-    this.boards.frustumCulled = false;
-    /* After the stands (-5) and before the crest rig (-4.2), which is where
-       these physically sit. depthWrite is ON for the same reason the crest
-       turns it on: the crowd is a later transparent pass, the first seat row
-       is 0.55 units behind the lower board and half a metre above its top
-       edge, and without a depth write those people draw straight through it. */
-    this.boards.renderOrder = -4.6;
-    this.group.add(this.boards);
-  }
-
-  _buildSigns(theme) {
-    const pos = [];
-    const uvs = [];
-    const meta = [];
-    /* Left sign takes the left half of the texture, right sign the right,
-       and u grows with world x on both so the lettering reads the right way.
-       WHICH panel carries the boi's name is decided in the canvas, by the
-       bank each one stands over — see _paintSign.
-
-      Intensity 0.95 rather than 1: the signage is the one thing of ours that
-       is read rather than glanced at, so it carries the tallest ink in the
-       module, and at full gain its lettering measured 224 with its own bloom on
-       it — level with the note tokens, from sixteen metres above the horizon.
-       It has no business being that. The boards keep 1.0; they need it.
-
-      The quads retain the old safety margin, but the fragment now survives
-      only where lettering, emblems or supports exist. The empty area never
-      writes colour or depth, so the arena remains visible through it. */
-    const SIGN_I = 0.95;
-    const M = SIGN_HALO;
-    const spanA = (SIGN_X1 - SIGN_X0) + 2 * M;
-    const spanC = SIGN_H + 2 * M;
-    this._panelMargin = new THREE.Vector2(M / spanA, M / spanC);
-    // How far outside 0..1 the texture coordinates have to start so the panel
-    // band still covers exactly the inner rectangle.
-    const outA = this._panelMargin.x / (1 - 2 * this._panelMargin.x);
-    const outC = this._panelMargin.y / (1 - 2 * this._panelMargin.y);
-    const du = (0.5) * outA;
-    const dv = (SIGN_V1 - SIGN_V0) * outC;
+    // Boards: u in strips along the run, increasing towards screen right.
+    const NEAR = 8, FAR = -98, SEG = 12;
     for (const s of [-1, 1]) {
-      const xIn = s < 0 ? -SIGN_X0 + M : SIGN_X0 - M;
-      const xOut = s < 0 ? -SIGN_X1 - M : SIGN_X1 + M;
-      // u grows with world x on both panels, so the near-centre end is the
-      // low-u end on the right panel and the high-u end on the left one.
-      const uLo = s < 0 ? -du : 0.5 - du;
-      const uHi = s < 0 ? 0.5 + du : 1.0 + du;
-      const a = s < 0 ? [xOut, SIGN_Y - M, SIGN_Z] : [xIn, SIGN_Y - M, SIGN_Z];
-      const b = s < 0 ? [xIn, SIGN_Y - M, SIGN_Z] : [xOut, SIGN_Y - M, SIGN_Z];
-      this._quad(pos, uvs, meta, a, b, spanC, uLo, uHi,
-        SIGN_V0 - dv, SIGN_V1 + dv, SIGN_I, s * 4, s * 4);
+      for (let i = 0; i < SEG; i++) {
+        const z0 = NEAR + (FAR - NEAR) * i / SEG, z1 = NEAR + (FAR - NEAR) * (i + 1) / SEG;
+        const u0 = s * z0 / (SIDE_H * PASS * STRETCH), u1 = s * z1 / (SIDE_H * PASS * STRETCH), x = s * SIDE_X;
+        quad([[x, SIDE_Y, z0, u0, 0, s, 0], [x, SIDE_Y, z1, u1, 0, s, 0],
+          [x, SIDE_Y + SIDE_H, z1, u1, 1, s, 0], [x, SIDE_Y + SIDE_H, z0, u0, 1, s, 0]]);
+      }
+      const { z, y, h } = FAR_BOARD, xs = s < 0 ? [-FAR_BOARD.x, 0] : [0, FAR_BOARD.x];
+      const u = xs.map((x) => x / h / PASS);
+      quad([[xs[0], y, z, u[0], 0, s, 0], [xs[1], y, z, u[1], 0, s, 0],
+        [xs[1], y + h, z, u[1], 1, s, 0], [xs[0], y + h, z, u[0], 1, s, 0]]);
     }
 
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    g.setAttribute('aMeta', new THREE.Float32BufferAttribute(meta, 4));
-    g.computeBoundingSphere();
-    this.signGeo = g;
-
-    this.signMat = this._material(theme, this.signTex, {
-      sign: 1,
-      /* The SIGNAGE is untouched by the boards' rule: each panel keeps the ink
-         of the bank it stands over, permanently, on both nights. Both currais
-         are named up there all night in the real building, and neither name
-         goes away because the other boi is the one currently singing. */
-      pal: { A: bankPalette(THEMES[LEFT_BOI]), B: bankPalette(THEMES[RIGHT_BOI]) },
-      // The panels address their texture directly, so no pass scaling.
-      uScale: 1,
-      // The sign texture addresses the whole authored letter/support area.
-      vLit: new THREE.Vector2(-0.1, 1.1),
-      /* The signage veils a third as hard as the boards did and half as hard
-         as it used to. The loaded air in a stadium sits LOW: the ribbon runs
-         are seen the length of the arena through the floor haze and the smoke,
-         the signage is sixteen metres up against open night sky. */
-      veil: new THREE.Vector2(0.20, 0.10),
-      panel: this._panelMargin,
-    });
-    this.signMat.uniforms.uScroll.value = 0;
-    this.signs = new THREE.Mesh(g, this.signMat);
-    this.signs.frustumCulled = false;
-    /* After the crest (-4.2). The masts stand 1.5 units behind the panels and
-       cross this height between x 13 and x 25; the sign is bolted to the front
-       of them, so it paints over them rather than being sliced up by them. */
-    this.signs.renderOrder = -4.0;
-    this.group.add(this.signs);
-  }
-
-  /** One board quad: bottom edge a->b, extruded h in y. */
-  _quad(pos, uvs, meta, a, b, h, u0, u1, v0, v1, intensity, boiA, boiB) {
-    const p = [
-      [a[0], a[1], a[2]], [b[0], b[1], b[2]],
-      [b[0], b[1] + h, b[2]], [a[0], a[1] + h, a[2]],
-    ];
-    const t = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-    // aMeta.y is the position ACROSS the board, 0..1, kept separate from the
-    // texture v because the sign panels sample a band out of the middle of
-    // their texture and the bezel, the edge fade and the panel rectangle all
-    // have to know where the physical top and bottom of the object are.
-    // aMeta.z is which bank this end stands on, in seam half-widths, and
-    // aMeta.w is the same 0..1 parameter ALONG the run, which only the sign
-    // panels use — it is how the halo knows where the light box ends.
-    const cross = [0, 0, 1, 1];
-    const along = [0, 1, 1, 0];
-    const boi = [boiA, boiB, boiB, boiA];
-    for (const i of [0, 1, 2, 0, 2, 3]) {
-      pos.push(p[i][0], p[i][1], p[i][2]);
-      uvs.push(t[i][0], t[i][1]);
-      meta.push(intensity, cross[i], boi[i], along[i]);
+    // Signs: position holds (0..1 across, top row, bottom row); the shader lays
+    // them out for the current screen. kind 1 plate, 2 motto strip, 3 poles.
+    for (const s of [-1, 1]) {
+      const u0 = s < 0 ? 0 : 0.5;
+      for (const k of [1, 2, 3]) {
+        quad([[0, 1, 0, u0, 0, s, k], [1, 1, 0, u0 + 0.5, 0, s, k],
+          [1, 0, 0, u0 + 0.5, 0, s, k], [0, 0, 0, u0, 0, s, k]]);
+      }
     }
-  }
 
-  /* ------------------------------------------------------------------ */
-  /**
-   * Both meshes share one shader. The five colour uniforms come in PAIRS — A
-   * is the bank at world x < 0 and B the bank at x > 0 — and the fragment
-   * picks between them on the vertex's own world position. WHAT goes in the
-   * pair is the caller's business and the two meshes answer it differently:
-   * the signage puts one boi in each, permanently, because a panel names the
-   * curral underneath it; the boards put the PLAYER'S boi on the player's own
-   * bank and the festival green on the bank opposite, and swap on setTheme.
-   *
-   * The same A/B pick also chooses which ROW OF THE MASK ATLAS the fragment
-   * reads, so the colour and the message can never disagree about which side
-   * of the building they are on — they are one decision, made once, from one
-   * number.
-   */
-  _material(theme, tex, opts) {
-    const sign = opts.sign === 1;
-    const roles = sign ? signRoles : boardRoles;
-    const a = roles(opts.pal.A), b = roles(opts.pal.B);
-    return new THREE.ShaderMaterial({
-      uniforms: {
-        uTex: { value: tex },
-        uFieldA: { value: a.field.clone() },
-        uFieldB: { value: b.field.clone() },
-        uInkA: { value: a.ink.clone() },
-        uInkB: { value: b.ink.clone() },
-        uMotifA: { value: a.motif.clone() },
-        uMotifB: { value: b.motif.clone() },
-        uHotA: { value: a.hot.clone() },
-        uHotB: { value: b.hot.clone() },
-        uLampA: { value: a.lamp.clone() },
-        uLampB: { value: b.lamp.clone() },
-        uAir: { value: airFor(theme) },
-        uScroll: { value: 0 },
-        uUScale: { value: opts.uScale },
-        uTime: { value: 0 },
-        uBeatPos: { value: 0 },
-        uHype: { value: 0.5 },
-        uBeat: { value: 0 },
-        uUnison: { value: 0 },
-        uSign: { value: opts.sign },
-        uDetail: { value: 1 },
-        uVLit: { value: opts.vLit },
-        uVeil: { value: opts.veil },
-        uPanel: { value: opts.panel },
-      },
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 2));
+    geo.setIndex(idx);
+
+    this.uniforms = {
+      uTex: { value: this.tex },
+      uRow: { value: new THREE.Vector2() },
+      uSignL: { value: new THREE.Vector3() },
+      uSignR: { value: new THREE.Vector3() },
+      uHome: { value: 1 },
+      uAirL: { value: new THREE.Vector3() },
+      uAirR: { value: new THREE.Vector3() },
+      uSign: { value: new THREE.Vector4(0.130, 0.142, 0.142, 1) },
+      uScroll: { value: 0 },
+      uBeatPos: { value: 0 },
+      uDrive: { value: new THREE.Vector2() },
+    };
+    this.material = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
       transparent: true,
+      premultipliedAlpha: true,
       depthWrite: true,
-      depthTest: true,
       side: THREE.DoubleSide,
-      blending: THREE.NormalBlending,
+      fog: false,
       vertexShader: /* glsl */ `
-        attribute vec4 aMeta;
+        attribute vec2 aKind;
+        uniform vec4 uSign;
+        uniform float uHome;
+        uniform vec2 uRow;
+        uniform vec3 uAirL, uAirR, uSignL, uSignR;
+        uniform vec2 uDrive;
         uniform highp float uScroll;
-        uniform highp float uUScale;
         varying highp vec2 vUv;
-        varying highp vec4 vClip;
-        varying highp float vDepth;
-        varying highp vec4 vMeta;
+        varying highp vec2 vCell;
+        varying vec4 vAir, vTint;
+        varying float vIsSign;
+        const float PX = 1.0 / ${SIGN_W.toFixed(1)};
         void main(){
-          /* The scroll is applied HERE, in the stage that is highp by default,
-             and it arrives already wrapped into 0..1 on the CPU. Both halves
-             of that matter. A song runs four minutes, so an unwrapped offset
-             reaches 40-odd texture passes, and a mediump fragment uniform
-             resolves that in steps of about 19 texture pixels — the text would
-             visibly ratchet. Wrapping is free because the strip tiles: adding
-             a whole pass is the identity, so the wrap is not a jump at all. */
-          vUv = vec2(uv.x * uUScale + uScroll, uv.y);
-          vMeta = aMeta;
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vDepth = -mv.z;
-          gl_Position = projectionMatrix * mv;
-          vClip = gl_Position;
+          float right = step(0.0, aKind.x);
+          vec3 p = position;
+          vec3 air = mix(uAirL, uAirR, right);
+          float home = step(0.0, aKind.x * uHome);
+          float depth;
+          if (aKind.y < 0.5) {
+            float row = mix(uRow.x, uRow.y, right);
+            vUv = vec2(uv.x + uScroll, 1.0 - (row + mix(${(ROW - 2).toFixed(1)}, 2.0, uv.y)) / ${ATLAS_H.toFixed(1)});
+            vCell = vec2(uv.x * 4.0, 0.0);
+            depth = ${EYE_Z} - p.z;
+            float close = smoothstep(10.0, 34.0, depth);
+            vTint = vec4(vec3(mix(0.58, 0.90, close) * mix(0.84, 1.0, home)), uDrive.x);
+            vIsSign = 0.0;
+            vAir = vec4(air, smoothstep(30.0, 125.0, depth) * 0.55);
+          } else {
+            // uSign: inner edge, width and plate top as view tangents, motto on/off.
+            float across = mix(1.0 - p.x, p.x, right);
+            float motto = uSign.w;
+            float top = aKind.y < 1.5 ? 0.0 : aKind.y < 2.5 ? ${PLATE_END.toFixed(1)} : mix(${PLATE_END.toFixed(1)}, ${MOTTO_END.toFixed(1)}, motto);
+            float low = aKind.y < 1.5 ? ${PLATE_END.toFixed(1)} : aKind.y < 2.5 ? mix(${PLATE_END.toFixed(1)}, ${MOTTO_END.toFixed(1)}, motto) : 300.0;
+            float row = mix(low, top, p.y);
+            float k = uSign.y * PX;
+            // Turned a little towards the boi, so the outer end stands closer.
+            float grow = 0.94 + 0.12 * across;
+            vec2 q = vec2(uSign.x + across * uSign.y, uSign.z - (row - 66.0) * k * grow);
+            depth = mix(114.0, 100.0, across);
+            p = vec3(aKind.x * q.x * depth, ${EYE_Y} + q.y * depth, ${EYE_Z} - depth);
+            float tv = aKind.y > 2.5 ? ${POLE_ROW.toFixed(1)} : row;
+            vUv = vec2(uv.x, 1.0 - (${SIGN_TOP.toFixed(1)} + tv) / ${ATLAS_H.toFixed(1)});
+            vCell = vec2((uv.x - right * 0.5) * ${ATLAS_W.toFixed(1)}, tv);
+            vTint = vec4(mix(uSignL, uSignR, right), uDrive.y * mix(0.25, 1.0, home));
+            vIsSign = 1.0;
+            vAir = vec4(air, 0.10);
+          }
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
         precision mediump float;
         uniform sampler2D uTex;
-        uniform vec3 uFieldA, uFieldB, uInkA, uInkB, uMotifA, uMotifB;
-        uniform vec3 uHotA, uHotB, uLampA, uLampB, uAir;
-        uniform highp float uTime, uBeatPos;
-        uniform float uHype, uBeat, uUnison, uSign, uDetail;
-        uniform vec2 uVLit;
-        uniform vec2 uVeil;
-        uniform vec2 uPanel;
+        uniform highp float uBeatPos;
         varying highp vec2 vUv;
-        varying highp vec4 vClip;
-        varying highp float vDepth;
-        varying highp vec4 vMeta;
-
-        // One slab between lo and hi, soft on both sides. Same shape helper the
-        // crest rig uses, kept local: this module deliberately imports nothing
-        // from the other render files.
-        float rbSlab(float x, float lo, float hi, float soft){
-          return smoothstep(lo - soft, lo + soft, x) * smoothstep(hi + soft, hi - soft, x);
-        }
-        // A window on plain fract(), zero at BOTH ends of the cell. A band built
-        // from a signed fract jumps half a cell at its midpoint, and on a strip
-        // this oblique that jump lands as a hard step across the whole run.
-        float rbBand(float x, float w, float soft){
-          float f = fract(x);
-          return smoothstep(0.0, soft, f) * smoothstep(w + soft, w, f);
-        }
-
+        varying highp vec2 vCell;
+        varying vec4 vAir, vTint;
+        varying float vIsSign;
         void main(){
-          /* ---- the HUD guard ------------------------------------------
-             Screen position with no viewport uniform: clip.xy and clip.w are
-             both affine in the vertex position, so the perspective-correct
-             interpolator reproduces them and this divide is the one the
-             rasteriser already did. uy counts DOWN from the top of the frame,
-             so the numbers below read the way the overlay was measured on the
-             712x1490 capture:
-               score / title / pause   uy < 0.11
-               button stack            sc.x > 0.785, uy 0.086 .. 0.393
-               COMBO glyph and label   sc.x 0.45 .. 0.57, uy 0.205 .. 0.301
-             The sign panels are already laid out around the COMBO counter, and
-             the boards clear it in world space, so this is insurance for other
-             aspect ratios rather than the design.
-
-             What it attenuates changed with the polarity. It used to fade the
-             INK, on the argument that the field was a dark surface that could
-             not compete with a HUD number. Both fields are bright now — the
-             board runs at display 181 and the light box at 180 — so the guard
-             pulls the whole surface toward the room's own air instead, which
-             dims a panel without punching a hole in a continuous run. */
-          highp vec2 sc = vClip.xy / vClip.w * 0.5 + 0.5;
-          highp float uy = 1.0 - sc.y;
-          float ui = smoothstep(0.185, 0.110, uy);
-          ui = max(ui, smoothstep(0.775, 0.815, sc.x) * rbSlab(uy, 0.09, 0.40, 0.04));
-          ui = max(ui, rbSlab(sc.x, 0.455, 0.565, 0.030) * rbSlab(uy, 0.17, 0.34, 0.05));
-          ui = min(ui, 1.0);
-
-          /* ---- which bank, and therefore which board ------------------
-             vMeta.z is world x in seam half-widths. Arena.js puts garantido's
-             torcida on the bank at x < 0 and caprichoso's at x > 0 whoever is
-             playing, so this one number says which half of the room a fragment
-             is in — and the CPU has already loaded the A and B uniforms so
-             that the player's own boi is on the player's own side and the
-             festival green is opposite. On the side runs this resolves to a
-             constant; on the far ring it is the join across the middle of the
-             building, which is exactly where the two torcidas meet. */
-          float bank = clamp(vMeta.z * 0.5 + 0.5, 0.0, 1.0);
-          vec3 fieldC = mix(uFieldA, uFieldB, bank);
-          vec3 inkC = mix(uInkA, uInkB, bank);
-          vec3 motifC = mix(uMotifA, uMotifB, bank);
-          vec3 hotC = mix(uHotA, uHotB, bank);
-          vec3 lampC = mix(uLampA, uLampB, bank);
-
-          float v = vMeta.y;
-          // The lit field, and the dark bezel it is set into. A board with no
-          // bezel is a glowing stripe; the dark frame is most of what makes it
-          // read as a physical object bolted to the concrete.
-          float lit = rbSlab(v, uVLit.x, uVLit.y, 0.040);
-          float edge = rbSlab(v, 0.010, 0.990, 0.010);
-
-          /* ---- which MESSAGE ------------------------------------------
-             The mask atlas carries a row per bank: the player's boi's name on
-             the row for their own side, FESTIVAL DE PARINTINS on the other.
-             The board's own v runs 0..1 across its height and is scaled into
-             the half it wants; the signage has one full-height texture of its
-             own, so uSign turns the halving off and both taps land on the same
-             pixel there.
-
-             BOTH rows are sampled unconditionally and the choice is made by
-             blending the results. Selecting the row inside the texture
-             coordinate instead would put a step in dFdy(uv) at the join, and a
-             derivative that jumps half a texture picks the 1x1 mip for that
-             column: one grey pixel-wide stripe down the exact middle of the
-             far ring, which is the middle of the frame. Two taps on a surface
-             this small is the cheaper answer by a wide margin.
-
-             The blend is much tighter than the colour's crossfade — see WIPE.
-             Thirty pixels is a good distance to change colour over and a
-             terrible one to change sentence over. */
-          highp float vScale = mix(${RIB_ROW_V.toFixed(3)}, 1.0, uSign);
-          highp float vRowA = ${RIB_V_A.toFixed(3)} * (1.0 - uSign);
-          vec4 tA = texture2D(uTex, vec2(vUv.x, vUv.y * vScale + vRowA));
-          vec4 tB = texture2D(uTex, vec2(vUv.x, vUv.y * vScale + ${RIB_V_B.toFixed(3)}));
-          vec4 t = mix(tA, tB, smoothstep(${(0.5 - WIPE).toFixed(3)}, ${(0.5 + WIPE).toFixed(3)}, bank));
-          float glyphM = t.r;                     // the lettering
-          float motifM = t.g;                     // stars, hearts, bulls
-          float lampM = t.b;                      // signage support bars / board shade
-
-          /* ---- the panel rectangle and its halo ------------------------
-             Only the signage uses this. The quad is SIGN_HALO bigger than the
-             light box on every edge; d is how far outside the box we are, in
-             margins, so it is 0 anywhere on the panel and 1 at the quad's own
-             edge. The falloff is (1-d) squared, which reaches EXACTLY zero
-             there — the material writes depth, and a glow with an exponential
-             tail would put a rectangle of depth rejection round each panel and
-             cut whatever stands behind it. */
-          float mA = max(uPanel.x, 1e-4), mC = max(uPanel.y, 1e-4);
-          float dA = max(0.0, max(uPanel.x - vMeta.w, vMeta.w - (1.0 - uPanel.x))) / mA;
-          float dC = max(0.0, max(uPanel.y - v, v - (1.0 - uPanel.y))) / mC;
-          float d = sqrt(dA * dA + dC * dC);
-          float onPanel = mix(1.0, 1.0 - smoothstep(0.0, 0.07, d), uSign);
-          float glow = max(0.0, 1.0 - d);
-          glow *= glow;
-
-          float mask = min(1.0, glyphM + motifM) * lit * onPanel;
-
-          /* ---- LED structure ------------------------------------------
-             Boards are made of discrete lamps and the gaps between them read
-             at close range. This is gated hard to vDepth < 52 and off entirely
-             below that: the column pitch is 6.4 cells per world unit, which is
-             8 screen px at depth 22 and under 4 px by depth 46, and a periodic
-             feature that fine on a surface this oblique is a moire generator.
-             It fades out long before it can alias. */
-          float board = 1.0 - uSign;
-          float nearK = smoothstep(52.0, 24.0, vDepth) * uDetail * board;
-          float cells = rbBand(vUv.x * 96.0, 0.72, 0.24) * rbBand(v * 7.0 + 0.5, 0.70, 0.26);
-          float grid = 1.0 - nearK * 0.26 * (1.0 - cells);
-
-          /* ---- what drives the field ----------------------------------
-             The chase running round the ring, one pass every four beats, the
-             galera, the beat, and the chant. They do NOT scale the field: they
-             mix it toward uHot, a near-white at the same hue. Two reasons, and
-             the second is the important one. An LED cell driven past its rated
-             current goes toward its own white point rather than getting more
-             saturated, so this is what the thing actually does; and because
-             the mix is bounded by uHot, the brightest value this shader can
-             ever write is a constant computed on the CPU. The old soft ceiling
-             on the max channel is gone with it — nothing to compress, and no
-             chance of a board-sized pedestal handed to the bloom.
-
-             The chant is P6's cheapest win in the whole scene: the ring is
-             fifty metres of emitter and flashing it moves the frame. It rides
-             the downbeat so it reads as the galera hitting together rather
-             than as a fade. */
-          float chase = exp(-14.0 * fract(vUv.x * 0.5 - uBeatPos * 0.25)) * uDetail * board;
-          float pulse = pow(max(0.0, 1.0 - fract(uBeatPos)), 3.0);
-          float drive = chase * (0.30 + uHype * 0.34 + uUnison * 0.30)
-                      + uUnison * (0.26 + 0.30 * pulse) * (0.42 + 0.58 * board)
-                      + uBeat * 0.05 * board
-                      + uHype * 0.05;
-          drive = min(drive, 0.74) * vMeta.x;
-          // The mains buzz every LED wall has, and it only ever DIMS: the
-          // resting field is ten display values under the bright cut and a
-          // term that could multiply it up would spend that headroom on a
-          // flicker nobody asked for.
-          float buzz = 1.0 - uDetail * board * 0.030 * (0.5 + 0.5 * sin(uTime * 9.7 + vUv.x * 2.0));
-
-          /* The nearest board still on screen is 50 px tall in the bottom
-             corner of the frame, a couple of degrees off the drum pads. Its
-             FIELD stays — a board running out of frame is a good depth cue —
-             but its type dissolves back into the field, so the sharpest thing
-             in the room never arrives at the edge of the picture. The unlit
-             surround has to go with it: cells that are not driven around a
-             letter that is not being displayed are just a dark patch, and they
-             were taking a fifth of the value off the one run the player sees
-             from three metres. */
-          float nearFade = mix(smoothstep(14.0, 27.0, vDepth), 1.0, uSign);
-          // The unlit cells around every letter. See SHADE.
-          float shade = 1.0 - lampM * ${SHADE.toFixed(3)} * board * nearFade;
-
-           vec3 field = mix(fieldC, hotC, drive) * (${BEZEL.toFixed(3)} + ${(1 - BEZEL).toFixed(3)} * lit) * grid * buzz * shade;
-
-          vec3 inkCol = (inkC * glyphM + motifC * motifM) / max(1e-3, glyphM + motifM);
-          vec3 col = mix(field, inkCol, mask * nearFade);
-
-           /* Freestanding signage: bright boi lettering and emblems over dim
-             steel supports. No field and no rectangular plate survive this
-             branch; alpha below is zero anywhere the three masks are empty. */
-           float signInkM = min(1.0, glyphM + motifM) * onPanel;
-           float supportM = lampM * onPanel;
-           vec3 supportC = mix(uAir * 0.72, lampC, 0.28);
-           vec3 signCol = mix(supportC, inkCol, signInkM);
-           col = mix(col, signCol, uSign);
-
-          /* ---- aerial perspective -------------------------------------
-             The same distance the stands, the crowd and the far bowl all
-             dissolve into — but toward the room's LIT AIR, never toward
-             theme.haze. That single substitution is the far ring. Haze is
-             display luminance 0 on caprichoso, so mixing 45% of the way to it
-             at the far end was not distance, it was deletion: a board written
-             at display 152 was arriving at the far wall measuring 65, under
-             the crowd above and below it, and reading exactly as the review
-             described it — a dark navy strip with pale text on it.
-
-             The INK veils less than the field, because that is what distance
-             does to an emitter: a board loses its surface long before it loses
-             its light. */
-          float veil = smoothstep(24.0, 132.0, vDepth);
-          col = mix(col, uAir, veil * mix(uVeil.x, uVeil.y, mask));
-          // And the HUD guard, applied to the whole surface rather than to the
-          // ink. uAir at two fifths is the room with the lights off in it.
-          col = mix(col, uAir * 0.40, ui * 0.80);
-
-          float signA = max(signInkM, supportM * 0.72);
-          float a = mix(edge, signA, uSign);
-          // Compact support is only compact if the tail is actually cut off.
-          // Every surviving fragment of this material writes depth.
-          if (a < 0.03) discard;
-          gl_FragColor = vec4(col, a);
+          vec4 t = texture2D(uTex, vUv);
+          if (t.a < 0.02) discard;   // this writes depth: keep the gaps open
+          float hot = dot(t.rgb, vec3(0.30, 0.50, 0.20));
+          hot *= hot;
+          float k;
+          if (vIsSign > 0.5) {
+            // Odd and even bulbs of the frame trade places on every beat.
+            highp vec2 c = floor((vCell - vec2(24.0, 60.0)) / 24.0);
+            float odd = step(0.5, fract((c.x + c.y + floor(uBeatPos)) * 0.5));
+            highp vec2 e = abs(vCell - vec2(256.0, 118.0));
+            float frame = max(step(218.0, e.x), step(34.0, e.y)) * step(e.y, 58.0) * vTint.a;
+            k = 1.0 + vTint.a * 0.55 - frame * 0.62 * odd;
+          } else {
+            float w = 0.5 + 0.5 * cos((vCell.x - uBeatPos * 0.5) * 3.14159);
+            k = 1.0 + vTint.a * w * w;
+          }
+          vec3 col = t.rgb * vTint.rgb * mix(1.0, k, hot);
+          col = mix(col, vAir.rgb * t.a, vAir.a * (1.0 - hot * 0.55));
+          gl_FragColor = vec4(col, t.a);
         }
       `,
     });
+
+    this.mesh = new THREE.Mesh(geo, this.material);
+    this.mesh.frustumCulled = false;
+    // After the light beams, before the crowd standing behind the boards.
+    this.mesh.renderOrder = -3.5;
+    this.mesh.onBeforeRender = (renderer, _scene, camera) => {
+      const ratio = renderer.getPixelRatio();
+      this._fit(camera.aspect, renderer.domElement.height / ratio, ratio);
+    };
+    this.group = this.mesh;
   }
 
-  /* ------------------------------------------------------------------ */
   /**
-   * A theme swap is a REBUILD OF WHAT THE BOARDS SAY AND WHAT COLOUR THEY ARE,
-   * and it has to be, because the player picks a boi from the menu before
-   * every run. Three things move together and none of them may move without
-   * the others:
-   *
-   *   - the mask atlas is repainted, so the row belonging to the player's own
-   *     bank carries the new boi's name and the other row keeps the festival;
-   *   - the board material's A/B colour pair is reloaded, so the palette on
-   *     each bank matches the row that bank reads;
-   *   - the pass length goes with them, because GARANTIDO and CAPRICHOSO are
-   *     not the same width and the condense that fits them into the tile is
-   *     therefore not the same number. Forget this one and the letters silently
-   *     come out 4% wider on one boi than the other.
-   *
-   * The SIGN is repainted too, but for the reason it always was: each panel
-   * carries the motto of the bank it stands over and neither panel changes
-   * side. It is not part of the boards' rule.
-   *
-   * The AIR belongs to the theme as well, because it is the room's own
-   * atmosphere rather than any board's identity.
+   * Hangs the signs clear of the boi, the lamps and the buttons. Where there is
+   * no sky left under the buttons, they go up level with the gap between the two.
    */
+  _fit(aspect, height, ratio) {
+    if (aspect === this._aspect && height === this._height && ratio === this._ratio) return;
+    this._aspect = aspect;
+    this._height = height;
+    this._ratio = ratio;
+    const tall = aspect <= 1;
+    const fov = tall ? Math.min(82, Math.max(58, 58 + (1 / aspect - 1.6) * 16)) : 52;
+    const t = Math.tan(fov * Math.PI / 360), scale = height / (2 * t);
+    const inner = 0.130;
+    const width = Math.min(tall ? 0.160 : 0.195, t * aspect - 0.034 - inner);
+    const px = width * scale;
+    const motto = px > 74 && px * ratio > 140 ? 1 : 0;
+    const eyeRow = height / 2 - Math.tan(PITCH) * scale;
+    const top = !tall ? 0.146 : eyeRow - 0.142 * scale > 212 ? 0.142 : Math.min(0.176, (eyeRow - 130) / scale);
+    this.uniforms.uSign.value.set(inner, width, top, motto);
+  }
+
   setTheme(theme) {
     this.theme = theme;
-
-    this._paintRibbon(theme);
-    this.ribTex.needsUpdate = true;
-    this.boardMat.uniforms.uUScale.value = this._uScale;
-
-    const pal = boardPalettes(theme);
-    const a = boardRoles(pal.A), b = boardRoles(pal.B);
-    const u = this.boardMat.uniforms;
-    u.uFieldA.value.copy(a.field); u.uFieldB.value.copy(b.field);
-    u.uInkA.value.copy(a.ink); u.uInkB.value.copy(b.ink);
-    u.uMotifA.value.copy(a.motif); u.uMotifB.value.copy(b.motif);
-    u.uHotA.value.copy(a.hot); u.uHotB.value.copy(b.hot);
-    u.uLampA.value.copy(a.lamp); u.uLampB.value.copy(b.lamp);
-
-    this._paintSign(theme);
-    this.signTex.needsUpdate = true;
-
-    const air = airFor(theme);
-    for (const m of [this.boardMat, this.signMat]) m.uniforms.uAir.value.copy(air);
+    const key = AIR[theme.key] ? theme.key : 'garantido', home = key === 'garantido';
+    const u = this.uniforms;
+    u.uRow.value.set((home ? ROWS.garantido : ROWS.festival) * ROW, (home ? ROWS.festival : ROWS.caprichoso) * ROW);
+    u.uHome.value = home ? -1 : 1;
+    u.uSignL.value.copy(home ? LIT : RESTING.garantido);
+    u.uSignR.value.copy(home ? RESTING.caprichoso : LIT);
+    u.uAirL.value.copy(AIR[key].left);
+    u.uAirR.value.copy(AIR[key].right);
   }
 
-  /**
-   * 'low' drops the two crest returns — the runs that only show in the
-   * outermost 5% of frame — and turns off the LED cell structure, the chase
-   * and the mains buzz. The lower ring, the far ring and both sign panels
-   * stay: they are the identity, they are two draws and fourteen triangles,
-   * and a phone that cannot afford that cannot afford the crowd either.
-   */
-  setQuality(tier) {
-    this.quality = tier;
-    const low = tier === 'low';
-    this.boardGeo.setDrawRange(0, low ? LOW_TIER_RUNS * 6 : this.boardVerts);
-    this.boardMat.uniforms.uDetail.value = low ? 0 : 1;
-    this.signMat.uniforms.uDetail.value = low ? 0 : 1;
-  }
+  /** One small textured draw on every tier; nothing to scale down. */
+  setQuality() {}
 
   update(time, hype, beatPulse, beat = 0, unison = 0) {
-    /* Integrated rather than derived from the song clock, because the rate
-       moves with the galera and a rate change on a t*k phase would teleport
-       the text. dt is clamped so a seek, a stall or a pause cannot fling the
-       message halfway round the ring. */
-    const dt = Math.min(0.1, Math.max(0, time - this._last));
-    this._last = time;
-    this._scroll = (this._scroll + dt * 0.075 * (1 + hype * 0.35)) % 1;
-
-    const b = this.boardMat.uniforms;
-    b.uScroll.value = this._scroll;
-    b.uTime.value = time;
-    b.uBeatPos.value = beat;
-    b.uHype.value = hype;
-    b.uBeat.value = beatPulse;
-    b.uUnison.value = unison;
-
-    const s = this.signMat.uniforms;
-    s.uTime.value = time;
-    s.uBeatPos.value = beat;
-    s.uHype.value = hype;
-    s.uBeat.value = beatPulse;
-    s.uUnison.value = unison;
+    const u = this.uniforms;
+    // The strip leans into every beat instead of sliding at a constant rate.
+    const flow = beat - Math.sin(beat * Math.PI * 2) * 0.09;
+    u.uScroll.value = (flow / BEATS_PER_PASS) % 1;
+    u.uBeatPos.value = beat % 64;
+    u.uDrive.value.set(
+      0.10 + hype * 0.16 + beatPulse * 0.14 + unison * 0.20,
+      0.35 + hype * 0.35 + beatPulse * 0.20 + unison * 0.20,
+    );
   }
 
   dispose() {
-    this.group.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) o.material.dispose();
-    });
-    this.ribTex.dispose();
-    this.signTex.dispose();
+    this.mesh.geometry.dispose();
+    this.material.dispose();
+    this.tex.dispose();
   }
 }
