@@ -1,0 +1,438 @@
+import * as THREE from 'three';
+import { rng, clamp } from '../core/MathUtils.js';
+import { MaskPainter, mask } from './ArenaMasks.js';
+
+/**
+ * The far end of the Bumbódromo: sky, treeline, arches, floodlights and the end
+ * terrace. It is painted once per screen shape into a mask texture, in view
+ * tangents from the resting eye (x right, y up, 0 = eye level), and hung as a
+ * flat sheet at WALL_Z. Both bois share the painting; colour, light and motion
+ * come from uniforms, so changing side repaints nothing.
+ *
+ * Masks: R steel and stars, G lamps, B terrace crowd and high cloud, A cover.
+ */
+const EYE_Y = 6.4;
+const EYE_Z = 12.2;
+const WALL_Z = -150;
+const PITCH = Math.atan2(5.5, 34.2);
+const TEXELS = 800000;
+const X_MAX = 0.74;             // past this the side roofs hide the wall
+const Y_MIN = -0.045;
+
+const w3 = (r, g, b) => new THREE.Vector3(r, g, b);
+
+/* Written (display-referred) values. */
+const LOOK = {
+  garantido: {
+    zenith: w3(0.105, 0.050, 0.115), mid: w3(0.225, 0.070, 0.125),
+    mistL: w3(0.520, 0.190, 0.110), mistR: w3(0.150, 0.165, 0.370), core: w3(0.110, 0.030, 0.020),
+    steelL: w3(0.920, 0.520, 0.360), steelR: w3(0.480, 0.520, 0.780),
+    teamL: w3(0.950, 0.250, 0.170), teamR: w3(0.160, 0.270, 0.660),
+    lamp: w3(1.000, 0.800, 0.520), cloud: w3(0.300, 0.110, 0.100), star: w3(0.620, 0.540, 0.500),
+  },
+  caprichoso: {
+    zenith: w3(0.035, 0.080, 0.190), mid: w3(0.060, 0.155, 0.320),
+    mistL: w3(0.300, 0.080, 0.190), mistR: w3(0.120, 0.360, 0.580), core: w3(0.080, 0.160, 0.210),
+    steelL: w3(0.620, 0.440, 0.600), steelR: w3(0.540, 0.800, 1.000),
+    teamL: w3(0.600, 0.120, 0.170), teamR: w3(0.190, 0.560, 0.980),
+    lamp: w3(0.760, 0.920, 1.000), cloud: w3(0.110, 0.260, 0.400), star: w3(0.860, 0.960, 1.050),
+  },
+};
+
+const ARCH = { foot: 0.335, base: 0.035, apex: 0.395 };
+const archY = (x, a = ARCH) => a.base + (a.apex - a.base) * (1 - (x / a.foot) ** 2);
+const RIM = (x) => 0.066 + 0.24 * x * x;
+
+function paintSky(p, win, rand) {
+  const { x0, x1, y1 } = win;
+  const span = x1 - x0;
+  for (let i = 0, n = Math.round(span * 950); i < n; i++) {
+    const x = x0 + rand() * span;
+    const y = 0.10 + rand() * (y1 - 0.10);
+    const big = rand();
+    const lum = (0.22 + 0.55 * rand() * rand() + (big > 0.965 ? 0.4 : 0)) * clamp((y - 0.10) / 0.10, 0, 1);
+    const r = (big > 0.965 ? 0.00135 : 0.00062) + rand() * 0.0004;
+    const v = Math.min(255, lum * 255);
+    p.light(mask(v, 0, 0), 1, (c) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); });
+    if (big > 0.985) {
+      p.light(mask(v * 0.5, 0, 0), 1, (c) => {
+        c.lineWidth = 0.0007;
+        c.beginPath();
+        c.moveTo(x - 0.007, y); c.lineTo(x + 0.007, y);
+        c.moveTo(x, y - 0.007); c.lineTo(x, y + 0.007);
+        c.stroke();
+      });
+    }
+  }
+  // High cloud: long soft strokes along one diagonal, never a noise field.
+  for (let i = 0; i < 26; i++) {
+    const t = rand();
+    const x = x0 + t * span;
+    const y = 0.20 + (0.5 - Math.abs(t - 0.5)) * 0.24 + (rand() - 0.5) * 0.10;
+    p.glow(x, y, 0.09 + rand() * 0.14, 0.010 + rand() * 0.022, '0,0,255', 0.16 + rand() * 0.22);
+  }
+}
+
+function paintTrees(p, win, rand) {
+  const { x0, x1 } = win;
+  p.solid(mask(10, 0, 0), 0.9, (c) => {
+    c.beginPath();
+    c.moveTo(x0 - 0.02, -0.05);
+    for (let x = x0 - 0.02; x < x1 + 0.03; x += 0.006) {
+      const crown = 0.012 * Math.abs(Math.sin(x * 61)) + 0.009 * Math.abs(Math.sin(x * 143 + 1.3));
+      c.lineTo(x, RIM(x) + 0.012 + crown + 0.012 * Math.sin(x * 17 + 0.6));
+    }
+    c.lineTo(x1 + 0.03, -0.05);
+    c.fill();
+  });
+  const palm = (x, h, s) => {
+    const y = RIM(x) + 0.008;
+    const lean = (rand() - 0.5) * 0.012;
+    p.solid(mask(16, 0, 0), 0.94, (c) => {
+      c.lineCap = 'round';
+      c.lineWidth = 0.0016 * s;
+      c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x, y + h * 0.6, x + lean, y + h); c.stroke();
+      c.lineWidth = 0.0013 * s;
+      for (let k = 0; k < 9; k++) {
+        const a = -0.35 + k * 0.48 + rand() * 0.16;
+        const rx = Math.cos(a) * 0.021 * s, ry = Math.sin(a) * 0.012 * s;
+        c.beginPath();
+        c.moveTo(x + lean, y + h);
+        c.quadraticCurveTo(x + lean + rx * 0.6, y + h + ry + 0.007 * s, x + lean + rx, y + h + ry - 0.007 * s);
+        c.stroke();
+      }
+    });
+  };
+  for (let x = 0.125; x < X_MAX; x += 0.034 + rand() * 0.05) palm(x, 0.034 + rand() * 0.030, 0.9 + rand() * 0.4);
+  for (let x = -0.125; x > -X_MAX; x -= 0.034 + rand() * 0.05) palm(x, 0.034 + rand() * 0.030, 0.9 + rand() * 0.4);
+}
+
+/** One lattice arch: two chords, a zigzag web and posts, lit from the feet. */
+function paintArch(p, a, depth, fade) {
+  const n = a.bays;
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const th = (i / n) * 2 - 1;
+    const x = a.foot * Math.sin(th * Math.PI * 0.5) * 0.5 + a.foot * th * 0.5;
+    const y = archY(x, a);
+    const slope = -2 * (a.apex - a.base) * x / (a.foot * a.foot);
+    const k = 1 / Math.hypot(1, slope);
+    pts.push([x, y, -slope * k * depth, k * depth]);
+  }
+  const run = (off, width, lum) => {
+    for (let i = 0; i < n; i++) {
+      const [ax, ay, anx, any] = pts[i], [bx, by, bnx, bny] = pts[i + 1];
+      const low = 1 - clamp((ay - a.base) / (a.apex - a.base), 0, 1);
+      const v = lum * (0.46 + 0.54 * low * low + 0.16 * clamp(-ax / a.foot, 0, 1));
+      p.solid(mask(v, 0, 0), fade, (c) => {
+        c.lineWidth = width;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(ax + anx * off, ay + any * off);
+        c.lineTo(bx + bnx * off, by + bny * off);
+        c.stroke();
+      });
+    }
+  };
+  p.solid(mask(58, 0, 0), fade * 0.9, (c) => {
+    c.lineWidth = depth * 0.085;
+    c.lineCap = 'butt';
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const [ax, ay, anx, any] = pts[i], [bx, by, bnx, bny] = pts[i + 1];
+      const s = i % 2 ? 1 : -1;
+      c.moveTo(ax + anx * s, ay + any * s);
+      c.lineTo(bx - bnx * s, by - bny * s);
+      c.moveTo(ax - anx, ay - any);
+      c.lineTo(ax + anx, ay + any);
+    }
+    c.stroke();
+  });
+  run(1, depth * 0.22, 120);
+  run(-1, depth * 0.30, 235);
+  return pts;
+}
+
+/** Festa string: bulbs on a slack line, little flags hung between them. */
+function paintString(p, ax, ay, bx, by, sag, n) {
+  const at = (t) => [ax + (bx - ax) * t, ay + (by - ay) * t - sag * 4 * t * (1 - t)];
+  p.solid(mask(46, 0, 0), 0.8, (c) => {
+    c.lineWidth = 0.0009;
+    c.beginPath();
+    for (let i = 0; i <= 24; i++) { const [x, y] = at(i / 24); if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+    c.stroke();
+  });
+  for (let i = 1; i < n; i++) {
+    const [x, y] = at(i / n);
+    if (i % 2) {
+      p.solid(i % 4 === 1 ? mask(20, 10, 190) : mask(190, 30, 20), 0.95, (c) => {
+        c.beginPath();
+        c.moveTo(x - 0.0036, y); c.lineTo(x + 0.0036, y); c.lineTo(x + 0.0036, y - 0.0092);
+        c.lineTo(x, y - 0.0064); c.lineTo(x - 0.0036, y - 0.0092);
+        c.fill();
+      });
+    } else {
+      p.light(mask(0, 230, 0), 1, (c) => { c.beginPath(); c.arc(x, y - 0.0016, 0.0016, 0, 7); c.fill(); });
+      p.glow(x, y - 0.0016, 0.0105, 0.0105, '0,255,0', 0.42);
+    }
+  }
+}
+
+function paintTerrace(p, win, rand) {
+  const x0 = Math.max(win.x0 - 0.01, -0.42), x1 = Math.min(win.x1 + 0.01, 0.42);
+  p.solid(mask(12, 0, 14), 1, (c) => {
+    c.beginPath();
+    c.moveTo(x0, -0.05);
+    for (let x = x0; x <= x1; x += 0.01) c.lineTo(x, RIM(x));
+    c.lineTo(x1, -0.05);
+    c.fill();
+  });
+  const ROWS = 15;
+  for (let r = ROWS; r >= 0; r--) {
+    const t = r / ROWS;
+    const y = (x) => 0.012 + (RIM(x) - 0.016) * t;
+    const pitch = 0.0042;
+    for (let x = x0 + (r % 2) * pitch * 0.5; x < x1; x += pitch) {
+      const ax = Math.abs(x);
+      if (ax < 0.092) continue;
+      const block = Math.floor((ax - 0.092) / 0.046);
+      const inBlock = (ax - 0.092) / 0.046 - block;
+      if (inBlock < 0.07) continue;
+      const kind = (block * 7 + (r > 7 ? 3 : 0) + (x > 0 ? 1 : 0)) % 5;
+      const s = rand();
+      const jx = x + (rand() - 0.5) * 0.0016;
+      const jy = y(x) + (rand() - 0.5) * 0.0012;
+      const lit = (1 - 0.58 * t) * (0.62 + 0.38 * rand());
+      const card = kind === 1 ? (r + block) % 3 === 0 && s > 0.15 : s > 0.93;
+      const phone = kind === 3 ? s > 0.80 : s > 0.985;
+      const style = phone ? mask(20, 225, 60) : card ? mask(215 * lit, 20 * lit, 60 * lit) : mask(26 * lit, 0, 225 * lit);
+      p.solid(style, 1, (c) => {
+        c.beginPath();
+        c.ellipse(jx, jy, card ? 0.0019 : 0.0015, card ? 0.0014 : 0.0021, 0, 0, 7);
+        c.fill();
+      });
+    }
+  }
+  p.solid(mask(150, 24, 0), 1, (c) => {
+    c.lineWidth = 0.0022;
+    c.beginPath();
+    for (let x = x0; x <= x1; x += 0.01) { if (x === x0) c.moveTo(x, RIM(x)); else c.lineTo(x, RIM(x)); }
+    c.stroke();
+  });
+}
+
+/** The gate the procession comes through: quiet, dark, open in the middle. */
+function paintGate(p) {
+  for (const s of [-1, 1]) {
+    p.solid(mask(30, 0, 8), 1, (c) => { c.fillRect(s * 0.092 - 0.006, -0.05, 0.012, 0.150); });
+    p.solid(mask(150, 10, 0), 1, (c) => { c.fillRect(s * 0.0865 - 0.0008, -0.05, 0.0016, 0.150); });
+    p.solid(mask(110, 0, 40), 1, (c) => {
+      for (let y = 0.0; y < 0.094; y += 0.0125) {
+        c.beginPath();
+        c.moveTo(s * 0.092 - 0.0036, y); c.lineTo(s * 0.092, y + 0.0052);
+        c.lineTo(s * 0.092 + 0.0036, y); c.lineTo(s * 0.092, y - 0.0052);
+        c.fill();
+      }
+    });
+    p.solid(mask(170, 40, 0), 1, (c) => { c.fillRect(s * 0.092 - 0.0078, 0.0985, 0.0156, 0.0030); });
+  }
+}
+
+function paintFloods(p, x, y, s, cols) {
+  p.solid(mask(22, 0, 0), 1, (c) => {
+    c.fillRect(x - 0.0011 * s, RIM(x) - 0.004, 0.0022 * s, y - RIM(x));
+    c.fillRect(x - 0.0065 * s * cols * 0.5 - 0.002, y - 0.0088 * s, 0.0065 * s * cols + 0.004, 0.0176 * s);
+  });
+  p.glow(x, y, 0.105 * s, 0.075 * s, '0,255,0', 0.40);
+  p.glow(x, y, 0.135 * s, 0.0052 * s, '0,255,0', 0.42);
+  p.glow(x, y + 0.012 * s, 0.040 * s, 0.040 * s, '0,255,0', 0.30);
+  for (let r = 0; r < 2; r++) {
+    for (let i = 0; i < cols; i++) {
+      const lx = x + (i - (cols - 1) / 2) * 0.0065 * s;
+      const ly = y + (r - 0.5) * 0.0076 * s;
+      p.light(mask(0, 255, 0), 1, (c) => { c.beginPath(); c.arc(lx, ly, 0.00255 * s, 0, 7); c.fill(); });
+    }
+  }
+}
+
+function paint(win, tex) {
+  const { x0, x1, y0, y1, w, h } = win;
+  const p = new MaskPainter(w, h);
+  const sx = w / (x1 - x0), sy = h / (y1 - y0);
+  p.each((c) => {
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, w, h);
+    c.setTransform(sx, 0, 0, -sy, -x0 * sx, y1 * sy);
+  });
+  const rand = rng(0x5a17);
+  paintSky(p, win, rand);
+  paintArch(p, { foot: 0.215, base: 0.05, apex: 0.245, bays: 30 }, 0.0036, 0.42);
+  paintArch(p, { foot: 0.270, base: 0.05, apex: 0.312, bays: 34 }, 0.0050, 0.60);
+  paintTrees(p, win, rand);
+
+  // Roof ribs running from the great arch out over the side stands.
+  for (const s of [-1, 1]) {
+    for (const [x, len, lum] of [[0.10, 0.62, 120], [0.19, 0.60, 135], [0.265, 0.56, 150]]) {
+      p.solid(mask(lum, 0, 0), 0.92, (c) => {
+        c.lineWidth = 0.0030;
+        c.beginPath();
+        c.moveTo(s * x, archY(x) + 0.004);
+        c.quadraticCurveTo(s * (x + len * 0.5), archY(x) + 0.075, s * (x + len), archY(x) + 0.02);
+        c.stroke();
+      });
+    }
+  }
+  const pts = paintArch(p, { ...ARCH, bays: 46 }, 0.0098, 1);
+  for (let i = 3; i < pts.length - 3; i += 2) {
+    const [x, y, nx, ny] = pts[i];
+    if (Math.abs(x) < 0.06) continue;
+    const lx = x - nx * 1.45, ly = y - ny * 1.45;
+    p.light(mask(0, 235, 0), 1, (c) => { c.beginPath(); c.arc(lx, ly, 0.0019, 0, 7); c.fill(); });
+    p.glow(lx, ly, 0.016, 0.016, '0,255,0', 0.36);
+  }
+  for (const s of [-1, 1]) {
+    paintString(p, s * 0.176, archY(0.176) - 0.010, s * 0.345, 0.150, 0.034, 26);
+    paintString(p, s * 0.255, archY(0.255) - 0.010, s * 0.135, 0.108, 0.022, 22);
+    paintString(p, s * 0.345, 0.150, s * 0.70, 0.215, 0.040, 40);
+  }
+  paintTerrace(p, win, rand);
+  paintGate(p);
+  for (const s of [-1, 1]) {
+    paintFloods(p, s * 0.150, 0.118, 1.0, 5);
+    paintFloods(p, s * 0.243, 0.128, 1.12, 5);
+    paintFloods(p, s * 0.352, 0.150, 1.25, 6);
+    paintFloods(p, s * 0.500, 0.185, 1.35, 6);
+  }
+  return p.texture(tex);
+}
+
+export class ArenaBackdrop {
+  constructor(theme) {
+    this.win = { x0: 0, x1: 0, y0: 0, y1: 0, w: 0, h: 0 };
+    this.aspect = 0;
+    this.tex = null;
+
+    const geo = new THREE.PlaneGeometry(1, 1, 24, 14);
+    geo.translate(0.5, 0.5, 0);
+    const look = LOOK.garantido;
+    const uniforms = {
+      tMap: { value: null },
+      uWin: { value: new THREE.Vector4(-0.35, Y_MIN, 0.35, 0.5) },
+      uMySide: { value: -1 },
+      uTime: { value: 0 }, uBeatPos: { value: 0 }, uBeat: { value: 0 },
+      uHype: { value: 0.5 }, uUnison: { value: 0 },
+    };
+    for (const k of Object.keys(look)) uniforms[`u_${k}`] = { value: look[k].clone() };
+    const names = Object.keys(look).filter((k) => k !== 'star').map((k) => `u_${k}`).join(', ');
+
+    this.mat = new THREE.ShaderMaterial({
+      uniforms,
+      depthWrite: false,
+      fog: false,
+      vertexShader: /* glsl */ `
+        uniform vec4 uWin;
+        uniform vec3 ${names};
+        uniform highp float uBeatPos;
+        uniform float uMySide, uBeat, uHype, uUnison;
+        varying highp vec2 vUv;
+        varying vec3 vSky, vBase, vSteel, vTeam, vLamp;
+        void main(){
+          vec2 q = mix(uWin.xy, uWin.zw, position.xy);
+          vUv = vec2(position.x, 1.0 - position.y);
+          float right = smoothstep(-0.03, 0.03, q.x);
+          float wide = smoothstep(-0.20, 0.20, q.x);
+          float home = step(0.0, q.x * uMySide);
+          float drive = clamp(uHype * 0.8 + uUnison * 0.6, 0.0, 1.4);
+          float up = max(q.y, 0.0);
+          float mist = exp(-up * 8.5);
+          float gate = exp(-dot(q - vec2(0.0, 0.14), (q - vec2(0.0, 0.14)) * vec2(52.0, 30.0)));
+
+          vec3 sky = mix(u_mid, u_zenith, smoothstep(0.06, 0.42, q.y));
+          vec3 mistC = mix(u_mistL, u_mistR, wide);
+          sky += mistC * mist * (0.62 + drive * 0.42 + uBeat * 0.14) * (1.0 - gate * 0.55);
+          sky += u_core * gate * (0.85 + drive * 0.35);
+          vSky = sky;
+          vBase = mistC * (0.05 + 0.16 * exp(-up * 14.0)) + u_zenith * 0.35;
+
+          float key = 0.52 + drive * 0.34 + uBeat * 0.10;
+          vSteel = mix(u_steelL, u_steelR, wide) * key * mix(0.82, 1.08, home);
+
+          float wave = 0.5 + 0.5 * cos(uBeatPos * 1.5708 - abs(q.x) * 26.0);
+          vec3 crowd = mix(u_teamL, u_teamR, right)
+                     * mix(0.50 + drive * 0.12, 0.60 + drive * 0.42 + wave * wave * (0.22 + 0.45 * drive), home);
+          vTeam = mix(crowd, u_cloud, smoothstep(0.11, 0.15, q.y));
+
+          float chase = 0.5 + 0.5 * cos((uBeatPos - abs(q.x) * 9.0) * 3.14159);
+          vLamp = u_lamp * (0.74 + drive * 0.20 + (uBeat * 0.5 + chase * 0.5) * (0.12 + 0.26 * drive));
+          gl_Position = projectionMatrix * modelViewMatrix
+            * vec4(q.x * ${(EYE_Z - WALL_Z).toFixed(1)}, ${EYE_Y.toFixed(1)} + q.y * ${(EYE_Z - WALL_Z).toFixed(1)}, ${WALL_Z.toFixed(1)}, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision mediump float;
+        uniform sampler2D tMap;
+        uniform vec3 u_star;
+        uniform highp float uTime;
+        varying highp vec2 vUv;
+        varying vec3 vSky, vBase, vSteel, vTeam, vLamp;
+        void main(){
+          vec4 t = texture2D(tMap, vUv);
+          highp float ph = vUv.x * 410.0 + vUv.y * 290.0 + uTime * 1.9;
+          vec3 star = u_star * (0.78 + 0.34 * sin(ph));
+          vec3 col = mix(vSky + star * t.r, vBase + vSteel * t.r, t.a);
+          float hot = t.g * t.g;
+          col += vTeam * t.b + vLamp * t.g + hot * hot * 0.42;
+          highp float d = fract(dot(gl_FragCoord.xy, vec2(0.7548777, 0.5698403)));
+          gl_FragColor = vec4(col + (d - 0.5) * 0.006, 1.0);
+        }
+      `,
+    });
+    this.mesh = new THREE.Mesh(geo, this.mat);
+    this.mesh.frustumCulled = false;
+    // Last of the opaque queue, so early-Z drops everything the road, the floor
+    // and the stands already cover.
+    this.mesh.renderOrder = 0.5;
+    this.mesh.onBeforeRender = (_r, _s, camera) => this.fit(camera.aspect, camera.fov);
+    this.setTheme(theme);
+  }
+
+  /** Repaints only when the screen changes shape. */
+  fit(aspect, fov) {
+    if (Math.abs(aspect - this.aspect) < 0.002) return;
+    this.aspect = aspect;
+    const half = fov * Math.PI / 360;
+    const win = this.win;
+    win.x1 = Math.min(X_MAX, Math.tan(half) * aspect + 0.045);
+    win.x0 = -win.x1;
+    win.y0 = Y_MIN;
+    win.y1 = Math.tan(half - PITCH + 0.05);
+    const ratio = (win.x1 - win.x0) / (win.y1 - win.y0);
+    win.w = Math.round(Math.sqrt(TEXELS * ratio) / 8) * 8;
+    win.h = Math.round(TEXELS / win.w / 8) * 8;
+    this.tex = paint(win, this.tex);
+    this.mat.uniforms.tMap.value = this.tex;
+    this.mat.uniforms.uWin.value.set(win.x0, win.y0, win.x1, win.y1);
+  }
+
+  setTheme(theme) {
+    const look = LOOK[theme.key] || LOOK.garantido;
+    const u = this.mat.uniforms;
+    for (const k of Object.keys(look)) u[`u_${k}`].value.copy(look[k]);
+    u.uMySide.value = theme.key === 'garantido' ? -1 : 1;
+  }
+
+  update(time, hype, beatPulse, beat, unison) {
+    const u = this.mat.uniforms;
+    u.uTime.value = time;
+    u.uBeatPos.value = beat;
+    u.uBeat.value = beatPulse;
+    u.uHype.value = hype;
+    u.uUnison.value = unison;
+  }
+
+  dispose() {
+    this.tex?.dispose();
+    this.mesh.geometry.dispose();
+    this.mat.dispose();
+  }
+}
