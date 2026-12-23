@@ -42,16 +42,16 @@ export const NS = { PENDING: 0, HIT: 1, MISS: 2, HOLDING: 3, DROPPED: 4 };
 const LACQUER = {
   garantido: {
     cold: 0,
-    hot: [[0.94, 0.33, 0.20], [1.00, 0.84, 0.42], [1.00, 0.56, 0.18], [1.00, 0.62, 0.22]],
-    body: [[0.66, 0.11, 0.16], [0.80, 0.47, 0.12], [0.76, 0.27, 0.09], [0.78, 0.30, 0.10]],
+    hot: [[0.80, 0.23, 0.11], [0.98, 0.66, 0.20], [0.96, 0.47, 0.12], [0.94, 0.47, 0.13]],
+    body: [[0.58, 0.07, 0.12], [0.70, 0.31, 0.05], [0.72, 0.20, 0.06], [0.68, 0.19, 0.06]],
     rimHi: [1.0, 0.97, 0.88],
     rimLo: [0.80, 0.50, 0.20],
     ink: [0.09, 0.012, 0.03],
   },
   caprichoso: {
     cold: 1,
-    hot: [[0.30, 0.68, 0.98], [0.80, 0.98, 1.00], [0.42, 0.90, 1.00], [0.50, 0.94, 1.00]],
-    body: [[0.11, 0.34, 0.78], [0.36, 0.66, 0.84], [0.12, 0.52, 0.82], [0.14, 0.56, 0.84]],
+    hot: [[0.17, 0.54, 0.84], [0.62, 0.92, 0.98], [0.24, 0.80, 0.94], [0.24, 0.82, 0.94]],
+    body: [[0.06, 0.24, 0.68], [0.20, 0.52, 0.76], [0.05, 0.40, 0.74], [0.05, 0.42, 0.74]],
     rimHi: [0.94, 0.99, 1.0],
     rimLo: [0.42, 0.58, 0.78],
     ink: [0.012, 0.03, 0.09],
@@ -140,7 +140,7 @@ export class Notes {
 
           float punch = 1.0 - pow(1.0 - pop, 4.0);
           float hit = step(0.0001, pop) * (1.0 - miss);
-          float scale = 1.0 + hit * 0.14 * punch - miss * 0.22 * pop;
+          float scale = 1.0 + hit * 0.10 * punch - miss * 0.22 * pop;
 
           int face = int(aType + 0.5);
       #if BM_BATERIA
@@ -154,7 +154,7 @@ export class Notes {
              player, so it is offset that way — and opens only for a strike. */
           vec2 corner = position.xz * 2.0;
           vec2 q = corner * vec2(1.20, 1.21) + vec2(0.0, 0.11);
-          q = mix(q, corner * (1.30 + punch * 0.95), hit);
+          q = mix(q, corner * (1.32 + punch * 0.58), hit);
           vQ = q;
 
           vec2 size = vec2(uNoteW, uNoteL) * ${TOKEN_R.toFixed(4)};
@@ -222,9 +222,15 @@ export class Notes {
           float big = vKind.y;
           float key = dot(rd, vec2(-0.628, -0.778));   // +1 faces the shared lamp
 
+          bool arrow = vKind.x > 1.5;
+          bool hoop = false;
+      #if BM_BATERIA
+          hoop = vKind.w > 0.5;
+      #endif
+
           // cos(16θ) by angle doubling: feather cells without an atan
           float c16 = 1.0;
-          if (big > 0.5 || vFx.x > 0.0) {
+          if (big > 0.5 || hoop || vFx.x > 0.0) {
             c16 = rd.x * rd.x - rd.y * rd.y;
             c16 = 2.0 * c16 * c16 - 1.0;
             c16 = 2.0 * c16 * c16 - 1.0;
@@ -234,43 +240,41 @@ export class Notes {
           vec3 col = uInk;
           float a;
 
-          bool arrow = vKind.x > 1.5;
-          bool hoop = false;
-      #if BM_BATERIA
-          hoop = vKind.w > 0.5;
-      #endif
-
           float body = 0.0;
           if (!arrow || hoop) {
             float d = r - 1.0;
-            float wall = length(q - vec2(0.0, 0.13)) - 1.0;
+            float wall = length(q - vec2(0.0, 0.15)) - 1.0;
             float rimW = max(0.13 + big * 0.02, aa * 0.9);
 
             // side wall, then the dark keyline that separates stacked tokens
-            col = mix(col, vBody * 0.42, COV(wall + 0.035, aa) * det);
+            col = mix(col, vBody * 0.62, COV(wall + 0.03, aa) * det);
+            col = mix(col, uRimLo, COV(abs(wall + 0.045) - 0.016, aa) * det * 0.75);
             body = COV(min(d, wall) - 0.055, aa);
 
             if (hoop) {
               float band = abs(r - 0.80);
-              float hw = 0.20;
               float inner = COV(0.55 - r, aa);
-              vec3 ring = mix(vHot, vBody, smoothstep(0.03, 0.20, band));
-              ring = mix(ring, uRimHi, COV(band - max(0.045, aa * 0.45), aa));
-              ring += vHot * 0.22 * key * smoothstep(0.02, 0.12, band);
-              col = mix(col, ring, COV(band - hw + 0.03, aa));
-              float second = abs(r - 0.47) - max(0.045, aa * 0.4);
-              if (big > 0.5 && !arrow) {
-                col = mix(col, uRimHi, COV(second, aa));
-                inner = max(inner, COV(second - 0.05, aa));
+              vec3 ring = mix(vHot, vBody, smoothstep(0.05, 0.19, band));
+              // rope lacing over the outer shoulder
+              ring *= 1.0 - 0.42 * smoothstep(-0.35, -0.75, c16) * smoothstep(0.84, 0.88, r) * det;
+              ring *= 1.0 + 0.30 * key * smoothstep(0.02, 0.12, band);
+              if (big > 0.5) {
+                float plume = smoothstep(-0.92, -0.55, c16);
+                ring = mix(uRimLo * 0.5, uRimHi, mix(1.0, plume, det) * (0.60 + 0.40 * smoothstep(0.66, 0.84, r)));
+                ring = mix(ring, vHot, smoothstep(0.085, 0.05, abs(r - 0.80)) * smoothstep(-0.1, 0.5, c16) * det);
+                ring = mix(ring, vHot, COV(r - 0.655, aa));
+              } else {
+                ring = mix(ring, uRimHi, COV(band - max(0.040, aa * 0.45), aa));
               }
+              col = mix(col, ring, COV(band - 0.175, aa));
               // open centre: just enough veil to keep the road out of the ring
               body *= mix(0.42, 1.0, inner);
             } else {
               float f = r / (1.0 - rimW);
-              vec3 face = mix(vHot, vBody, smoothstep(0.10, 0.92, f));
+              vec3 face = mix(vHot, vBody, smoothstep(0.05, 0.80, f));
+              face *= 1.0 - 0.50 * smoothstep(0.55, 1.0, f);
               // light pools on the side away from the lamp, as it does in a jewel
-              face += vHot * 0.30 * smoothstep(0.35, 0.95, f) * max(-key, 0.0);
-              face *= 1.0 - 0.45 * smoothstep(0.80, 1.0, f) * det;
+              face = mix(face, vHot, smoothstep(0.50, 0.86, f) * smoothstep(0.1, 1.0, -key) * 0.9);
 
               if (big > 0.5) {
                 // a crown of feathers between two rims
@@ -295,7 +299,7 @@ export class Notes {
               }
 
               // the one crisp reflection, up-key, inside the rim
-              float glint = COV(abs(r - 0.69 + big * 0.0) - 0.035, aa) * smoothstep(0.74, 0.93, key);
+              float glint = COV(abs(r - 0.70) - 0.032, aa) * smoothstep(0.74, 0.93, key);
               face = mix(face, vec3(1.0), glint * det * (1.0 - big) * 0.85);
 
               // bevelled metal: the outer slope takes the lamp, the inner one opposes it
@@ -348,15 +352,15 @@ export class Notes {
               float b = 1.0 - (1.0 - pop) * (1.0 - pop) * (1.0 - pop) * (1.0 - pop);
               float flash = 1.0 - smoothstep(0.0, 0.55, pop);
               col = mix(col, vec3(1.0), flash * 0.9);
-              a = body * (1.0 - smoothstep(0.12, 0.62, pop));
+              a = body * (1.0 - smoothstep(0.05, 0.38, pop));
               // the rim lets go and opens; past the first frames it is feathers
-              float R = 1.0 + b * 0.98;
+              float R = 1.0 + b * 0.68;
               float rr = length(vQ);
-              float w = mix(0.26, 0.05, b);
+              float w = mix(0.30, 0.13, b);
               float ring = smoothstep(w, 0.0, abs(rr - R)) * mix(1.0, 0.25 + 0.75 * smoothstep(-0.4, 0.8, c16), b);
               float core = smoothstep(1.25, 0.0, rr) * flash;
-              float fx = clamp(ring * (1.0 - pop * pop) + core * 0.7, 0.0, 1.0);
-              vec3 spark = mix(vHot, vec3(1.0), clamp(1.0 - pop * 1.1, 0.0, 1.0));
+              float fx = clamp(ring * 1.25 * (1.0 - pop * pop) + core * 0.7, 0.0, 1.0);
+              vec3 spark = mix(vHot, vec3(1.0), clamp(1.15 - pop, 0.0, 1.0));
               float o = fx + a * (1.0 - fx);
               col = mix(col, spark, fx / max(o, 1e-3));
               a = o;
@@ -395,7 +399,7 @@ export class Notes {
         uniform float uSpeed, uJudgeZ, uFarZ, uNearZ, uNoteW;
         uniform vec3 uHot[4], uBody[4];
         varying float vU;
-        varying highp float vAlong;
+        varying highp vec2 vAlong;   // world units from the head, and from the tail
         varying vec4 vFx;        // fade, held, dead, distance to the drum
         varying vec3 vHot, vBody;
         void main(){
@@ -406,20 +410,20 @@ export class Notes {
           float dead = step(1.5, st) * over;
           float life = 1.0 - over * smoothstep(0.0, mix(0.22, 0.42, dead), age);
 
-          float z = uJudgeZ - (aTime + uv.y * aDur - uSongTime) * uSpeed;
-          float ahead = uJudgeZ - z;
-          z = min(z, uJudgeZ + 0.02);
+          // the drum eats the cord: only what is still ahead of the line is drawn
+          float along = mix(clamp((uSongTime - aTime) / aDur, 0.0, 1.0), 1.0, uv.y);
+          float ahead = (aTime + along * aDur - uSongTime) * uSpeed;
+          float z = uJudgeZ - ahead;
           vHot = uHot[1];
           vBody = uBody[0];
           if (life <= 0.0 || z < uFarZ || uSongTime > aTime + aDur + 0.45) {
-            vU = 0.0; vAlong = 0.0; vFx = vec4(0.0);
+            vU = 0.0; vAlong = vec2(0.0); vFx = vec4(0.0);
             gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
             return;
           }
 
           vU = position.x * ${(HOLD_PAD * 2).toFixed(2)};
-          // world units from the head, so the braid rides along with the note
-          vAlong = uv.y * aDur * uSpeed;
+          vAlong = vec2(along, 1.0 - along) * aDur * uSpeed;
           float w = uNoteW * (1.0 + aBig * 0.25) * (1.0 + held * 0.30) * mix(1.0, life, dead);
           vec3 p = vec3(aX + position.x * w * ${HOLD_PAD.toFixed(2)}, 0.05, z);
 
@@ -434,48 +438,52 @@ export class Notes {
         uniform highp float uSongTime;
         uniform float uPulse;
         varying float vU;
-        varying highp float vAlong;
+        varying highp vec2 vAlong;
         varying vec4 vFx;
         varying vec3 vHot, vBody;
         void main(){
-          float au = abs(vU);
+          // the far end is spliced to a point rather than sawn off
+          float au = abs(vU) + max(0.0, 1.0 - vAlong.y * 0.55);
+          float melt = smoothstep(0.0, 0.7, vFx.w);
           float held = vFx.y;
           float det = 1.0 - smoothstep(0.10, 0.34, fwidth(vU));
 
           // two strands, crossing twice a turn; whichever is on top hides the other
-          highp float ph = vAlong * 1.9;
+          highp float ph = vAlong.x * 1.9;
           float sw = sin(ph), over = cos(ph);
           float s = over > 0.0 ? sw : -sw;
           float topD = abs(vU - s * 0.50) / 0.40;
           float lowD = abs(vU + s * 0.50) / 0.40;
           float top = smoothstep(1.0, 0.82, topD), low = smoothstep(1.0, 0.82, lowD);
           float topL = sqrt(max(0.0, 1.0 - topD * topD)), lowL = sqrt(max(0.0, 1.0 - lowD * lowD));
-          vec3 A = over > 0.0 ? vHot : vBody * 1.25;
-          vec3 B = over > 0.0 ? vBody * 1.25 : vHot;
-          vec3 braid = B * low * (0.30 + 0.45 * lowL) * smoothstep(0.9, 1.5, topD);
-          braid = mix(braid, A * (0.35 + 0.70 * topL * topL), top);
+          vec3 A = over > 0.0 ? vHot : vBody * 1.30;
+          vec3 B = over > 0.0 ? vBody * 1.30 : vHot;
+          vec3 braid = B * B * low * (0.35 + 0.35 * lowL) * smoothstep(0.95, 1.5, topD);
+          braid = mix(braid, mix(A * A * 0.55, A, topL * topL), top);
           vec3 plain = mix(vBody, vHot, smoothstep(0.75, 0.0, au)) * smoothstep(1.0, 0.7, au);
           vec3 col = mix(plain, braid, det);
-          float rope = mix(smoothstep(1.0, 0.8, au), max(top, low), det);
+          float rope = mix(1.0, max(top, low), det) * smoothstep(1.0, 0.86, au);
+          col *= smoothstep(1.0, 0.86, au);
 
           // light running down the cord into the drum
-          highp float flow = fract(vAlong * 0.13 + uSongTime * (1.6 + held * 2.6));
+          highp float flow = fract(vAlong.x * 0.13 + uSongTime * (1.6 + held * 2.6));
           float bead = smoothstep(0.0, 0.10, flow) * smoothstep(0.75, 0.10, flow);
           col += (vHot * 0.55 + 0.12) * bead * rope * (0.55 + held * 0.75);
 
           float bed = smoothstep(1.04, 0.92, au);
           float glow = smoothstep(1.30, 0.55, au);
-          float edge = smoothstep(0.10, 0.03, abs(au - 0.96));
-          col += vHot * edge * (0.50 + held * 0.5);
-          col += vHot * glow * glow * (0.05 + held * 0.42);
-          float feed = held * exp(-max(vFx.w, 0.0) * 0.55);
-          col += (uRimHi * smoothstep(0.75, 0.0, au) + vHot * 0.5 * glow) * (held * 0.18 + feed * 0.9);
+          float edge = smoothstep(0.13, 0.0, abs(au - 1.02));
+          col += vHot * vHot * edge * (0.40 + held * 0.6);
+          col += vHot * vHot * glow * glow * (0.05 + held * 0.30);
+          // while held, the last stretch burns white into the head
+          float feed = held * exp(-max(vFx.w, 0.0) * 0.8);
+          col += uRimHi * smoothstep(0.85, 0.0, au) * feed * 0.75;
           col *= 0.92 + uPulse * 0.14;
 
-          float a = max(bed * 0.72, max(rope, edge));
+          float a = max(bed * 0.78, max(rope, edge * 0.8));
           float ash = dot(col, vec3(0.3, 0.59, 0.11)) * 0.38;
           col = mix(col, vec3(ash), vFx.z);
-          gl_FragColor = vec4(max(col, uInk * bed) * vFx.x, a * vFx.x);
+          gl_FragColor = vec4(max(col, uInk * bed), a) * (vFx.x * melt);
         }
       `,
     });
