@@ -229,7 +229,7 @@ function seatPlan() {
     return [0.20, 0.05, 0.02];
   };
   const lit = (t, z) => {
-    const row = 1.04 - 0.72 * t ** 0.95;
+    const row = 1.06 - 0.76 * t ** 0.9;
     const open = Math.max(0, 1 - aisleAt(z) / 2.4);
     return row * (1 + open * 0.22);
   };
@@ -391,7 +391,7 @@ export class ArenaCrowd {
           highp float lap = fract(uBeatPos * 0.125 + position.z * 0.0125);
           float wave = smoothstep(0.86, 0.95, lap) * smoothstep(1.0, 0.95, lap) * mix(0.35, 1.0, home);
           highp float f = fract(uBeatPos + (seed - 0.5) * 0.18 * (1.0 - uUnison));
-          float pump = step(f, 0.52) * step(seed, drive * 0.62);
+          float pump = step(f, 0.58) * step(seed, drive * 0.78);
           float up = max(max(pump, step(0.30 + seed * 0.4, wave)), step(0.35 + seed * 0.3, uUnison * home)) * live;
           float hop = 4.0 * f * (1.0 - f) * (0.05 + drive * 0.17 + up * 0.10) * live;
 
@@ -405,8 +405,8 @@ export class ArenaCrowd {
           vUv = vec2(aQuad.z, aQuad.w + up * aFx.w * ${(255 / ATLAS).toFixed(6)});
 
           float pool = exp(-abs(position.z - uPool.x) * 0.10) + exp(-abs(position.z - uPool.y) * 0.10);
-          float lit = aFx.y * 1.3 * mix(0.80, 1.04, home) * (0.84 + drive * 0.20 + wave * 0.45 + pool * (0.12 + 0.20 * drive));
-          lit = min(lit, 1.16);
+          float lit = aFx.y * 1.3 * mix(0.80, 1.26, home) * (0.84 + drive * 0.20 + wave * 0.45 + pool * (0.12 + 0.20 * drive));
+          lit = min(lit, 1.34);
           float foot = mix(0.40, 1.0, aTint.w);
           vec3 team = mix(u_teamL, u_teamR, right);
           float far = smoothstep(28.0, 112.0, depth) * 0.55;
