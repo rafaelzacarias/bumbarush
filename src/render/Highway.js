@@ -28,7 +28,7 @@ const PAINT = {
     far: [0.115, 0.022, 0.034],
     sheen: [0.95, 0.30, 0.16],
     line: [1.00, 0.46, 0.20],
-    strike: [1.00, 0.40, 0.14],
+    strike: [0.95, 0.34, 0.09],
     ground: [0.120, 0.018, 0.030],
     inlayA: [0.92, 0.64, 0.25],
     inlayB: [0.80, 0.17, 0.07],
@@ -37,16 +37,16 @@ const PAINT = {
     skin: [0.400, 0.235, 0.185],
     paint: [0.560, 0.060, 0.080],
     trim: [0.86, 0.62, 0.27],
-    hoop: [0.62, 0.070, 0.085],
+    hoop: [0.72, 0.090, 0.085],
     staveA: [0.60, 0.065, 0.080],
     staveB: [0.34, 0.030, 0.055],
     rope: [0.92, 0.80, 0.58],
-    flash: [1.00, 0.50, 0.18],
+    flash: [0.96, 0.42, 0.10],
   },
   caprichoso: {
     cold: 1,
-    deck: [0.022, 0.060, 0.150],
-    far: [0.018, 0.048, 0.122],
+    deck: [0.026, 0.074, 0.182],
+    far: [0.020, 0.056, 0.145],
     sheen: [0.22, 0.52, 0.95],
     line: [0.42, 0.78, 1.00],
     strike: [0.28, 0.72, 1.00],
@@ -55,10 +55,10 @@ const PAINT = {
     inlayB: [0.16, 0.50, 0.84],
     rail: [0.080, 0.230, 0.560],
     bead: [0.88, 0.98, 1.00],
-    skin: [0.165, 0.235, 0.400],
+    skin: [0.175, 0.260, 0.430],
     paint: [0.070, 0.270, 0.680],
     trim: [0.68, 0.79, 0.90],
-    hoop: [0.090, 0.250, 0.620],
+    hoop: [0.130, 0.400, 0.800],
     staveA: [0.080, 0.230, 0.600],
     staveB: [0.040, 0.095, 0.300],
     rope: [0.82, 0.90, 0.96],
@@ -117,7 +117,7 @@ const drumChunk = (skinR, rimR) => /* glsl */ `
 
     vec2 l = p - vec2(-0.25, -0.32) * ${skinR.toFixed(2)};
     float lamp = max(1.0 - ${(1.3 / skinR / skinR).toFixed(3)} * dot(l, l), 0.0);
-    float lit = 0.50 + 0.80 * lamp * lamp + rip * key * 0.6;
+    float lit = 0.62 + 0.72 * lamp * lamp + rip * key * 0.6;
     lit *= 1.0 - 0.60 * smoothstep(${(skinR * 0.72).toFixed(3)}, ${skinR.toFixed(3)}, r) * clamp(0.35 + key, 0.0, 1.0);
     vec3 skin = uSkin * lit + uFlash * hitSkin * (0.17 - 0.09 * r * r);
 
@@ -125,16 +125,16 @@ const drumChunk = (skinR, rimR) => /* glsl */ `
     float petal = ${(skinR * 0.80).toFixed(3)} - r + c16 * ${(skinR * 0.055).toFixed(3)};
     vec3 trim = uTrim * (0.42 + 0.36 * lamp) + uFlash * hitSkin * 0.30;
     skin = mix(skin, trim, COV(petal - 0.026, aa));
-    skin = mix(skin, uPaint * (0.42 + 0.40 * lit) + uFlash * hitSkin * 0.22, COV(petal, aa));
-    float e = bmEmblem(vec2(p.x, -p.y * 1.06) * (1.0 + rip * 0.20) / ${(skinR * 0.45).toFixed(3)}) * ${(skinR * 0.45).toFixed(3)};
-    vec3 mark = mix(uPaint * (0.55 + 0.55 * lit), mix(uFlash, vec3(1.0, 0.97, 0.90), clamp(-e * 5.0, 0.0, 0.85)), lo);
+    skin = mix(skin, uPaint * (0.16 + 0.34 * lit) + uFlash * hitSkin * 0.15, COV(petal, aa));
+    float e = bmEmblem(vec2(p.x, -p.y * 1.06) * (1.0 + rip * 0.11) / ${(skinR * 0.45).toFixed(3)}) * ${(skinR * 0.45).toFixed(3)};
+    vec3 mark = mix(uPaint * (0.42 + 0.60 * lit), mix(uFlash, uRope * 1.08, clamp(-e * 6.0, 0.0, 1.0)), lo);
     skin = mix(skin, trim, COV(e - 0.040, px.x));
     skin = mix(skin, mark, COV(e, px.x));
 
     // the hoop: a round lacquered bar with lugs over it
     float h = (r - ${((skinR + rimR) / 2).toFixed(4)}) / ${((rimR - skinR) / 2).toFixed(4)};
     float ha = aa / ${((rimR - skinR) / 2).toFixed(4)};
-    vec3 hoop = uHoop * (0.62 + 0.55 * h * key) + uFlash * hitRim * 0.38;
+    vec3 hoop = mix(uHoop, uFlash * 1.1, 0.55 * min(hitRim, 1.0)) * (0.62 + 0.55 * h * key + 0.25 * hitRim);
     hoop *= 1.0 - 0.6 * smoothstep(0.55, 0.80, c8);
     hoop = mix(hoop, uTrim * (0.55 + 0.40 * key * h) + uFlash * hitRim * 0.25, smoothstep(0.80, 0.90, c8));
     hoop = mix(hoop, uTrim * (0.62 + 0.30 * key) + (uFlash + 0.2) * hitRim * 0.55, COV(0.74 - h, ha));
@@ -155,7 +155,7 @@ const drumChunk = (skinR, rimR) => /* glsl */ `
     col *= 1.0 - 0.45 * COV(zig - 0.115, za + 0.05);
     col = mix(col, uRope * shade * 0.85, COV(zig - 0.050, za));
     col *= 0.35 + 0.65 * smoothstep(0.02, 0.24, v);
-    vec3 foot = mix(uHoop, uTrim, COV(abs(v - 0.84) - 0.025, pv)) * (shade + 0.12);
+    vec3 foot = mix(uHoop * (1.35 - v), uTrim, COV(abs(v - 0.83) - 0.025, pv)) * shade;
     col = mix(col, foot, COV(0.80 - v, pv));
     return col + uFlash * hit * 0.16 * (1.0 - v);
   }
@@ -256,7 +256,7 @@ export class Highway {
           float pool = smoothstep(8.0, 0.0, abs(ahead));
           vec3 col = mix(uDeck, uFar, dist);
           col += uSheen * (graze * (0.018 + 0.030 * uEnergy + 0.05 * uPulse)
-                         + stage * stage * (0.05 + 0.08 * uEnergy + 0.08 * uPulse)
+                         + stage * stage * (0.09 + 0.09 * uEnergy + 0.10 * uPulse)
                          + pool * (0.012 + 0.10 * uPulse));
         #if BM_BATERIA
           float near = 1.0 - smoothstep(4.9, 8.8, -ahead) * 0.93;
@@ -294,7 +294,7 @@ export class Highway {
             float grain = abs(fract(vQ.x * 8.0 + vGrain) - 0.5);
             float glare = fract(vQ.y + vQ.x * 0.16);
             glare = COV(abs(glare - 0.66) - 0.15, fw.y + 0.004) + COV(abs(glare - 0.88) - 0.02, fw.y + 0.004);
-            col *= 0.82 + 0.40 * t2 + mix(grain * 0.7 * close, glare * 0.30, uCold);
+            col *= 0.82 + 0.40 * t2 + mix(grain * 0.7 * close, glare * 0.42, uCold);
             float line = COV(1.0 - t - max(0.017, px * 0.55), px);
             col += uLine * (line * 0.44 + t4 * t4 * 0.060) * vDeck.w;
             float bar = COV(beat - max(0.0035, fw.y * 0.55), fw.y);
@@ -331,9 +331,9 @@ export class Highway {
           } else {
             /* Shoulder: hairline, inlaid band, hairline, rail with its beads. */
             float u = vQ.x - 1.0;                  // 0 at the lanes, 1 at the edge
-            float a = abs(u - 0.33) / 0.25;        // 0 mid-band, 1 at its border
-            float ap = fw.x / 0.25;
-            float cell = vQ.y * 16.0;
+            float a = abs(u - 0.355) / 0.215;      // 0 mid-band, 1 at its border
+            float ap = fw.x / 0.215;
+            highp float cell = vQ.y * 16.0;
             float d = abs(fract(cell) - 0.5) * 2.0;
             // a + d draws a diamond; the product term pinches every other one into a star
             float star = uCold * step(0.5, fract(cell * 0.5));
@@ -344,18 +344,19 @@ export class Highway {
             inlay = mix(inlay, mix(uInlayB, uInlayA, star), COV(s - 0.36 - star * 0.4, sp));
             inlay = mix(inlay, uInlayA * 0.30 + uInlayB * 0.22, smoothstep(0.7, 1.9, sp));
             col = mix(uGround, inlay, COV(a - 1.0, ap)) * (0.42 + 0.30 * (1.0 - 2.0 * beat)) * vDeck.w;
-            col += uInlayA * COV(abs(a - 1.18) - max(0.05, ap * 0.5), ap) * 0.55 * vDeck.w;
+            col += uInlayA * COV(abs(a - 1.24) - max(0.05, ap * 0.5), ap) * 0.50 * vDeck.w;
+            col += uLine * COV(u - max(0.022, fw.x * 0.55), fw.x) * 0.44 * vDeck.w;   // the last divider's other half
 
-            float c = (u - 0.82) / 0.17;           // across the rail
-            float cp = fw.x / 0.17;
+            float c = (u - 0.80) / 0.18;           // across the rail
+            float cp = fw.x / 0.18;
             float side = vQ.z > 0.0 ? 1.0 : -1.0;  // the lamp is on the left of both rails
-            vec3 rail = uRail * (0.50 + 0.42 * c * side) + uBead * COV(abs(c - 0.50 * side) - max(0.08, cp * 0.4), cp) * 0.34;
+            vec3 rail = uRail * (0.95 - 0.70 * c * c + 0.25 * c * side) + uBead * COV(abs(c - 0.46 * side) - max(0.07, cp * 0.4), cp) * 0.42;
             // eight beads a beat; the big one reaches the judgment line on the beat
             float q = abs(fract(vQ.y * 8.0 + 0.5) - 0.5) * 0.125;
             float on = 1.0 - smoothstep(0.05, 0.07, beat);
             float lamp = length(vec2(c, q / max(0.009 + 0.006 * on, fw.y * 1.2)));
             float halo = max(1.0 - lamp * 0.42, 0.0);
-            rail = mix(rail, uBead * (0.42 + 0.62 * on), COV(lamp - 0.50 - 0.25 * on, max(cp, fw.y * 60.0)));
+            rail = mix(rail, uBead * (0.55 + 0.50 * on), COV(lamp - 0.50 - 0.25 * on, max(cp, fw.y * 60.0)));
             rail += uLine * halo * halo * (0.10 + 0.55 * on);
             col = mix(col, rail * vDeck.w, COV(abs(c) - 1.0, cp));
           }
