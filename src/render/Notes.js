@@ -469,7 +469,7 @@ export class Notes {
           highp float flow = fract(vAlong.x * 0.13 + uSongTime * (1.6 + held * 2.6));
           float bead = smoothstep(0.0, 0.10, flow) * smoothstep(0.75, 0.10, flow);
           col *= 1.0 + bead * (0.55 + held * 0.55);
-          col += uRimHi * bead * top * topL * topL * (0.12 + held * 0.22);
+          col += uRimHi * bead * top * topL * topL * step(0.0, over) * (0.12 + held * 0.22);
 
           float bed = smoothstep(1.04, 0.92, au);
           float glow = smoothstep(1.30, 0.55, au);

@@ -173,7 +173,8 @@ export class CuringaGate {
           disc = mix(disc, mix(GOLD * 0.75, CREAM, lamp), COV(abs(mr - 1.06) - 0.075, ma));
           float medal = COV(mr - 1.19, ma);
           col = mix(col, mix(INK, disc, COV(mr - 1.135, ma)), medal);
-          a = max(a, medal);
+          // live, the disc turns to light so the drums under it still show
+          a = max(a, medal * (1.0 - hot * 0.35 * COV(mr - 0.98, ma) * (1.0 - COV(d, ga))));
 
           // the lamps at the feet of the arch
           float fd = length(vec2(abs(m.x) - foot, m.y));
@@ -182,7 +183,7 @@ export class CuringaGate {
 
           col *= 0.80 + near * 0.12 + hot * 0.16;
           // spending the cue throws a ring off the medallion
-          float shock = smoothstep(0.16, 0.0, abs(mr - 1.1 - vPop * 2.0)) * step(0.001, vPop);
+          float shock = smoothstep(0.16, 0.0, abs(mr - 1.1 - vPop * 2.0)) * step(0.001, vPop) * smoothstep(-1.2, -0.3, m.y);
           col = mix(col, CREAM, max(shock, vPop * 0.5));
           a = max(a, shock) * vFade;
           if (a < 0.004) discard;
