@@ -11,6 +11,7 @@ import { LANE_W, laneX, highwayWidth, noteKeyScale, bendCPU } from '../src/rende
 import { buildBakedPlaneGeo } from '../src/render/geometry.js';
 import { Sparks } from '../src/render/Particles.js';
 import { ShockRings } from '../src/render/ShockRings.js';
+import { Boi } from '../src/render/Boi.js';
 import { themeFor } from '../src/render/Themes.js';
 
 test('MathUtils: clamp, lerp, damp, median, and deterministic rng', () => {
@@ -249,4 +250,13 @@ test('ShockRings: live rings stay packed and a full pool recycles the one closes
   assert.deepEqual(xs(), [3, 2]);
   rings.update(9, 0, 0);
   assert.equal(rings.geo.instanceCount, 0);
+});
+
+// The body is ray-cast out of a distance field: one bad root or power is a hole nobody reports.
+test('Boi: every vertex is a real point with a unit normal', () => {
+  const { position, normal } = new Boi(themeFor('garantido')).mesh.geometry.attributes;
+  assert.ok(position.array.every(Number.isFinite));
+  for (let i = 0; i < normal.count; i++) {
+    assert.ok(Math.abs(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) - 1) < 1e-3, `vertex ${i}`);
+  }
 });

@@ -452,7 +452,7 @@ export class ArenaBackdrop {
 
           float wave = 0.5 + 0.5 * cos(uBeatPos * 1.5708 - abs(q.x) * 26.0);
           vec3 crowd = mix(u_teamL, u_teamR, right)
-                     * mix(0.50 + drive * 0.12, 0.60 + drive * 0.42 + wave * wave * (0.22 + 0.45 * drive), home);
+                     * mix(0.50, 0.60 + drive * 0.42 + wave * wave * (0.22 + 0.45 * drive), home);
           vTeam = mix(crowd, u_cloud, smoothstep(0.11, 0.15, q.y));
 
           float chase = 0.5 + 0.5 * cos((uBeatPos - abs(q.x) * 9.0) * 3.14159);

@@ -394,6 +394,7 @@ export class Game {
     this.boi.setTheme(t);
     this.highway.setTheme(t);
     this.notes.setTheme(t);
+    this.curingaGate.setTheme(t);
     this.sparks.setTheme(t);
     this.dust.setTheme(t);
     this.rings.setTheme(t);

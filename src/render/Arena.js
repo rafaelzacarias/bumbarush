@@ -5,7 +5,7 @@ import { ArenaCrowd } from './ArenaCrowd.js';
 /**
  * The Bumbódromo around the road, in four draws: stands, backdrop, light beams
  * and crowd. Red sits on the left and blue on the right whichever boi you play;
- * your half is lit and jumping, the other one watches.
+ * your half is lit and jumping, the other one sits quietly and watches.
  */
 const w3 = (r, g, b) => new THREE.Vector3(r, g, b);
 const LOOK = {

@@ -10,7 +10,7 @@ The scripts under `tools/` are split between **content generation** (used only w
 | --- | --- | --- | --- |
 | [`perf/mobile-benchmark.mjs`](perf/mobile-benchmark.mjs) | Performance | `npm run test:perf` / `perf:quick` / `perf:baseline` | Runs the 4-fixture mobile performance benchmark in Chromium SwiftShader and compares against [`performance/mobile-baseline.json`](../performance/mobile-baseline.json). |
 | [`perf/score.mjs`](perf/score.mjs) | Performance | `npm test` | Pure geometric scoring, resource-allowance checks, profile matching, and Markdown report formatter for the benchmark gate. |
-| [`graphics-check.mjs`](graphics-check.mjs) | Visual QA | — | Captures 30 deterministic WebGL states across both bois, play styles, quality tiers, and viewports; verifies shader compilation, note contrast, motion, and highlight clipping. |
+| [`graphics-check.mjs`](graphics-check.mjs) | Visual QA | — | Captures 30 deterministic WebGL states across both bois, play styles, quality tiers, and viewports; verifies shader compilation, note contrast, motion, highlight clipping, and that the rival crowd stays still. |
 | [`ui-smoke.mjs`](ui-smoke.mjs) | UI QA | — | Verifies pause/resume interaction, HUD layout bounds, 7-digit score fitting, Curinga pad states, and reduced-motion behavior across 5 viewports. |
 | [`lib/chromium.mjs`](lib/chromium.mjs) | Shared QA | — | Locates Playwright Chromium across `CHROMIUM_PATH`, Playwright's bundled binary, and macOS/Linux Playwright caches. |
 | [`build-songs.mjs`](build-songs.mjs) | Content | `npm run songs` / `songs:force` | End-to-end song builder: Demucs stem separation, MIDI transcription, normal/hard chart generation, MP3 stem encoding, `audioV` hashing, and `public/songs.json` indexing. |
@@ -18,7 +18,7 @@ The scripts under `tools/` are split between **content generation** (used only w
 | [`chart-from-midi.mjs`](chart-from-midi.mjs) | Content | *(called by `build-songs.mjs`)* | Converts transcribed MIDI and song metadata into playable normal and hard JSON charts. |
 | [`curinga-plan.mjs`](curinga-plan.mjs) | Content | *(called by `chart-from-midi.mjs`)* | Places `apito` and `galera` Curinga wildcard cues at structural musical peaks. |
 | [`melody.mjs`](melody.mjs) | Content | *(called by `chart-from-midi.mjs`)* | Extracts vocal/melodic phrasing and syllable timing helpers for chart generation. |
-| [`make-icons.mjs`](make-icons.mjs) | Assets | `npm run icons` | Generates PWA icons (`public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png`). Composed from the share card's boi portraits ([`BoiArt.js`](../src/ui/BoiArt.js)) and rasterised with the Playwright Chromium. |
+| [`make-icons.mjs`](make-icons.mjs) | Assets | `npm run icons` | Generates PWA icons (`public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png`). Composed from the menus' boi portraits ([`BoiArt.js`](../src/ui/BoiArt.js)) and rasterised with the Playwright Chromium. |
 | [`make-hei.mjs`](make-hei.mjs) | Assets | — | Utility to cut and normalize `public/audio/hei.wav` crowd chant one-shot from a source recording. |
 
 ## Common workflows

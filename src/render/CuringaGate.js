@@ -1,29 +1,34 @@
 import * as THREE from 'three';
+import { iconSVG, loadSVG } from '../ui/BoiArt.js';
 import { BEND_CHUNK } from './shaders.js';
 import { buildBakedPlaneGeo } from './geometry.js';
-import { JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, highwayWidth } from './layout.js';
+import { JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, DRUM_ASPECT, highwayWidth } from './layout.js';
 
 /**
  * CURINGA GATE — the wildcard cue, drawn on the road.
  *
- * The pads sit in peripheral vision, so the cue also comes down the highway as
- * a golden arch carrying the glyph of the pad it wants. Its bar and medallion
- * are centred on the cue: they cross the judgment line as the window opens.
- * Position comes from (cueTime − songTime) × speed on the GPU, like the notes.
+ * The pads sit in peripheral vision, so the cue also comes down the highway: the
+ * pad itself, laid on a line across the road, with the same icon and the same two
+ * states. A dark plate with a gold glyph while it approaches, solid gold while a
+ * tap would score. Both are centred on the cue, so they cross the judgment line
+ * as the window opens. Position comes from (cueTime − songTime) × speed on the
+ * GPU, like the notes.
  */
 
-/** Depth of the quad, and how far its centre sits up-track of the cue. */
-const GATE_L = 5.7;
-const GATE_UP = 0.95;
-
-/** Undoes the camera's foreshortening, so the medallion and glyph look round. */
-const GLYPH_STRETCH = 1.5;
+/** Half the plate, half the quad, in plate units: one across the road, more along it. */
+const PLATE = 1.02, REACH = 1.45;
+/** BATERIA notes all come down the middle, so there the plate stands on both sides of them. */
+const BATERIA_X = 2.5;
+const GLYPH_PX = 256;
+const PLATES = { garantido: [0.150, 0.022, 0.045], caprichoso: [0.020, 0.075, 0.190] };
 
 export class CuringaGate {
   constructor(theme, lanes = 4) {
     this.count = 0;
     this._dirty = false;
     this.width = highwayWidth(lanes);
+
+    this.glyphs = this._paintGlyphs();
 
     this.uniforms = {
       uSongTime: { value: 0 },
@@ -34,8 +39,11 @@ export class CuringaGate {
       uFarZ: { value: FAR_Z - 6 },
       uNearZ: { value: NEAR_Z },
       uWidth: { value: this.width },
-      uLen: { value: GATE_L },
+      uAside: { value: 0 },
+      uPlate: { value: new THREE.Vector3() },
+      tGlyph: { value: this.glyphs },
     };
+    this.setTheme(theme);
 
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -51,14 +59,12 @@ export class CuringaGate {
         attribute vec2  aState;
         uniform float uSpeed, uJudgeZ, uFarZ, uNearZ;
         // highp in both stages, or the program does not link
-        uniform highp float uWidth, uLen;
-        varying highp vec2 vG;         // world units from the cue, +y up-track
-        varying float vFx, vRel, vWin, vFade, vPop;
+        uniform highp float uWidth;
+        varying highp vec2 vG;         // plate units from the cue, +y up-track
+        varying float vFx, vFade, vPop, vHot;
         void main(){
-          vFx = aFx; vWin = aWin;
-
+          vFx = aFx;
           float rel = aTime - uSongTime;
-          vRel = rel;
           float z = uJudgeZ - rel * uSpeed;
 
           // Spending the cue consumes the gate: it blows open at the judgment
@@ -73,20 +79,20 @@ export class CuringaGate {
           }
           alive *= step(uFarZ, z) * step(z, uNearZ);
           if (alive < 0.5) {
-            vPop = 0.0; vFade = 0.0; vG = vec2(0.0);
+            vPop = 0.0; vFade = 0.0; vHot = 0.0; vG = vec2(0.0);
             gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
             return;
           }
           vPop = pop;
+          vHot = max(step(abs(rel), aWin), step(0.001, pop));
 
-          vec3 p = position;
-          vG = vec2(p.x * uWidth, -p.z * uLen + ${GATE_UP.toFixed(2)});
-          p.x = vG.x;
-          p.z = z - vG.y * (1.0 + pop * 0.5);
-          p.y += 0.045;                      // on the road, under the notes
+          // The flatter the road lies to the eye, the longer the plate: it stays square on screen.
+          float dist = clamp(-z / 82.0, 0.0, 1.0);
+          float along = ${DRUM_ASPECT.toFixed(2)} + 2.4 * dist;
+          vG = vec2(position.x * uWidth, -position.z * ${(REACH * 2).toFixed(2)});
+          vec3 p = vec3(vG.x, 0.045, z - vG.y * along * (1.0 + pop * 0.35));   // on the road, under the notes
 
           // The warning is the point: full strength from the horizon in...
-          float dist = clamp(-z / 82.0, 0.0, 1.0);
           vFade = (1.0 - pop) * smoothstep(0.0, 0.05, 1.0 - dist);
           // ...and gone before it fills the lens. It holds through the scoring
           // window and has to reach zero by uNearZ, where the quad is culled.
@@ -97,95 +103,47 @@ export class CuringaGate {
       `,
       fragmentShader: /* glsl */ `
         precision mediump float;
+        uniform sampler2D tGlyph;
         uniform highp float uWidth;
+        uniform vec3 uPlate;
+        uniform float uAside;
         varying highp vec2 vG;
-        varying float vFx, vRel, vWin, vFade, vPop;
+        varying float vFx, vFade, vPop, vHot;
 
         #define COV(d, a) clamp(0.5 - (d) / (a), 0.0, 1.0)
 
         const vec3 CREAM = vec3(1.00, 0.95, 0.80);
-        const vec3 GOLD  = vec3(0.90, 0.60, 0.17);
-        const vec3 BRASS = vec3(0.50, 0.25, 0.06);
-        const vec3 INK   = vec3(0.10, 0.03, 0.03);
+        const vec3 GOLD  = vec3(0.80, 0.54, 0.08);
+        const vec3 INK   = vec3(0.045, 0.025, 0.030);
 
         void main(){
-          vec2 m = vec2(vG.x, vG.y / ${GLYPH_STRETCH.toFixed(2)});
-          vec2 px = max(fwidth(m), 0.002);
-          float mr = length(m);
-          vec2 md = m / max(mr, 1e-3);
-          float ma = dot(abs(md), px);
+          vec2 px = max(fwidth(vG), 0.002);
+          highp vec2 m = vec2(vG.x - uAside * (vG.x < 0.0 ? -1.0 : 1.0), vG.y);
+          m /= 1.0 + vPop * 0.30;            // stays inside the quad
 
-          float near = 1.0 - clamp(max(vRel, 0.0) / 3.2, 0.0, 1.0);
-          float hot = max(1.0 - smoothstep(vWin * 0.55, vWin, abs(vRel)), vPop);
+          // the line: when to hit it
+          float ends = COV(abs(vG.x) - uWidth * 0.5 + 0.30, px.x);
+          float line = COV(abs(vG.y) - max(0.060, px.y * 0.6), px.y) * ends;
+          float edge = COV(abs(vG.y) - max(0.125, px.y * 1.3), px.y) * ends;
+          vec3 col = mix(INK, mix(GOLD, CREAM, vHot * 0.6), line);
+          float a = max(edge * 0.75, line);
 
-          vec3 col = vec3(0.0);
-          float a = 0.0;
+          // the plate: what to hit. The pad's own outline, corners cut.
+          vec2 q = abs(m);
+          float d = max(max(q.x, q.y) - ${PLATE.toFixed(2)}, (q.x + q.y - ${(PLATE * 2 - 0.36).toFixed(2)}) * 0.7071);
+          float aa = max(px.x, px.y) * 0.9;
+          vec3 face = mix(uPlate, GOLD * (1.0 + 0.10 * m.y), vHot);
+          vec2 t = texture2D(tGlyph, m / 1.62 + 0.5).rg;
+          float glyph = smoothstep(0.30, 0.70, mix(t.r, t.g, step(0.5, vFx)));
+          glyph *= step(max(q.x, q.y), 0.80);
+          face = mix(face, mix(mix(GOLD, CREAM, 0.30), INK, vHot), glyph);
+          face = mix(face, mix(GOLD, CREAM, vHot * 0.8), COV(-0.105 - d, aa));
+          float plate = COV(d - 0.09, aa);
+          col = mix(col, mix(INK, face, COV(d, aa)), plate);
+          a = max(a, plate);
 
-          /* The arch: a half ellipse springing from the rails, feathers of light
-             fanned under it. cos(16θ) by angle doubling cuts the feathers. */
-          float foot = uWidth * 0.5 - 0.30;
-          float e = length(vec2(m.x / foot, m.y / 2.25));
-          float ea = max(fwidth(e), 0.004);
-          float up = COV(-m.y, px.y);
-          float c = md.x * md.x - md.y * md.y;
-          c = 2.0 * c * c - 1.0; c = 2.0 * c * c - 1.0; c = 2.0 * c * c - 1.0;
-          float inside = up * COV(e - 0.80, ea);
-          float feather = smoothstep(-0.95, 0.1, c) * inside;
-          float quill = smoothstep(0.90, 1.0, c) * inside;
-          col = mix(BRASS, GOLD, e * 0.75) * (0.55 + 0.45 * hot);
-          a = inside * 0.30 + feather * (0.18 + 0.30 * e) + quill * 0.12;
-
-          float arch = up * COV(abs(e - 0.93) - 0.050, ea);
-          vec3 metal = mix(GOLD * 0.85, CREAM, clamp((e - 0.93) * 9.0 - m.x * 0.08, 0.0, 0.7));
-          // festoon lamps strung along it
-          float bulb = fract(m.x * 1.5) - 0.5;
-          metal = mix(metal, CREAM, smoothstep(0.20, 0.08, abs(bulb)));
-          float line = up * COV(abs(e - 0.93) - 0.075, ea);
-          col = mix(col, INK, line); a = max(a, line * 0.9);
-          col = mix(col, metal, arch);
-
-          /* The bar: the cue itself, a woven band between two bright rules. */
-          float by = abs(vG.y);
-          float ba = px.y * ${GLYPH_STRETCH.toFixed(2)};
-          float bar = COV(by - 0.62, ba);
-          float weave = abs(fract(m.x * 1.25 + 0.5) - 0.5) * 2.0;
-          vec3 band = mix(INK, GOLD, COV((by / 0.40 + weave - 0.92) * 0.36, max(px.x, ba)));
-          float rule = COV(abs(by - 0.52) - 0.085, ba);
-          band = mix(band, mix(GOLD, CREAM, step(0.0, vG.y) * 0.75 + hot * 0.25), rule);
-          col = mix(col, band, bar);
-          a = max(a, bar);
-
-          // contact shadow, on the player's side of the bar
-          float under = (1.0 - bar) * step(vG.y, 0.0) * smoothstep(1.25, 0.60, by) * 0.55;
-          col *= 1.0 - step(a, under) * step(0.001, under);
-          a = max(a, under);
-
-          /* The medallion. While the window is live it flips to solid gold. */
-          vec3 disc = mix(INK, mix(GOLD, CREAM, 0.35 + 0.25 * md.y), hot);
-          float dApito = max(length(m + vec2(0.25, 0.0)) - 0.64, -m.x - 0.25);
-          float dGalera = (abs(m.x) + abs(m.y) - 0.68) * 0.7071;
-          float d = mix(dApito, dGalera, step(0.5, vFx));
-          float ga = max(px.x, px.y) * 0.8;
-          vec3 mark = mix(mix(GOLD, CREAM, clamp(0.70 + m.y * 0.6 - m.x * 0.3, 0.0, 1.0)), INK, hot);
-          disc = mix(disc, mark, COV(d, ga));
-          disc = mix(disc, mix(BRASS, GOLD, 0.6), COV(abs(mr - 0.90) - 0.022, ma) * (1.0 - hot));
-          float lamp = 0.5 + 0.5 * dot(md, vec2(-0.628, 0.778));
-          disc = mix(disc, mix(GOLD * 0.75, CREAM, lamp), COV(abs(mr - 1.06) - 0.075, ma));
-          float medal = COV(mr - 1.19, ma);
-          col = mix(col, mix(INK, disc, COV(mr - 1.135, ma)), medal);
-          // live, the disc turns to light so the drums under it still show
-          a = max(a, medal * (1.0 - hot * 0.35 * COV(mr - 0.98, ma) * (1.0 - COV(d, ga))));
-
-          // the lamps at the feet of the arch
-          float fd = length(vec2(abs(m.x) - foot, m.y));
-          float flare = smoothstep(0.34, 0.10, fd);
-          col = mix(col, CREAM, flare); a = max(a, flare);
-
-          col *= 0.80 + near * 0.12 + hot * 0.16;
-          // spending the cue throws a ring off the medallion
-          float shock = smoothstep(0.16, 0.0, abs(mr - 1.1 - vPop * 2.0)) * step(0.001, vPop) * smoothstep(-1.2, -0.3, m.y);
-          col = mix(col, CREAM, max(shock, vPop * 0.5));
-          a = max(a, shock) * vFade;
+          col = mix(col, CREAM, vPop * 0.6);
+          a *= vFade;
           if (a < 0.004) discard;
           gl_FragColor = vec4(col, a);
         }
@@ -198,6 +156,29 @@ export class CuringaGate {
     this.mesh = new THREE.Mesh(this.geo, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;               // over the road, under the notes
+  }
+
+  /** The pads' own icons, whistle in red and crowd in green, once the browser has decoded them. */
+  _paintGlyphs() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = GLYPH_PX;
+    const c = canvas.getContext('2d', { alpha: false });
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.anisotropy = 8;
+    c.globalCompositeOperation = 'lighter';
+    for (const [name, ink] of [['whistle', '#f00'], ['crowd', '#0f0']]) {
+      loadSVG(iconSVG(name).replaceAll('currentColor', ink), GLYPH_PX, GLYPH_PX).then((image) => {
+        if (!image) return;
+        c.drawImage(image, 0, 0, GLYPH_PX, GLYPH_PX);
+        tex.needsUpdate = true;
+      });
+    }
+    return tex;
+  }
+
+  setTheme(theme) {
+    this.uniforms.uPlate.value.fromArray(PLATES[theme.key] || PLATES.garantido);
   }
 
   setChart(chart) {
@@ -247,7 +228,9 @@ export class CuringaGate {
   }
 
   setStyle(style) {
-    this.uniforms.uJudgeZ.value = style === 'bateria' ? BATERIA_JUDGE_Z : JUDGE_Z;
+    const bateria = style === 'bateria';
+    this.uniforms.uJudgeZ.value = bateria ? BATERIA_JUDGE_Z : JUDGE_Z;
+    this.uniforms.uAside.value = bateria ? BATERIA_X : 0;
   }
 
   /** Blow the gate open — the cue has been spent. */
@@ -285,5 +268,6 @@ export class CuringaGate {
   dispose() {
     this.geo.dispose();
     this.material.dispose();
+    this.glyphs.dispose();
   }
 }

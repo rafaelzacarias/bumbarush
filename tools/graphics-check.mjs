@@ -155,6 +155,39 @@ try {
         reports[version].push(result);
         console.log(`${version} ${fixture.name}/${state}: ${result.draws} draws, ${result.triangles} triangles, contrast ${result.noteContrast.toFixed(2)}, motion ${result.movingPixels}px`);
       }
+      const moved = await page.evaluate(() => {
+        const game = window.__BM__.game;
+        const { stage, arena } = game;
+        const gl = stage.renderer.getContext();
+        const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
+        const shown = stage.scene.children.filter((child) => child.visible);
+        const parts = arena.group.children.filter((child) => child.visible);
+        for (const child of shown) child.visible = child === arena.group;
+        for (const part of parts) part.visible = part === arena.crowd;
+        // The clock and the lamps hold still: whatever changes now is dancing.
+        const sample = (beat) => {
+          arena._crowd.update(38.5, 1, beat, 1);
+          stage.render(38.5);
+          const pixels = new Uint8Array(width * height * 4);
+          gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+          return pixels;
+        };
+        const on = sample(8.1), off = sample(8.7);
+        for (const child of shown) child.visible = true;
+        for (const part of parts) part.visible = true;
+        const halves = [0, 0];
+        for (let index = 0; index < on.length; index += 4) {
+          const x = (index / 4) % width;
+          if (Math.abs(x - width / 2) < width * .06) continue;
+          if (Math.abs(on[index] - off[index]) + Math.abs(on[index + 1] - off[index + 1]) + Math.abs(on[index + 2] - off[index + 2]) > 24) halves[x < width / 2 ? 0 : 1]++;
+        }
+        return game.side === 'garantido' ? { home: halves[0], rival: halves[1] } : { home: halves[1], rival: halves[0] };
+      });
+      if (version === 'after') {
+        assert.ok(moved.home > 500, `${fixture.name}: the home crowd must dance`);
+        assert.equal(moved.rival, 0, `${fixture.name}: the rival crowd must stay still`);
+      }
+      console.log(`${version} ${fixture.name}/crowd: home ${moved.home}px moved, rival ${moved.rival}px`);
       await context.close();
     }
   }

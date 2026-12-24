@@ -27,7 +27,7 @@ const NOTE_W_MAX = LANE_W * 0.9;
  */
 const TOKEN_R = 0.455 * 1.08;
 
-/** The hold quad is wider than the cord, so its glow has road to die out over. */
+/** The hold quad is wider than the ribbon, so its glow has road to die out over. */
 const HOLD_PAD = 1.3;
 
 /* state ids shared with the gameplay layer */
@@ -126,7 +126,7 @@ export class Notes {
           float pop = 0.0, sink = 0.0, alive = 1.0;
           // past the last scoring window the token is already dead: say so
           float drain = smoothstep(0.0, 0.035, uSongTime - aTime - 0.138 - step(1.5, aType) * 0.03);
-          if (st > 2.5) alive = 0.0;                     // the cord carries it now
+          if (st > 2.5) alive = 0.0;                     // the ribbon carries it now
           else if (st > 1.5) { sink = age; drain = 1.0; alive = 1.0 - step(0.999, age); }
           else if (st > 0.5) {
             pop = max(age, 0.001);
@@ -272,7 +272,7 @@ export class Notes {
               }
 
               if (vKind.x > 0.5) {
-                // hold: a pearl in a groove, the knot the cord is tied to
+                // hold: a pearl in a groove, where the ribbon is pinned
                 face = mix(face, uInk, COV(abs(r - 0.50) - 0.055, aa) * det * 0.9);
                 face = mix(face, uRimHi, COV(r - 0.30, aa));
               } else {
@@ -362,7 +362,7 @@ export class Notes {
     this.tileMesh.frustumCulled = false;
     this.tileMesh.renderOrder = 4;
 
-    /* ---- hold cords --------------------------------------------------- */
+    /* ---- hold ribbons ------------------------------------------------- */
     // uv.y 0..1 maps to z 0..1 along the tail
     this.holdGeo = new THREE.BufferGeometry();
     this._holdVerts = 30;
@@ -383,7 +383,7 @@ export class Notes {
         uniform float uSpeed, uJudgeZ, uFarZ, uNearZ, uNoteW;
         uniform vec3 uHot[4], uBody[4];
         varying highp float vU;
-        varying highp vec2 vAlong;   // world units from the head, and from the tail
+        varying highp float vLeft;   // world units to the tail
         varying vec4 vFx;        // fade, held, dead, distance to the drum
         varying vec3 vHot, vBody;
         void main(){
@@ -394,20 +394,20 @@ export class Notes {
           float dead = step(1.5, st) * over;
           float life = 1.0 - over * smoothstep(0.0, mix(0.22, 0.42, dead), age);
 
-          // the drum eats the cord: only what is still ahead of the line is drawn
+          // the drum takes the ribbon in: only what is still ahead of the line is drawn
           float along = mix(clamp((uSongTime - aTime) / aDur, 0.0, 1.0), 1.0, uv.y);
           float ahead = (aTime + along * aDur - uSongTime) * uSpeed;
           float z = uJudgeZ - ahead;
           vHot = uHot[1];
           vBody = uBody[0];
           if (life <= 0.0 || z < uFarZ || uSongTime > aTime + aDur + 0.45) {
-            vU = 0.0; vAlong = vec2(0.0); vFx = vec4(0.0);
+            vU = 0.0; vLeft = 0.0; vFx = vec4(0.0);
             gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
             return;
           }
 
           vU = position.x * ${(HOLD_PAD * 2).toFixed(2)};
-          vAlong = vec2(along, 1.0 - along) * aDur * uSpeed;
+          vLeft = (1.0 - along) * aDur * uSpeed;
           float w = uNoteW * (1.0 + aBig * 0.25) * (1.0 + held * 0.30) * mix(1.0, life, dead);
           vec3 p = vec3(aX + position.x * w * ${HOLD_PAD.toFixed(2)}, 0.05, z);
 
@@ -418,57 +418,35 @@ export class Notes {
       `,
       fragmentShader: /* glsl */ `
         precision mediump float;
-        uniform vec3 uRimHi, uInk;
+        uniform vec3 uRimHi;
         uniform highp float uSongTime;
         uniform float uPulse;
         varying highp float vU;
-        varying highp vec2 vAlong;
+        varying highp float vLeft;
         varying vec4 vFx;
         varying vec3 vHot, vBody;
         void main(){
-          // the far end is spliced to a point rather than sawn off
-          float au = abs(vU) + max(0.0, 1.0 - vAlong.y * 0.55);
-          float melt = smoothstep(0.0, 0.7, vFx.w);
+          // one satin ribbon with a rounded end: a body, a hem on each side, nothing else
+          float au = length(vec2(vU, max(0.0, 1.0 - vLeft * 1.5)));
+          float aa = max(fwidth(vU), 0.03);
           float held = vFx.y;
-          float det = 1.0 - smoothstep(0.10, 0.34, fwidth(vU));
+          float body = smoothstep(1.0 + aa, 1.0 - aa, au);
+          float hem = smoothstep(0.80 - aa, 0.80 + aa, au) * body;
 
-          // two strands, crossing twice a turn; whichever is on top hides the other
-          highp float ph = vAlong.x * 1.9;
-          float sw = sin(ph), over = cos(ph);
-          float s = over > 0.0 ? sw : -sw;
-          float topD = abs(vU - s * 0.50) / 0.40;
-          float lowD = abs(vU + s * 0.50) / 0.40;
-          float top = smoothstep(1.0, 0.82, topD), low = smoothstep(1.0, 0.82, lowD);
-          float topL = sqrt(max(0.0, 1.0 - topD * topD)), lowL = sqrt(max(0.0, 1.0 - lowD * lowD));
-          vec3 A = over > 0.0 ? vHot : vBody * 1.15;
-          vec3 B = over > 0.0 ? vBody * 1.15 : vHot;
-          vec3 braid = B * B * low * (0.35 + 0.35 * lowL) * smoothstep(0.95, 1.5, topD);
-          braid = mix(braid, mix(A * A * 0.55, A, topL * topL), top);
-          vec3 plain = mix(vBody, vHot, smoothstep(0.75, 0.0, au)) * smoothstep(1.0, 0.7, au);
-          vec3 col = mix(plain, braid, det);
-          float rope = mix(1.0, max(top, low), det) * smoothstep(1.0, 0.86, au);
-          col *= smoothstep(1.0, 0.86, au);
+          float fold = 1.0 - min(au * au, 1.0);
+          vec3 satin = mix(vBody * 0.62, mix(vBody, vHot, 0.30), fold);
+          // held, it fills with light, and one long sheen runs down into the drum
+          float sheen = 0.5 + 0.5 * cos(vFx.w * 0.55 + uSongTime * 9.0);
+          satin = mix(satin, mix(vHot * 0.74, uRimHi, fold * fold * (0.10 + 0.34 * sheen)), held);
+          vec3 col = mix(satin, mix(vHot, uRimHi, held * 0.6), hem) * (0.94 + uPulse * 0.10);
+          col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11)) * 0.42), vFx.z);
 
-          // light running down the cord into the drum
-          highp float flow = fract(vAlong.x * 0.13 + uSongTime * (1.6 + held * 2.6));
-          float bead = smoothstep(0.0, 0.10, flow) * smoothstep(0.75, 0.10, flow);
-          col *= 1.0 + bead * (0.55 + held * 0.55);
-          col += uRimHi * bead * top * topL * topL * step(0.0, over) * (0.12 + held * 0.22);
-
-          float bed = smoothstep(1.04, 0.92, au);
-          float glow = smoothstep(1.30, 0.55, au);
-          float edge = smoothstep(0.13, 0.0, abs(au - 1.02));
-          col += vHot * vHot * edge * (0.40 + held * 0.6);
-          col += vHot * vHot * glow * glow * (0.05 + held * 0.30);
-          // while held, the last stretch burns white into the head
-          float feed = held * exp(-max(vFx.w, 0.0) * 0.8);
-          col += uRimHi * smoothstep(0.85, 0.0, au) * feed * 0.75;
-          col *= 0.92 + uPulse * 0.14;
-
-          float a = max(bed * 0.78, max(rope, edge * 0.8));
-          float ash = dot(col, vec3(0.3, 0.59, 0.11)) * 0.38;
-          col = mix(col, vec3(ash), vFx.z);
-          gl_FragColor = vec4(max(col, uInk * bed), a) * (vFx.x * melt);
+          float a = body * mix(0.86, 0.96, max(hem, held));
+          float halo = smoothstep(1.30, 0.95, au) * (1.0 - body);
+          vec3 light = vHot * vHot * halo * held * 0.45;
+          a = max(a, halo * 0.30);          // a soft shadow, so the hem never touches a lane line
+          float melt = smoothstep(0.0, 0.7, vFx.w);
+          gl_FragColor = vec4(col * body + light, a) * (vFx.x * melt);
         }
       `,
     });

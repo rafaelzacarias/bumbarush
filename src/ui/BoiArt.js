@@ -1,83 +1,32 @@
 /**
- * BOI ART — the share card uses the river scene and the launcher takes just
- * the portrait from it. The menus have their own festival artwork below.
+ * BOI ART — one drawing of each boi, after the real ones, for every screen: the
+ * menus, the share card's river scene and the app icon. The menus' own festival
+ * artwork is below it.
  */
 
-const LOOKS = {
-  garantido: {
-    sky: ['#ff9253', '#cc233b', '#430f29'], sun: ['#ffedac', '#ff914d'], bank: '#59152c',
-    coat: ['#fff9e7', '#ffe2bb', '#c57a60'], shadow: '#914444', rim: '#ffedac',
-    horn: ['#ffdf95', '#ba6333', '#491e22'], muzzle: ['#a66755', '#421e27'],
-    cloth: ['#ff3d36', '#bf082b', '#550722'], mark: '#df0e30', ink: '#240f1c',
-  },
-  caprichoso: {
-    sky: ['#58e1ff', '#1754c0', '#101946'], sun: ['#edfcff', '#78dfff'], bank: '#112b65',
-    coat: ['#334c74', '#101b37', '#080c1e'], shadow: '#050817', rim: '#95eaff',
-    horn: ['#d5f7ff', '#5a92cf', '#0c2052'], muzzle: ['#334366', '#090e22'],
-    cloth: ['#42c5ff', '#095be5', '#031e67'], mark: '#34baff', ink: '#040716',
-  },
+const SCENES = {
+  garantido: { sky: ['#ff9253', '#cc233b', '#430f29'], sun: ['#ffedac', '#ff914d'], bank: '#59152c', rim: '#ffedac', ink: '#240f1c' },
+  caprichoso: { sky: ['#58e1ff', '#1754c0', '#101946'], sun: ['#edfcff', '#78dfff'], bank: '#112b65', rim: '#95eaff', ink: '#040716' },
 };
 
 const HEART = 'M0 29C-23 12-33-1-31-14-29-28-10-32 0-16 10-32 29-28 31-14 33-1 23 12 0 29Z';
 const STAR = 'M0-34 9.6-12.6 33-10.2 15.6 5.6 20.6 28.6 0 16.8-20.6 28.6-15.6 5.6-33-10.2-9.6-12.6Z';
 
-const look = (side) => LOOKS[side] || LOOKS.garantido;
 const stops = (colors) => colors.map((color, i) => `<stop offset="${i / (colors.length - 1)}" stop-color="${color}"/>`).join('');
 const gradient = (id, colors) => `<linearGradient id="${id}" x2="0" y2="1">${stops(colors)}</linearGradient>`;
-const pair = (id, drawing) => `<g id="${id}">${drawing}</g><use href="#${id}" transform="scale(-1 1)"/>`;
 const mark = (side) => side === 'caprichoso' ? STAR : HEART;
 
-/** Swept horns, a long bridge and a narrow, shadowed muzzle. */
-function portrait(side) {
-  const c = look(side);
-  const [light, mid, dark] = c.coat;
-  return `<defs>
-    ${gradient('horn', c.horn)}${gradient('nose', c.muzzle)}
-    <linearGradient id="coat" x1=".15" y1=".24" x2=".92" y2=".6">${stops(c.coat)}</linearGradient>
-  </defs>
-  ${pair('horns', `
-    <path fill="url(#horn)" d="M63 108C152 107 223 81 239 5Q258 125 78 159Z"/>
-    <path fill="${c.rim}" d="M76 108C155 105 222 78 239 5 232 71 176 109 76 121Z"/>
-    <path fill="${c.horn[2]}" d="M78 140Q222 120 238 45 227 131 78 159Z"/>
-    <path fill="${c.cloth[1]}" d="M98 105L115 103Q132 123 132 145L114 151Q112 124 98 105Z"/>
-    <path fill="${c.rim}" d="M120 102L126 101Q142 119 142 141L137 143Q134 117 120 102Z"/>
-    <path fill="${c.shadow}" d="M75 168C124 131 165 149 207 161Q161 227 77 193Z"/>
-    <path fill="${mid}" d="M85 160C128 129 170 154 211 160 166 165 136 146 85 181Z"/>
-    <path fill="${dark}" d="M103 194Q152 194 195 167 161 210 103 194Z"/>
-    <path fill="${c.rim}" d="M100 153C134 129 181 157 211 160 168 161 134 138 100 153Z"/>`)}
-  <path fill="url(#coat)" d="M0 80Q56 76 87 114L91 148Q108 176 92 207L75 232Q56 274 59 307L49 348Q43 376 0 376T-49 348L-59 307Q-56 274-75 232L-92 207Q-108 176-91 148L-87 114Q-56 76 0 80Z"/>
-  ${pair('cheeks', `
-    <path fill="${c.shadow}" d="M65 100Q90 123 73 166L94 174 82 192 49 202 68 212 51 271 58 300Q61 246 92 207 109 178 91 148L87 114Z"/>
-    <path fill="${light}" d="M39 186Q58 147 84 163L62 168Z"/>
-    <path fill="${dark}" d="M31 197L55 173 85 168 62 194 47 227Z"/>
-    <path fill="${c.ink}" d="M48 193Q62 170 87 179L79 183Q75 199 48 193Z"/>
-    <path fill="${c.horn[0]}" d="M56 192Q74 194 76 181L81 181Q77 197 56 192Z"/>
-    <circle cx="64" cy="184" r="2.8" fill="#fff"/>
-    <path fill="${light}" d="M79 199L50 234 54 212Z"/>
-    <path fill="${c.shadow}" d="M27 216L51 287 37 276Z"/>
-    <path fill="${c.rim}" d="M0 80Q56 76 87 114L91 148Q108 176 92 207L75 232 91 190 83 153 79 118Q57 90 0 80Z"/>`)}
-  <path fill="${light}" d="M-54 147L-68 119Q-39 87 2 90L-33 102ZM-7 185L6 232 24 270-30 273-14 252Z"/>
-  <path fill="${c.mark}" d="${mark(side)}" transform="translate(0 134) scale(1.23)"/>
-  <path fill="${c.ink}" d="M-58 296Q-52 280-30 279L0 282 30 279Q52 280 58 296L65 324Q59 351 0 355T-65 324Z"/>
-  <path fill="url(#nose)" d="M0 283C29 277 46 272 57 294L65 320Q65 348 0 345-65 348-65 320L-57 294C-46 272-29 277 0 283Z"/>
-  ${pair('nostrils', `
-    <path fill="${c.ink}" d="M19 325C23 300 49 288 51 307Q51 319 38 318L42 310Z"/>
-    <path fill="${c.horn[0]}" d="M14 312Q39 269 52 299 39 285 14 312Z"/>
-    <path fill="${c.rim}" d="M57 294L65 320Q65 337 34 342L55 331Z"/>`)}
-  <path fill="${c.shadow}" d="M-44 352Q0 366 44 352L26 369H-26Z"/>`;
-}
-
-export const boiHeadSVG = (side) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-250 0 500 386">${portrait(side)}</svg>`;
+export const boiHeadSVG = (side) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -6 320 354">${drawBoi(side)}</svg>`;
 
 /** The wide riverbanks bleed off the edges; the horns fit in the centre square. */
 export function boiSceneSVG(side) {
-  const c = look(side);
+  const c = SCENES[side] || SCENES.garantido;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-800 0 1600 560" preserveAspectRatio="xMidYMid slice">
     <defs>
       <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="0" cy="306" r="475">${stops(c.sky)}</radialGradient>
-      ${gradient('sun', c.sun)}${gradient('water', [c.sky[1], c.bank, c.ink])}${gradient('cloak', c.cloth)}
+      ${gradient('sun', c.sun)}${gradient('water', [c.sky[1], c.bank, c.ink])}
       <linearGradient id="shade" x2="0" y2="1">
-        <stop stop-color="#080c16" stop-opacity="0"/><stop offset=".7" stop-color="#080c16" stop-opacity=".88"/><stop offset="1" stop-color="#080c16"/>
+        <stop stop-color="#080c16" stop-opacity="0"/><stop offset=".44" stop-color="#080c16" stop-opacity=".9"/><stop offset="1" stop-color="#080c16"/>
       </linearGradient>
       <path id="palm" d="M-4 0Q12-64 0-124Q-20-111-23-84Q-29-112-9-126Q-32-128-51-106Q-42-131-11-132Q-31-145-48-138Q-23-153-3-135Q-15-156-35-163Q-6-162 2-138Q18-159 46-151Q24-151 9-135Q31-143 54-122Q32-132 11-127Q36-125 39-94Q28-115 6-123Q20-64 7 0Z"/>
     </defs>
@@ -98,115 +47,116 @@ export function boiSceneSVG(side) {
     </g>
     <path fill="url(#water)" d="M-800 315H800V560H-800Z"/>
     <path fill="${c.rim}" opacity=".5" d="M-327 317H351L18 326ZM-381 332H-213L-218 335ZM-289 347H-93L-238 351ZM-344 370H-210L-275 373ZM139 339L334 342H149ZM246 355H409L269 359ZM182 366H319L204 370Z"/>
-    <g transform="translate(0 24)">
-      <path fill="url(#cloak)" d="M-310 536Q-250 306-144 274L-86 198H86L144 274Q250 306 310 536Z"/>
-      ${pair('folds', `
-        <path fill="${c.cloth[2]}" d="M0 536V250L92 212Q116 336 243 484L124 453 159 536Z"/>
-        <path fill="${c.cloth[0]}" d="M278 444Q208 309 137 303L88 215 158 285Q233 314 278 444Z"/>
-        <path fill="${c.rim}" d="M103 266Q161 363 248 401 135 367 103 266Z"/>`)}
-      ${portrait(side)}
-    </g>
-    <path fill="url(#shade)" d="M-800 366H800V560H-800Z"/>
+    <g transform="translate(-179.2 17) scale(1.12)">${drawBoi(side)}</g>
+    <path fill="url(#shade)" d="M-800 330H800V560H-800Z"/>
   </svg>`;
 }
 
-const MENU_LOOKS = {
+const LOOKS = {
   garantido: {
-    ink: '#1d0409', rim: '#ff9d52', glint: 0.8,
-    coat: ['#fffaf0', '#f6e4d2', '#d3a28e'], shade: '#b06a5e', brow: '#6b2a18',
-    horn: ['#fff0b8', '#f0b04a', '#8c4712'], tip: '#6d2a0d', band: '#b4531a',
-    skin: ['#ffc4b0', '#ef9583', '#b9524e'], nose: '#4d1016',
-    trim: ['#ff5648', '#dc1228', '#8c0719'], metal: ['#ffe6a0', '#f2ae36'],
-    lace: ['#fffaf0', '#eccab2', '#d9a88f'], iris: ['#c2562a', '#5e1a0c'],
+    ink: '#1d0409', rim: '#ff9d52', glint: 0.9,
+    coat: ['#fffefb', '#f6ece3', '#cfb3a8'], shade: '#8f6a69', line: '#b3918b',
+    horn: ['#160b08', '#6e4220', '#cfa268', '#fff4dc'], ear: ['#f3e4d8', '#8d5d40', '#2b120a'],
+    nose: ['#54454a', '#1d1216', '#0b0608'], sheen: '#a8959a', iris: ['#1a0a06', '#6b3a1c'],
+    satin: ['#ffffff', '#f1e2d8', '#c3a097'],
+    trim: ['#ff5648', '#dc1228', '#8c0719'], metal: ['#ffe6a0', '#f2ae36'], lace: '#eccab2',
   },
   caprichoso: {
-    ink: '#01040c', rim: '#63d0ff', glint: 0.26,
-    coat: ['#3b4f7d', '#151f39', '#070c18'], shade: '#010309', brow: '#5f86c8',
-    horn: ['#ffffff', '#c3d6f2', '#4e74b4'], tip: '#1d5fd0', band: '#2f7fe6',
-    skin: ['#6d86b8', '#38507f', '#17233f'], nose: '#050a18',
-    trim: ['#4fb0ff', '#1462e6', '#08339a'], metal: ['#f4f9ff', '#9fc4f2'],
-    lace: ['#f6faff', '#a9c6ee', '#7fa6dc'], iris: ['#4db4ff', '#0d45b0'],
+    ink: '#01040c', rim: '#63d0ff', glint: 0.2,
+    coat: ['#3c4356', '#161a26', '#06080f'], shade: '#010207', line: '#5d6a86',
+    horn: ['#150803', '#c0640a', '#f7b440', '#fff5da'], ear: ['#120b0a', '#e8761a', '#ffd65e'],
+    nose: ['#6d768a', '#272c39', '#0a0c13'], sheen: '#b4c1d6', iris: ['#c4690c', '#ffc24a'],
+    satin: ['#ffffff', '#dbe7f5', '#8fa9cc'],
+    trim: ['#4fb0ff', '#1462e6', '#08339a'], metal: ['#f4f9ff', '#9fc4f2'], lace: '#a9c6ee',
   },
 };
+const FITAS = ['#1f6fe0', '#f08a1c', '#5cb531', '#d3246e', '#f6c927', '#5a34b0', '#12a07c'];
 
-const menuLook = (side) => MENU_LOOKS[side] || MENU_LOOKS.garantido;
+const look = (side) => LOOKS[side] || LOOKS.garantido;
 const lin = (id, x1, y1, x2, y2, stops) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${
   stops.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}"${a === undefined ? '' : ` stop-opacity="${a}"`}/>`).join('')}</linearGradient>`;
 
-/* The ruff runs from cheek to cheek around the chin. */
-const RUFF = { from: -0.16 * Math.PI, sweep: 1.32 * Math.PI };
-const onRuff = (a, r) => `${Math.round(160 + Math.cos(a) * r * 1.05)} ${Math.round(232 + Math.sin(a) * r)}`;
-const ruffRays = (count, r0, r1) => Array.from({ length: count }, (_, i) => {
-  const a = RUFF.from + ((i + 0.5) * RUFF.sweep) / count;
-  return `M${onRuff(a, r0)}L${onRuff(a, r1)}`;
-}).join('');
-function ruffEdge(r, count, depth, sharp) {
-  const step = RUFF.sweep / count;
-  let d = `M${onRuff(RUFF.from, r)}`;
-  for (let i = 0; i < count; i++) {
-    const a = RUFF.from + i * step, tip = r * (1 + depth);
-    d += sharp ? `Q${onRuff(a + step * 0.24, tip)} ${onRuff(a + step / 2, tip)}Q${onRuff(a + step * 0.76, tip)} ${onRuff(a + step, r)}`
-      : `Q${onRuff(a + step / 2, r * (1 + depth * 2))} ${onRuff(a + step, r)}`;
-  }
-  return `${d}L160 170Z`;
-}
+/** The satin across the chest hangs from an arc; x runs from hem to hem, k down the cloth. */
+const onSatin = (x, k) => `${Math.round(160 + (x - 160) * (1 + k * 0.05))} ${Math.round(330 - ((x - 160) / 116) ** 2 * 24 + k * 34)}`;
 
-/** Key light from the upper left, a coloured rim from behind on the right. */
-function menuHeadSVG(side) {
-  const c = menuLook(side), star = side === 'caprichoso';
+/**
+ * 320 wide, from the horn tips at 0 to the hem of the satin at 348. A long face with
+ * the nose painted black, bone horns burnt at the tips, leaf ears. Key light from the
+ * upper left, a coloured rim from behind on the right.
+ */
+function drawBoi(side) {
+  const c = look(side), star = side === 'caprichoso';
   let pairs = 0;
   const twice = (s) => { const id = `p${pairs++}`; return `<g id="${id}">${s}</g><use href="#${id}" transform="matrix(-1 0 0 1 320 0)"/>`; };
-  const eye = (x) => `<ellipse cx="${x}" cy="189" rx="15" ry="18" fill="url(#i)"/><ellipse cx="${x}" cy="190" rx="10" ry="13" fill="${c.nose}"/><ellipse cx="${x - 6}" cy="181" rx="5.4" ry="6.4" fill="#fff"/><circle cx="${x + 5}" cy="199" r="2.8" fill="#fff" opacity=".75"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -6 320 354"><defs>${[
-    lin('c', 100, 100, 226, 240, [[0, c.coat[0]], [0.42, c.coat[1]], [1, c.coat[2]]]),
-    lin('h', 236, 12, 246, 148, [[0, c.tip], [0.3, c.horn[2]], [0.56, c.horn[1]], [0.86, c.horn[0]]]),
-    lin('e', 226, 150, 296, 212, [[0, c.skin[2]], [0.5, c.skin[1]], [1, c.skin[0]]]),
-    lin('m', 130, 208, 180, 306, [[0, c.skin[0]], [0.46, c.skin[1]], [1, c.skin[2]]]),
-    lin('r', 100, 190, 210, 320, [[0, c.trim[0]], [0.4, c.trim[1]], [1, c.trim[2]]]),
-    lin('l', 70, 190, 240, 330, [[0.4, c.lace[0]], [1, c.lace[1]]]),
-    lin('g', 0, 110, 0, 330, [[0, c.metal[0]], [1, c.metal[1]]]),
-    lin('i', 0, 170, 0, 206, [[0, c.iris[1]], [1, c.iris[0]]]),
+  // The lamp is on the left for both eyes, so the mirrored one carries its glint on the other side.
+  const eye = (glint) => `<g clip-path="url(#y)"><circle cx="206" cy="184" r="11.5" fill="url(#i)"/><circle cx="206" cy="184" r="${star ? 5.6 : 7.6}" fill="#050203"/><circle cx="${206 + glint}" cy="179.5" r="3.4" fill="#fff"/></g>`;
+  const lids = star ? 'M187 193C190 180 204 171 226 174 224 187 213 196 201 197 195 197 190 196 187 193Z' : 'M186 184C191 173 203 169 213 173 221 176 226 183 228 191 220 197 208 199 199 197 192 195 188 190 186 184Z';
+  const fitas = star ? Array.from({ length: 15 }, (_, i) => {
+    const x = 52 + i * 14.4, long = 0.72 + ((i * 7) % 5) * 0.06;
+    return `<path d="M${onSatin(x, 0)}L${onSatin(x + 10, 0)} ${onSatin(x + 10, long)} ${onSatin(x, long - 0.08)}Z" fill="${FITAS[(i * 3) % 7]}"/>`;
+  }).join('') : '';
+  const folds = Array.from({ length: 8 }, (_, i) => `M${onSatin(60 + i * 28.6, 0.12)}L${onSatin(60 + i * 28.6, 0.95)}`).join('');
+  return `<defs>${[
+    lin('c', 104, 96, 224, 262, [[0, c.coat[0]], [0.48, c.coat[1]], [1, c.coat[2]]]),
+    lin('b', 70, 220, 262, 330, [[0, c.coat[0]], [0.4, c.coat[1]], [1, c.coat[2]]]),
+    lin('h', 262, 0, 244, 118, [[0.05, c.horn[0]], [0.36, c.horn[1]], [0.62, c.horn[2]], [0.9, c.horn[3]]]),
+    lin('e', 220, 150, 310, 184, [[0.05, c.ear[0]], [0.5, c.ear[1]], [1, c.ear[2]]]),
+    lin('n', 0, 266, 0, 326, [[0, c.nose[0]], [0.4, c.nose[1]], [1, c.nose[2]]]),
+    lin('s', 60, 300, 256, 346, [[0, c.satin[0]], [0.5, c.satin[1]], [1, c.satin[2]]]),
+    lin('t', -14, -24, 14, 26, [[0, c.trim[0]], [0.5, c.trim[1]], [1, c.trim[2]]]),
+    lin('i', 0, 173, 0, 195, [[0, c.iris[0]], [1, c.iris[1]]]),
     lin('k', 40, 0, 300, 60, [[0.2, c.rim, 0.2], [0.9, c.rim, 1]]),
-  ].join('')}<path id="L" d="${ruffEdge(98, 13, 0.07)}"/><path id="P" d="${ruffEdge(78, 9, 0.17, true)}"/>`
-    + '<path id="E" d="M218 151C241 137 270 146 286 168 296 183 301 198 303 214 275 221 243 212 221 195Z"/>'
-    + '<path id="H" d="M205 113C230 109 250 95 257 73 263 55 262 31 256 7 280 29 293 59 290 88 286 123 260 145 224 148Z"/>'
-    + '<path id="F" d="M160 101C189 101 213 109 224 130 233 149 230 177 222 201 215 223 212 238 209 258H111C108 238 105 223 98 201 90 177 87 149 96 130 107 109 131 101 160 101Z"/>'
-    + `<path id="B" d="${mark(side)}"/><g id="S"><use href="#L"/>${twice('<use href="#E"/><use href="#H"/>')}<use href="#F"/></g></defs>`
-    + `<g stroke-linejoin="round" stroke-linecap="round"><use href="#S" stroke="url(#k)" stroke-width="13"/><use href="#S" stroke="${c.ink}" stroke-width="9"/>`
-    /* ruff */
-    + `<use href="#L" fill="url(#l)"/><path d="${ruffRays(13, 86, 102)}" stroke="${c.lace[2]}" stroke-width="2.4"/><use href="#P" fill="url(#r)" stroke="${c.ink}" stroke-width="7"/><use href="#P" fill="none" stroke="url(#g)" stroke-width="3.4"/><path d="${ruffRays(9, 74, 82)}" stroke="url(#g)" stroke-width="7"/>`
+  ].join('')}`
+    + '<path id="N" d="M113 196C84 226 57 262 44 306Q160 354 276 306C263 262 236 226 207 196Z"/>'
+    + `<path id="S" d="M${onSatin(44, 0)}Q160 354 ${onSatin(276, 0)}L${onSatin(276, 1)}Q160 388 ${onSatin(44, 1)}Z"/>`
+    + '<path id="E" d="M208 141C238 126 281 138 313 181 282 197 236 193 210 169Z"/>'
+    + '<path id="H" d="M192 97C226 101 253 92 265 72 276 52 274 25 261 0 287 24 300 57 293 88 285 121 254 140 214 141Z"/>'
+    + '<path id="F" d="M160 91C183 90 203 98 213 113 222 128 224 147 222 165 220 184 211 199 206 217 201 234 199 250 200 266 201 277 207 288 206 303 205 325 188 340 160 340 132 340 115 325 114 303 113 288 119 277 120 266 121 250 119 234 114 217 109 199 100 184 98 165 96 147 98 128 107 113 117 98 137 90 160 91Z"/>'
+    + `<path id="B" d="${mark(side)}"/><clipPath id="y"><path d="${lids}"/></clipPath>`
+    + `<g id="A"><use href="#N"/><use href="#S"/>${twice('<use href="#E"/><use href="#H"/>')}<use href="#F"/></g></defs>`
+    + '<g stroke-linejoin="round" stroke-linecap="round">'
+    + `<use href="#A" stroke="url(#k)" stroke-width="13"/><use href="#A" stroke="${c.ink}" stroke-width="9"/>`
+    /* chest and satin */
+    + `<use href="#N" fill="url(#b)"/><path d="M207 208C216 250 214 300 200 326Q240 322 276 306 263 262 236 226Z" fill="${c.shade}" opacity=".34"/><path d="M118 214C120 262 134 316 160 342 186 316 200 262 202 214Z" fill="${c.shade}" opacity=".62"/>`
+    + `<use href="#S" fill="url(#s)" stroke="${c.ink}" stroke-width="2.6"/><path d="${folds}" stroke="${c.satin[2]}" stroke-width="3" opacity=".7"/>${fitas}`
+    + `<path d="M44 306Q160 354 276 306" fill="none" stroke="${star ? c.metal[1] : c.trim[1]}" stroke-width="5"/>`
     /* ears and horns */
-    + `<g stroke="${c.ink}" stroke-width="2.6">${twice('<use href="#E" fill="url(#c)"/><use href="#H" fill="url(#h)"/>')}<use href="#F" fill="url(#c)"/></g>`
-    + twice(`<path d="M229 161C249 153 268 160 280 177 287 187 291 197 293 207 270 209 246 202 229 189Z" fill="url(#e)"/><path d="M229 168C241 174 251 185 257 201 245 199 236 195 229 189Z" fill="${c.shade}" opacity=".5"/>`
-      + `<path d="M232 111C250 103 263 90 269 72 273 58 272 45 268 31 281 53 285 80 276 100 268 117 254 128 238 131Z" fill="${c.horn[0]}" opacity=".5"/><path d="M228 111C234 121 237 132 237 144L247 141C247 129 243 116 237 106Z" fill="${c.band}"/><path d="M228 111C234 121 237 132 237 144M237 106C243 116 247 129 247 141" fill="none" stroke="url(#g)" stroke-width="2.4"/>`)
-    /* face */
-    + `<path d="M213 113C219 118 223 125 226 133 232 152 228 178 221 200 214 223 211 238 208 257H196C204 232 214 208 217 182 220 158 219 134 213 113Z" fill="${c.shade}" opacity=".5"/><path d="M110 132C117 118 134 110 156 108 138 114 122 124 114 142 109 153 106 144 110 132Z" fill="#fff" opacity="${c.glint}"/>`
-    + `<g transform="translate(160 146)"><use href="#B" stroke="${c.ink}" stroke-width="12"/><use href="#B" fill="${c.trim[1]}" stroke="url(#g)" stroke-width="7"/>${star
-      ? `<path d="M0-34V17L-20.6 28.6-15.6 5.6-33-10.2-9.6-12.6Z" fill="${c.trim[0]}" opacity=".6"/>`
-      : `<path d="M31-14C33-1 23 12 0 29 12 14 19 0 18-24 26-24 30-20 31-14Z" fill="${c.trim[2]}" opacity=".7"/><path d="M-25-9C-26-19-19-26-10-24-18-20-22-16-25-9Z" fill="#fff" opacity=".85"/>`}</g>`
+    + `<g stroke="${c.ink}" stroke-width="2.6">${twice('<use href="#E" fill="url(#c)"/>')}</g>`
+    + twice(`<path d="M219 150C243 138 275 148 301 178 274 187 240 184 219 167Z" fill="url(#e)"/><path d="M219 156C240 152 266 160 288 176 262 180 238 178 219 167Z" fill="${c.ink}" opacity="${star ? 0.28 : 0.34}"/>`)
+    + `<g stroke="${c.ink}" stroke-width="2.6">${twice('<use href="#H" fill="url(#h)"/>')}<use href="#F" fill="url(#c)"/></g>`
+    + twice('<path d="M210 104C240 103 262 92 272 72 279 57 279 40 274 25 285 45 288 67 279 86 268 106 242 116 214 116Z" fill="#fff" opacity=".34"/>'
+      + `<path d="M226 104C232 112 235 122 234 134M240 100C247 109 250 118 249 130" fill="none" stroke="${c.horn[2]}" stroke-width="2.2" opacity=".8"/>`)
+    /* the planes of the face: side in shadow, bridge and cheekbones in light */
+    + `<path d="M205 105C220 120 224 145 222 165 220 184 211 199 206 217 201 234 199 250 200 266L188 268C184 244 188 224 194 206 204 186 212 150 205 105Z" fill="${c.shade}" opacity=".5"/>`
+    + `<path d="M142 164C150 172 170 172 178 164 176 196 178 230 184 264 170 258 150 258 136 264 142 230 144 196 142 164Z" fill="#fff" opacity="${c.glint * 0.42}"/><path d="M108 128C116 108 136 98 158 98 138 106 122 118 116 136 112 148 106 142 108 128Z" fill="#fff" opacity="${c.glint}"/>`
+    + twice(`<path d="M184 168C178 176 176 190 180 204 186 198 188 190 188 184Z" fill="${c.shade}" opacity=".5"/><path d="M188 206C198 208 206 205 212 199M184 164C190 157 204 154 217 160M190 154C197 149 207 148 214 151" fill="none" stroke="${c.line}" stroke-width="3"/>`)
+    /* the heart or the star, high between the horns */
+    + `<g transform="translate(160 ${star ? 127 : 124}) scale(.82)"><use href="#B" stroke="${star ? '#eef5ff' : c.trim[2]}" stroke-width="${star ? 9 : 4}" fill="url(#t)"/>${star
+      ? `<path d="M0-34V17L-20.6 28.6-15.6 5.6-33-10.2-9.6-12.6Z" fill="${c.trim[0]}" opacity=".55"/>`
+      : '<path d="M-24-9C-25-19-18-25-10-23-17-19-21-15-24-9Z" fill="#fff" opacity=".8"/>'}</g>`
     /* eyes */
-    + twice('<path d="M181 189C180 170 191 159 204 160 217 161 226 174 225 190 224 205 214 214 203 214 191 214 182 205 181 189Z" fill="#fffdf8"/>') + eye(204) + eye(120)
-    + twice(`${star ? `<path d="M180 181C183 165 193 158 205 159 217 160 226 168 227 180 213 169 194 169 180 181Z" fill="${c.coat[1]}"/>` : ''}<path d="${star
-      ? 'M177 186C194 170 214 170 229 184L235 179 230 176 237 169 228 168 232 160 221 163C203 151 181 163 177 186Z'
-      : 'M178 188C186 168 204 163 219 174 224 179 227 184 228 189L235 184 230 180 237 174 228 172 232 164 222 165C204 151 181 163 178 188Z'}" fill="${c.ink}"/><path d="M${star ? '192 151C202 144 214 145 224 154' : '193 150C203 142 215 143 224 151'}" fill="none" stroke="${c.brow}" stroke-width="4.5"/>`)
-    /* muzzle */
-    + `<path d="M160 213C196 204 235 222 236 256 237 288 201 305 160 305 119 305 83 288 84 256 85 222 124 204 160 213Z" fill="url(#m)" stroke="${c.ink}" stroke-width="4"/><path d="M98 246C103 228 126 217 154 221 162 222 166 222 176 220 160 230 120 228 98 246Z" fill="#fff" opacity="${c.glint * 0.7}"/><path d="M232 247C238 283 200 303 160 303 144 303 128 301 116 295 166 300 222 288 232 247Z" fill="${c.shade}" opacity=".5"/>`
-    + twice(`<g transform="rotate(-24 191 243)"><ellipse cx="191" cy="246" rx="14" ry="9" fill="${c.skin[0]}" opacity=".7"/><ellipse cx="191" cy="243" rx="13" ry="8.5" fill="${c.nose}"/></g>`)
-    + `<path d="M108 264C114 268 114 268 118 270 142 286 178 286 202 270 206 268 206 268 212 264" fill="none" stroke="${c.nose}" stroke-width="5.4"/><path d="M144 292C154 295 166 295 176 292" fill="none" stroke="${c.skin[0]}" stroke-width="4" opacity=".6"/></g></svg>`;
+    + twice(`<path d="${lids}" fill="${star ? '#f6ead0' : '#fbf3ea'}" stroke="${c.ink}" stroke-width="7"/>`)
+    + `${eye(-4)}<g transform="matrix(-1 0 0 1 320 0)">${eye(4)}</g>`
+    + twice(`<path d="${star ? 'M184 190C189 176 204 168 230 171' : 'M183 185C189 172 203 167 214 171 223 175 228 183 230 192'}" fill="none" stroke="${c.ink}" stroke-width="6"/>`)
+    /* nose and mouth */
+    + `<path d="M160 268C178 265 194 268 201 279 208 292 206 309 195 317 184 324 172 323 160 323 148 323 136 324 125 317 114 309 112 292 119 279 126 268 142 265 160 268Z" fill="url(#n)" stroke="${c.ink}" stroke-width="3"/>`
+    + `<path d="M126 280C136 271 184 271 194 280 180 277 140 277 126 280Z" fill="${c.sheen}" opacity=".75"/>`
+    + twice(`<path d="M174 298C175 286 187 281 195 287 200 292 198 302 191 304 192 297 184 293 174 298Z" fill="#030102"/><path d="M172 295C174 282 189 276 198 284" fill="none" stroke="${c.sheen}" stroke-width="3" opacity=".8"/>`)
+    + `<path d="M160 304V322M127 322C140 332 180 332 193 322" fill="none" stroke="${star ? '#02040a' : c.ink}" stroke-width="3.6"/></g>`;
 }
 
 /** A cockade: pleated rosette, metal ring, and the heart or star on a pale disc. */
 export function emblemSVG(side) {
-  const c = menuLook(side), star = side === 'caprichoso', shape = mark(side);
+  const c = look(side), star = side === 'caprichoso', shape = mark(side);
   const petals = Array.from({ length: 16 }, (_, i) => `<use href="#a" transform="rotate(${i * 22.5})" fill="${i % 2 ? c.trim[1] : c.trim[2]}"/>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><defs><path id="a" d="M0 0-11-42Q0-54 11-42Z"/>${
     lin('g', 0, -36, 0, 36, [[0, '#fff6d6'], [0.35, c.metal[0]], [1, c.metal[1]]])}${lin('t', -14, -20, 16, 26, [[0, c.trim[0]], [0.5, c.trim[1]], [1, c.trim[2]]])
-  }</defs><g stroke="${c.ink}" stroke-width="2" stroke-linejoin="round">${petals}<circle r="35" fill="url(#g)"/><circle r="28" fill="#fffaf0"/></g><path d="M-27 6A28 28 0 0 0 27 6 30 30 0 0 1-27 6Z" fill="${c.lace[1]}" opacity=".8"/><g transform="translate(0 ${star ? 0 : 2}) scale(.6)"><path d="${shape}" fill="url(#t)" stroke="${c.ink}" stroke-width="3" stroke-linejoin="round"/></g></svg>`;
+  }</defs><g stroke="${c.ink}" stroke-width="2" stroke-linejoin="round">${petals}<circle r="35" fill="url(#g)"/><circle r="28" fill="#fffaf0"/></g><path d="M-27 6A28 28 0 0 0 27 6 30 30 0 0 1-27 6Z" fill="${c.lace}" opacity=".8"/><g transform="translate(0 ${star ? 0 : 2}) scale(.6)"><path d="${shape}" fill="url(#t)" stroke="${c.ink}" stroke-width="3" stroke-linejoin="round"/></g></svg>`;
 }
 
 /** Two tiers of feathers opening from the bottom centre; the boi's head hides the quills. */
 export function fanSVG(side) {
-  const c = menuLook(side), g = side !== 'caprichoso';
+  const c = look(side), g = side !== 'caprichoso';
   const tones = g ? [['#5a0713', '#e01a2e', '#ff7a4a'], ['#8a3a22', '#f3cdb0', '#fffaf0'], ['#7a2c08', '#f0a02c', '#ffe9a8']]
     : [['#04173f', '#1668e0', '#58c0ff'], ['#3a5c94', '#b9d2f2', '#ffffff'], ['#0a3470', '#4a9ff0', '#c8ecff']];
   const plume = (id, len, w) => `<g id="${id}"><path d="M0 0C-${w}-${len * 0.3}-${w * 1.25}-${len * 0.78} 0-${len} ${w * 1.25}-${len * 0.78} ${w}-${len * 0.3} 0 0Z"/><path d="M0-30V-${len * 0.7}M0-${len * 0.5}l${w * 0.7}-9M0-${len * 0.5}l-${w * 0.7}-9M0-${len * 0.6}l${w * 0.7}-9M0-${len * 0.6}l-${w * 0.7}-9" fill="none"/></g>`;
@@ -280,12 +230,24 @@ export const iconSVG = (name) => `<svg xmlns="http://www.w3.org/2000/svg" viewBo
 /** SVG markup as an image source, for <img>, canvas and CSS alike. */
 export const svgURI = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 
+/** Decode one drawing for a canvas; null if the browser will not have it. */
+export async function loadSVG(svg, width, height) {
+  try {
+    const image = new Image(width, height);
+    image.src = svgURI(svg.replace('<svg ', `<svg width="${width}" height="${height}" `));
+    await image.decode();
+    return image;
+  } catch {
+    return null;
+  }
+}
+
 /** All the art as custom properties of the menu screens, for background-image and mask. */
 export function boiArtCSS() {
   const art = { ...PLATES, '--band': weave(RED_WEAVE, BLUE_WEAVE), '--arch-g': archSVG('#9a5a24', '#ffe9b0'), '--arch-c': archSVG('#4f78b8', '#d8f3ff') };
   for (const [side, k] of [['garantido', 'g'], ['caprichoso', 'c']]) {
     Object.assign(art, {
-      [`--boi-${k}`]: menuHeadSVG(side), [`--fans-${k}`]: fanSVG(side), [`--emblem-${k}`]: emblemSVG(side), [`--band-${k}`]: bandSVG(side),
+      [`--boi-${k}`]: boiHeadSVG(side), [`--fans-${k}`]: fanSVG(side), [`--emblem-${k}`]: emblemSVG(side), [`--band-${k}`]: bandSVG(side),
     });
   }
   for (const name of Object.keys(ICONS)) art[`--ic-${name}`] = iconSVG(name);

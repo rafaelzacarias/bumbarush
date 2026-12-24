@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { boiArtCSS } from '../src/ui/BoiArt.js';
+import { boiArtCSS, boiHeadSVG, boiSceneSVG, ICONS } from '../src/ui/BoiArt.js';
 import { nearestAhead, titleCardPlace } from '../src/ui/ScreenNav.js';
 
 const css = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -13,6 +13,28 @@ test('menu art: every custom property the stylesheet reads is defined or install
   const known = new Set([...`${css}${boiArtCSS()}`.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]).concat(SET_BY_MAIN));
   const read = new Set([...css.matchAll(/var\((--[\w-]+)\)/g)].map((match) => match[1]));
   assert.deepEqual([...read].filter((name) => !known.has(name)), []);
+});
+
+// A dangling reference paints nothing and says nothing, and the scene shares one id space with the boi.
+test('boi art: every gradient, clip and shape it refers to exists exactly once', () => {
+  for (const side of ['garantido', 'caprichoso']) {
+    for (const svg of [boiHeadSVG(side), boiSceneSVG(side)]) {
+      const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
+      const used = [...svg.matchAll(/(?:url\(|href=")#([^")]+)/g)].map((match) => match[1]);
+      assert.equal(new Set(ids).size, ids.length, `${side}: an id is defined twice`);
+      assert.deepEqual(used.filter((id) => !ids.includes(id)), [], side);
+      assert.doesNotMatch(svg, /undefined|NaN/);
+    }
+  }
+});
+
+// The road draws the wildcards from ICONS, the pads from the stylesheet: they have to be the same drawing.
+test('wildcards: the pad and the cue on the road share one icon', () => {
+  for (const [fx, icon] of [['apito', 'whistle'], ['galera', 'crowd']]) {
+    const pad = css.match(new RegExp(`data-fx="${fx}"\\] \\.pad-glyph \\{[^}]*?mask: url\\("([^"]+)"`))[1];
+    const paths = (svg) => [...svg.matchAll(/ d=["']([^"']+)["']/g)].map((match) => match[1]);
+    assert.deepEqual(paths(decodeURIComponent(pad)), paths(ICONS[icon]));
+  }
 });
 
 // The cards' boxes are the same rectangle, so only the half each one shows can tell them apart.
