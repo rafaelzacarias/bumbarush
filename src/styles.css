@@ -65,7 +65,7 @@
   --side-deep: var(--red-3);
   --side-glow: rgba(255, 45, 62, 0.55);
   --boi: var(--boi-g); --fans: var(--fans-g); --emblem: var(--emblem-g); --frame: var(--frame-g);
-  --rival: var(--boi-c); --weft: var(--band-g); --jury: var(--card-g); --arch: var(--arch-g); --field: #a80d23; --field-2: #5c0615; --night: #1d0308;
+  --rival: var(--boi-c); --weft: var(--band-g); --jury: var(--card-g); --arch: var(--arch-g); --veil: rgba(38,4,10,.8); --floor: #12040a; --field: #a80d23; --field-2: #5c0615; --night: #1d0308;
   /* Red lacquer and gold. */
   --trim: #ffd98a;
   --enamel: linear-gradient(180deg, #ff5a55 0%, #d41a2c 14%, #a30c1e 56%, #6d0714 100%);
@@ -79,7 +79,7 @@ body[data-side="caprichoso"], .side-caprichoso {
   --side-deep: var(--blue-3);
   --side-glow: rgba(46, 168, 255, 0.55);
   --boi: var(--boi-c); --fans: var(--fans-c); --emblem: var(--emblem-c); --frame: var(--frame-c);
-  --rival: var(--boi-g); --weft: var(--band-c); --jury: var(--card-c); --arch: var(--arch-c); --field: #0a4d9f; --field-2: #052a5c; --night: #020d22;
+  --rival: var(--boi-g); --weft: var(--band-c); --jury: var(--card-c); --arch: var(--arch-c); --veil: rgba(3,16,42,.8); --floor: #040c20; --field: #0a4d9f; --field-2: #052a5c; --night: #020d22;
   /* Blue enamel cut like glass, and silver. */
   --trim: #cfe2ff;
   --enamel: linear-gradient(112deg, #0f56ad 0 34%, #2f8fe8 34.5% 47%, #0d4a98 47.5% 74%, #0a3470 100%);
@@ -122,15 +122,6 @@ html, body {
 :focus-visible { outline: none; }
 body.keyboard-active :focus-visible,
 body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px; }
-
-.gamepad-status {
-  margin-top: 12px;
-  color: var(--gold);
-  font-size: 11px;
-  line-height: 1.4;
-  text-align: center;
-  opacity: .8;
-}
 
 /* ============================ SCREENS ============================ */
 .screen {
@@ -623,7 +614,7 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 .run-picks .menu-note { grid-column: 1 / -1; }
 
 .song-list {
-  position: relative; display: flex; flex-direction: column; gap: 9px;
+  position: relative; display: flex; flex-direction: column; gap: 9px; scroll-padding-block: 30px 60px;
   margin-top: 4px; padding: 10px 0 8px; min-height: 0;
   overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
   --above: 0px; --below: 0px;
@@ -707,94 +698,6 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
   .song-sub { font-size: 11.5px; }
 }
 
-/* ---- Diagonal duel language: settings ---------------------------------- */
-#options.sheet {
-  background: linear-gradient(137deg, rgba(182,13,48,.96) 0 49.7%, rgba(8,96,170,.96) 50.3%);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-#options.sheet::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  opacity: .1;
-  background: radial-gradient(circle, rgba(255,255,255,.72) 0 1px, transparent 1.5px) 0 0 / 17px 17px;
-  mix-blend-mode: overlay;
-  pointer-events: none;
-}
-#options .sheet-card {
-  position: relative;
-  z-index: 1;
-  width: min(430px, 100%);
-  border: 1px solid rgba(255,255,255,.18);
-  border-radius: 8px;
-  background: linear-gradient(155deg, rgba(18,15,25,.98), rgba(5,4,10,.98));
-  box-shadow: 0 28px 70px rgba(0,0,0,.52), inset 5px 0 0 var(--gold);
-}
-#options .sheet-card h3 {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  color: var(--paper);
-  letter-spacing: .03em;
-}
-#options .sheet-card h3::after {
-  content: "";
-  flex: 1;
-  height: 3px;
-  background: var(--gold);
-  box-shadow: 0 0 10px rgba(255,206,77,.42);
-}
-#options .row {
-  padding: 3px 0 10px;
-  border-bottom: 1px solid rgba(255,255,255,.08);
-}
-#options .row.select select { border-radius: 5px; background-color: rgba(255,255,255,.055); }
-#options .ghost-btn,
-#options .solid-btn { border-radius: 7px; }
-#options .ghost-btn { background: rgba(255,255,255,.035); }
-
-/* The pause screen belongs to the live show, so it carries the selected boi
-   rather than returning to the menu's neutral glass treatment. */
-#pause.sheet {
-  background: linear-gradient(137deg, rgba(122,7,22,.9), rgba(5,4,10,.96) 62%);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-body[data-side="caprichoso"] #pause.sheet {
-  background: linear-gradient(137deg, rgba(6,32,77,.92), rgba(5,4,10,.96) 62%);
-}
-#pause .sheet-card {
-  position: relative;
-  width: min(390px, 100%);
-  border: 0;
-  border-radius: 2px;
-  background: linear-gradient(110deg, rgba(17,14,23,.99), rgba(5,4,10,.99));
-  box-shadow: inset 6px 0 0 var(--side-1), 0 28px 70px rgba(0,0,0,.55);
-  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
-}
-#pause .sheet-card h3 {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  color: var(--paper);
-  letter-spacing: .03em;
-}
-#pause .sheet-card h3::after {
-  content: "";
-  flex: 1;
-  height: 3px;
-  background: var(--gold);
-  box-shadow: 0 0 10px rgba(255,206,77,.42);
-}
-#pause .ghost-btn,
-#pause .solid-btn {
-  border-radius: 2px;
-}
-#pause .ghost-btn {
-  background: rgba(255,255,255,.035);
-}
-
 /* Buttons: the main action is enamel, the others are dark plate. */
 .solid-btn, .ghost-btn {
   position: relative; isolation: isolate;
@@ -811,85 +714,181 @@ body[data-side="caprichoso"] #pause.sheet {
 }
 :is(.solid-btn, .ghost-btn):active { transform: scale(.955); }
 :is(.solid-btn, .ghost-btn):disabled { opacity: .42; }
-:is(#btn-songs-back, #btn-again)::after {
+:is(#btn-songs-back, #btn-again, #btn-calibrate, #btn-perf-report, #pause button)::after {
   content: ""; order: -1; flex: none; width: 19px; height: 19px; background: currentColor;
   -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat;
 }
 #btn-songs-back { --ic: var(--ic-back); }
+#btn-resume { --ic: var(--ic-play); }
+#btn-restart { --ic: var(--ic-retry); }
+#btn-quit { --ic: var(--ic-exit); }
+#btn-calibrate { --ic: var(--ic-drum); }
+#btn-perf-report { --ic: var(--ic-share); }
 
-/* ---- Sheets (options / howto / pause / calibrate) ---- */
-.sheet { background: rgba(4,3,9,.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+/* ============================ SHEETS ============================
+   Settings, how to play, calibration and pause: one plaque, with the boi looking over it. */
+.sheet {
+  --head: min(37vw, 17.5vh);
+  padding: calc(var(--safe-t) + 10px) 14px calc(var(--safe-b) + 14px); overflow: clip;
+  background:
+    linear-gradient(transparent 16vh, var(--night) 60vh),
+    radial-gradient(circle at 50% 13vh, var(--side-2), transparent 62vmin),
+    repeating-conic-gradient(from 3deg at 50% 13vh, rgba(255,235,200,.12) 0 6deg, transparent 6deg 12deg),
+    var(--field);
+}
+.sheet::before {
+  content: ""; flex: none; width: calc(var(--head) * 1.8); height: calc(var(--head) * 1.107); margin-bottom: calc(var(--head) * -.36);
+  background: var(--boi) 50% 0 / var(--head) auto no-repeat, var(--fans) 50% 22% / 100% auto no-repeat;
+  --lean: -3deg; --from: 0; transform-origin: 50% 88%;
+  animation: boiNod 2.5s ease-in-out infinite alternate, boiEnter .36s cubic-bezier(.2,1.4,.4,1) .08s both;
+}
+/* A real border keeps scrolled content off the trim; the header and the last button stay put. */
 .sheet-card {
-  width: min(430px, 92vw);
-  max-height: 86vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  background: linear-gradient(160deg, #16121f, #0b0912);
-  border: 1px solid rgba(255,255,255,.12);
-  border-radius: 20px; padding: 20px;
-  display: grid; gap: 12px;
-  box-shadow: 0 24px 60px rgba(0,0,0,.6);
-  animation: sheetIn .22s cubic-bezier(.2,.9,.3,1.1) both;
+  position: relative; z-index: 1; display: grid; align-content: start;
+  width: min(430px, 100%); min-height: 0; flex-shrink: 1;
+  border: 7px solid transparent; border-image: var(--plate) 14 fill / 14px;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  scroll-padding-block: 70px 92px;
+  color: var(--paper); font-size: 13px; line-height: 1.25;
+  animation: sheetIn .24s cubic-bezier(.2,1.2,.4,1) both;
 }
-@keyframes sheetIn { from { transform: translateY(22px) scale(.97); opacity: 0 } to { transform: none; opacity: 1 } }
-.sheet-card h3 { font-family: var(--hud-font); font-size: 24px; letter-spacing: .16em; opacity: .95; }
-.row { display: grid; gap: 10px; font-size: 12.5px; opacity: .9; }
-.row span { display: flex; justify-content: space-between; }
-.row b { color: var(--gold); font-variant-numeric: tabular-nums; }
-.row.toggle { grid-template-columns: 1fr auto; align-items: center; min-height: 42px; }
-.row.select { grid-template-columns: 1fr auto; align-items: center; min-height: 42px; }
-.row.select select {
-  -webkit-appearance: none; appearance: none;
-  font-family: var(--hud-font); font-size: 12px; letter-spacing: .08em;
-  color: var(--gold); background: rgba(255,255,255,.06);
-  border: 1px solid rgba(255,255,255,.18); border-radius: 8px;
-  padding: 8px 30px 8px 12px; min-height: 38px;  /* thumb-sized, like every other control */
-  /* the chevron has to be drawn: appearance:none takes the native one away */
-  background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%),
-                    linear-gradient(135deg, var(--gold) 50%, transparent 50%);
-  background-position: right 14px center, right 9px center;
-  background-size: 5px 5px, 5px 5px;
-  background-repeat: no-repeat;
+@keyframes sheetIn { from { transform: translateY(26px) scale(.97); opacity: 0; } }
+.sheet-card > * { margin-inline: 12px; }
+.sheet-card h3 {
+  --cut: #07060b;
+  position: sticky; z-index: 3; top: 0; margin: 0; padding: 12px 14px 25px;
+  background: var(--weft) 50% 100% / 32px 12px repeat-x, var(--enamel);
+  clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%, 0 7px);
+  font-size: 23px; line-height: 1; font-weight: 400; text-align: center; text-shadow: 0 2px 0 rgba(7,6,11,.8);
 }
-.row.select select:focus { outline: 2px solid rgba(255,206,77,.5); outline-offset: 2px; }
-/* The popup is drawn by the OS, so it does not inherit any of the above — give
-   it colours that are legible against a dark UI on both platforms. */
-.row.select select option { background: #14101c; color: #fff; }
-input[type=range] {
-  -webkit-appearance: none; appearance: none; width: 100%; height: 26px; background: transparent;
+.sheet-card > .solid-btn:last-child {
+  position: sticky; z-index: 2; bottom: 10px; margin-block: 14px 10px;
+  background: var(--floor);
+  box-shadow: 0 0 0 11px var(--floor), 0 -14px 14px 8px var(--floor);
 }
-input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 3px; background: rgba(255,255,255,.16); }
+
+.row { display: grid; padding: 9px 0 3px; border-bottom: 1px solid rgba(255,255,255,.11); }
+.row > span { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.row b { color: var(--gold); font-size: 15px; line-height: 1; }
+.row.toggle, .row.select { grid-template-columns: 1fr auto; align-items: center; gap: 12px; min-height: 48px; padding: 0; }
+#btn-calibrate { margin-block: 10px 6px; }
+#btn-perf-report { margin-top: 14px; }
+#options .ghost-btn { min-height: 46px; font-size: 13.5px; }
+#menu-note { margin-top: 8px; }
+
+/* The knob is the boi's rosette; its border-image is the track, lit on the left. */
+input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 38px; background: none; overflow: hidden; }
+input[type=range]::-webkit-slider-runnable-track { height: 38px; background: none; }
 input[type=range]::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%;
-  background: var(--side-1); box-shadow: 0 0 12px var(--side-glow);
+  -webkit-appearance: none; width: 34px; height: 34px; margin-top: 2px; border: 0;
+  background: var(--emblem) center / contain no-repeat;
+  border-image: linear-gradient(90deg, var(--side-1) 50%, rgba(255,255,255,.24) 0) 0 1 / calc(50% - 2.5px) 100vw / 0 100vw;
 }
-input[type=range]::-moz-range-track { height: 4px; border-radius: 3px; background: rgba(255,255,255,.16); }
-input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: none; border-radius: 50%; background: var(--side-1); }
-input[type=checkbox] { width: 46px; height: 26px; appearance: none; -webkit-appearance: none; background: rgba(255,255,255,.14); border-radius: 20px; position: relative; transition: background .18s; }
-input[type=checkbox]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .18s cubic-bezier(.2,.9,.3,1.4); }
-input[type=checkbox]:checked { background: var(--side-1); }
-input[type=checkbox]:checked::after { transform: translateX(20px); }
+input[type=range]::-moz-range-track { height: 5px; background: rgba(255,255,255,.24); }
+input[type=range]::-moz-range-progress { height: 5px; background: var(--side-1); }
+input[type=range]::-moz-range-thumb { width: 34px; height: 34px; border: 0; border-radius: 0; background: var(--emblem) center / contain no-repeat; }
+input[type=checkbox] {
+  -webkit-appearance: none; appearance: none; position: relative; width: 56px; height: 30px;
+  background: linear-gradient(rgba(255,255,255,.2), rgba(255,255,255,.13));
+  clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+}
+input[type=checkbox]::after {
+  content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px;
+  background: rgba(246,242,234,.7);
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+  transition: transform .18s cubic-bezier(.2,1.5,.4,1);
+}
+input[type=checkbox]:checked { background: linear-gradient(var(--trim), var(--trim)) 0 100% / 100% 2px no-repeat, var(--enamel); }
+input[type=checkbox]:checked::after { transform: translateX(26px); background: var(--gold); }
+.row select {
+  -webkit-appearance: none; appearance: none; min-height: 38px; padding: 8px 32px 8px 14px; border: 0;
+  color: var(--gold); font-size: 13px; line-height: 1;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--gold) 50%) right 17px center / 6px 6px no-repeat,
+    linear-gradient(135deg, var(--gold) 50%, transparent 50%) right 11px center / 6px 6px no-repeat, rgba(255,255,255,.13);
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+}
+.row select option { background: #14101c; color: #fff; }
+/* Clipped controls cannot show an outline, so their whole row does. */
+body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.row :focus, .row :focus-visible { outline: none !important; }
 
-.howto-grid { display: grid; gap: 14px; }
-.howto-grid > div { display: grid; grid-template-columns: 84px 1fr; gap: 10px; align-items: center; font-size: 12px; opacity: .8; }
-.howto-grid b { font-family: var(--hud-font); font-size: 14px; letter-spacing: .1em; padding: 5px 8px; border-radius: 8px; text-align: center; }
-.ht-tap { background: rgba(255,255,255,.16); }
-.ht-hold { background: linear-gradient(90deg, #ff2d3e, #ff6a3d); color: #180307; }
-.ht-swipe { background: linear-gradient(90deg, #2ea8ff, #8ef1ff); color: #041224; }
-.ht-cur { background: linear-gradient(90deg, #ffce4d, #ffe9a8); color: #241a00; }
-.ht-key { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.28); }
-.howto-note { font-size: 11.5px; opacity: .55; line-height: 1.5; }
+/* Every rule of the show gets a tile: enamel for the hands, gold for the wildcards. */
+.howto-grid { display: grid; }
+.howto-grid > div {
+  position: relative; display: grid; align-content: center; gap: 5px;
+  min-height: 72px; padding: 9px 0 9px 68px;
+  border-bottom: 1px solid rgba(255,255,255,.11);
+  font-size: 12.5px; line-height: 1.3; color: rgba(246,242,234,.88);
+}
+.howto-grid > div:last-child { border: 0; }
+.howto-grid > div > b { --ink: #fff; color: var(--trim); font-size: 17px; line-height: 1; }
+.howto-grid > div > b::before, .howto-grid > div > b::after { content: ""; position: absolute; }
+.howto-grid > div > b::before {
+  left: 0; top: 9px; width: 54px; height: 54px;
+  background: var(--tile, linear-gradient(var(--trim), var(--trim)) 0 100% / 100% 2px no-repeat, var(--enamel));
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
+}
+.howto-grid > div > b::after {
+  left: 9px; top: 18px; width: 36px; height: 36px; background: var(--ink);
+  -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat;
+}
+.howto-grid span b { color: var(--gold); font-weight: 400; }
+.howto-grid .ht-tap { --ic: var(--ic-tap); }
+.howto-grid .ht-hold { --ic: var(--ic-hold); }
+.howto-grid .ht-swipe { --ic: var(--ic-swipe); }
+.howto-grid .ht-mode { --ic: var(--ic-drum); }
+.howto-grid .ht-cur { --ic: var(--ic-whistle); }
+.howto-grid .ht-crowd { --ic: var(--ic-crowd); }
+.howto-grid :is(.ht-cur, .ht-crowd) { --tile: linear-gradient(#ffe49a, #ffce4d 45%, #eba32a); --ink: #17120a; color: var(--gold); }
+.howto-grid .ht-key { --ic: var(--ic-keyboard); }
+.howto-grid .ht-pad { --ic: var(--ic-controller); }
+.howto-grid :is(.ht-key, .ht-pad) { --tile: rgba(255,255,255,.14); --ink: var(--trim); }
+.gamepad-status { color: var(--gold); }
 
-.cal-help { font-size: 12px; opacity: .6; }
+.cal-help { margin-top: 15px; text-align: center; }
+/* A surdo from above. LatencyCalibration adds .pulse on every beat. */
 .cal-dot {
-  width: 84px; height: 84px; border-radius: 50%; margin: 4px auto;
-  background: radial-gradient(circle, var(--side-1), transparent 70%);
-  transform: scale(.55); opacity: .35; will-change: transform, opacity;
+  position: relative; justify-self: center; width: 148px; height: 148px; margin-block: 18px; border-radius: 50%;
+  background: var(--emblem) center / 44% no-repeat,
+    radial-gradient(circle closest-side, #fff3e0 0 48%, #e3c3a2 66%, #07060b 67% 69%, var(--trim) 70% 77%, #07060b 78% 80%, var(--side-1) 81% 97%, transparent 98%);
 }
-.cal-dot.pulse { animation: calPulse .34s ease-out; }
-@keyframes calPulse { 0% { transform: scale(1.15); opacity: 1 } 100% { transform: scale(.55); opacity: .35 } }
-.cal-read { text-align: center; font-size: 12px; opacity: .7; }
-.cal-read b { color: var(--gold); }
-.cal-actions { display: flex; gap: 14px; justify-content: center; }
-.cal-tap { position: absolute; inset: 0; z-index: -1; }
+.cal-dot::after { content: ""; position: absolute; inset: -9px; border: 4px solid var(--gold); border-radius: 50%; opacity: 0; }
+.cal-dot.pulse { animation: calPulse .34s cubic-bezier(.2,.9,.3,1); }
+.cal-dot.pulse::after { animation: calRing .34s ease-out; }
+@keyframes calPulse { from { transform: scale(1.13); } }
+@keyframes calRing { from { opacity: 1; transform: scale(.94); } to { opacity: 0; transform: scale(1.22); } }
+.cal-read { display: grid; grid-template-columns: 1fr 1fr; text-align: center; font-size: 13px; }
+.cal-read > div + div { border-left: 1px solid rgba(255,255,255,.16); }
+.cal-read b { color: var(--gold); font-size: 25px; line-height: 1; font-weight: 400; }
+.cal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-block: 18px 12px; }
+.cal-actions .ghost-btn, .cal-actions .solid-btn { padding-inline: 8px; }
+.cal-tap { position: absolute; inset: 0; z-index: -1; margin: 0; }
+
+/* Paused over the frozen show, which stays visible around the plaque. */
+#pause {
+  --head: min(52vw, 25vh);
+  background: radial-gradient(circle at 50% 46%, var(--night), var(--veil) 78vmin);
+}
+#pause .sheet-card { width: min(360px, 100%); padding-bottom: 12px; }
+#pause .sheet-card button { margin-top: 11px; min-height: 54px; }
+#pause .solid-btn { font-size: 20px; }
+
+@media (min-aspect-ratio: 1/1) {
+  .howto-grid { grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  #howto .sheet-card { width: min(860px, 100%); }
+}
+/* Too short to look over the plaque: he stands beside it. */
+@media (min-aspect-ratio: 1/1) and (max-height: 560px) {
+  .sheet { --head: min(23vw, 50vh); flex-direction: row; padding-block: 12px; }
+  .sheet::before, #pause::before { margin: 0 calc(var(--head) * -.2) 0 calc(var(--head) * -.3); }
+  .sheet .sheet-card { max-height: 100%; }
+  #howto { --head: min(17vw, 40vh); }
+  #pause { --head: min(23vw, 50vh); }
+  .cal-dot { width: 96px; height: 96px; margin-block: 10px; }
+  .cal-help { margin-top: 10px; }
+  .cal-actions { margin-block: 12px 8px; }
+}
 
 /* ============================ RESULTS ============================
    The judges' card held up under the boi, his feathers open behind it. The hero and the
@@ -897,7 +896,7 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
 .results {
   --head: min(47vw, 21.5vh);
   display: grid; grid-template-columns: min(440px, 100%); place-content: start center; place-items: stretch;
-  gap: 10px; padding: calc(var(--safe-t) + 8px) 14px 0;
+  gap: 10px; padding: calc(var(--safe-t) + 8px) 14px 0; scroll-padding-bottom: 104px;
   background:
     linear-gradient(180deg, transparent 0, transparent 26vh, var(--night) 52vh),
     radial-gradient(circle at 50% calc(var(--head) * .8), var(--side-2), transparent calc(var(--head) * .95)),
@@ -1501,7 +1500,7 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
   .side-card::before, .side-emblem { animation: none; transition: none; }
   .side-emblem { transform: rotate(var(--lean)); }
   .load-inner::before, .load-inner::after, .song-load-rig i, .song-load-emblem, .song-load-emblem::before, .song-load-emblem::after,
-  .songs-head::before, .songs-head::after, .song-card,
+  .songs-head::before, .songs-head::after, .song-card, .sheet::before, .sheet-card,
   .res-hero::before, .res-hero::after, .res-hero > *, .res-card > *, .res-actions { animation: none; }
   .combo-stack.pop-a, .combo-stack.pop-b, .curinga-pad.fired { animation: none; }
   .hud-pause, .curinga-pad, .combo-stack::before { transition: none; }
@@ -1532,8 +1531,7 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
 .side-card .side-name, .side-card .side-band,
 .song-head-title, .diff-btn, .song-card,
 .ghost-btn, .solid-btn,
-.sheet-card h3, .row, .howto-grid > div, .howto-grid b, .howto-note,
-.cal-read, .cal-help,
+.sheet-card, .row select,
 .res-hero, .res-card, .res-actions,
 .score-value, .score-label, .song-title, .combo-number, .combo-word,
 .curinga-pad .pad-name, .curinga-banner,
@@ -1548,7 +1546,7 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
 
 /* Running copy gets a little more line height: capitals in a marker face set
    tighter than the sans this spacing was chosen for. */
-.howto-note, .res-hint, .cal-help { line-height: 1.6; }
+.res-hint, .cal-help { line-height: 1.6; }
 
 /* A few labels still want air, just far less of it than a condensed face did. */
 .side-card .side-band, .score-label, .combo-word,
@@ -1556,4 +1554,4 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
 
 /* The marker face carries its own weight; synthetic bold just smears it. */
 .side-card .side-name, .solid-btn, .res-timing-head b,
-.res-line b, .res-grid b, .row b { font-weight: 400; }
+.res-line b, .res-grid b, .sheet-card b { font-weight: 400; }
