@@ -178,6 +178,7 @@
         <span><span data-i18n="options.audioOffset">Offset de áudio</span> <b id="opt-offset-val">0 ms</b></span>
         <input type="range" id="opt-offset" min="-150" max="150" step="1" value="0" />
       </label>
+      <button class="ghost-btn" id="btn-calibrate" data-i18n="options.calibrate">CALIBRAR LATÊNCIA</button>
       <label class="row">
         <span><span data-i18n="options.trackSpeed">Velocidade da pista</span> <b id="opt-speed-val">1.0×</b></span>
         <input type="range" id="opt-speed" min="0.6" max="2.0" step="0.05" value="1" />
@@ -225,7 +226,6 @@
       </label>
       <button class="ghost-btn" id="btn-perf-report" data-i18n="options.performanceReport">COMPARTILHAR DIAGNÓSTICO</button>
       <div class="menu-note" id="menu-note"></div>
-      <button class="ghost-btn" id="btn-calibrate" data-i18n="options.calibrate">CALIBRAR LATÊNCIA</button>
       <button class="solid-btn" data-close-sheet data-i18n="common.close">FECHAR</button>
     </div>
   </div>
@@ -239,12 +239,11 @@
         <div><b class="ht-hold" data-i18n="how.hold">SEGURE</b><span data-i18n="how.holdHelp">Surdo longo — mantenha o dedo até o fim do rastro.</span></div>
         <div><b class="ht-swipe" data-i18n="how.swipe">DESLIZE</b><span data-i18n="how.swipeHelp">Rolo de caixa — arraste na direção da seta.</span></div>
         <div><b class="ht-cur" data-i18n="how.wildcard">CURINGA</b><span data-i18n="how.wildcardHelp">Apito e Galera nas deixas douradas: ×2 e ×4.</span></div>
-        <div><b class="ht-key" data-i18n="how.keyboard">TECLADO</b><span data-i18n-html="how.keyboardHelp">No computador: <b>1 2 3 4</b> (ou D F J K) para as quatro pistas. Segure Shift ou Alt para deslizar.</span></div>
-        <div><b class="ht-pad" data-i18n="how.controller">CONTROLE</b><span data-i18n="how.controllerHelp">Direcional ou □ △ ○ × nas pistas; analógico direito para deslizar; L1/R1 nos Curingas; Options pausa.</span></div>
+        <div><b class="ht-crowd" data-i18n="fx.crowd">GALERA</b><span data-i18n-html="how.note">A <b>Galera</b> substitui a barra de vida. Errou, a galera esfria e a percussão abafa. Acertou, o Bumbódromo explode.</span></div>
         <div><b class="ht-mode" id="how-band-mode">BATUCADA</b><span data-i18n="how.bateriaHelp">Abaixo do tambor, toque à esquerda para COURO e à direita para ARO. No modo difícil, notas com seta pedem deslizar no lado do ARO; mantenha as notas longas pressionadas até o fim.</span></div>
+        <div><b class="ht-key" data-i18n="how.keyboard">TECLADO</b><span data-i18n-html="how.keyboardHelp">No computador: <b>1 2 3 4</b> (ou D F J K) para as quatro pistas. Segure Shift ou Alt para deslizar.</span></div>
+        <div><b class="ht-pad" data-i18n="how.controller">CONTROLE</b><span data-i18n="how.controllerHelp">Direcional ou □ △ ○ × nas pistas; analógico direito para deslizar; L1/R1 nos Curingas; Options pausa.</span><span class="gamepad-status" id="gamepad-status" data-i18n="gamepad.connect">Conecte um controle USB ou Bluetooth.</span></div>
       </div>
-      <p class="gamepad-status" id="gamepad-status" data-i18n="gamepad.connect">Conecte um controle USB ou Bluetooth.</p>
-      <p class="howto-note" data-i18n-html="how.note">A <b>Galera</b> substitui a barra de vida. Errou, a galera esfria e a percussão abafa. Acertou, o Bumbódromo explode.</p>
       <button class="solid-btn" data-close-sheet data-i18n="how.understood">ENTENDI</button>
     </div>
   </div>
@@ -255,7 +254,7 @@
       <h3 data-i18n="calibration.title">CALIBRAR LATÊNCIA</h3>
       <p class="cal-help" data-i18n="calibration.help">Toque em qualquer lugar no ritmo do surdo. 12 batidas.</p>
       <div class="cal-dot" id="cal-dot"></div>
-      <div class="cal-read"><b id="cal-count">0</b>/12 &nbsp;·&nbsp; <span data-i18n="calibration.average">média</span> <b id="cal-avg">—</b></div>
+      <div class="cal-read"><div><b id="cal-count">0</b>/12</div><div><span data-i18n="calibration.average">média</span> <b id="cal-avg">—</b></div></div>
       <div class="cal-actions">
         <button class="solid-btn" id="cal-apply" disabled data-i18n="common.apply">APLICAR</button>
         <button class="ghost-btn" data-close-sheet data-i18n="common.cancel">CANCELAR</button>

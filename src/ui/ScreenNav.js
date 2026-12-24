@@ -75,6 +75,13 @@ export function createScreenNavigator({ screens, getGame, onLeaveCalibrate }) {
         bestScore = score;
       }
     }
+    if (!best && vertical) {
+      // Nothing further to land on, but there may be more to read.
+      const pane = current.closest('.sheet-card') || $(visibleScreen());
+      const from = pane.scrollTop;
+      pane.scrollBy(0, sign * pane.clientHeight * 0.5);
+      if (pane.scrollTop !== from) return;
+    }
     if (!best) {
       const index = controls.indexOf(current);
       best = controls[(index + sign + controls.length) % controls.length];
