@@ -3,6 +3,47 @@ import { t } from '../core/I18n.js';
 const $ = (id) => document.getElementById(id);
 const focusableSelector = 'button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden])';
 
+/** Index of the nearest place in a direction, where straight ahead beats diagonal; -1 if none. */
+export function nearestAhead(from, places, direction) {
+  const vertical = direction === 'up' || direction === 'down';
+  const sign = direction === 'up' || direction === 'left' ? -1 : 1;
+  let best = -1;
+  let bestScore = Infinity;
+  places.forEach((to, index) => {
+    const ahead = (vertical ? to.y - from.y : to.x - from.x) * sign;
+    const aside = Math.abs(vertical ? to.x - from.x : to.y - from.y);
+    const score = ahead + aside * 2.5;
+    if (ahead > 1 && score < bestScore) {
+      best = index;
+      bestScore = score;
+    }
+  });
+  return best;
+}
+
+/**
+ * Both title cards fill the screen and are clipped along the diagonal, so their boxes are
+ * identical. Each counts as the half it shows, leaning to the side its boi stands on.
+ */
+export function titleCardPlace({ left, top, width, height }, second, columns) {
+  return columns
+    ? { x: left + width * (second ? 0.75 : 0.25), y: top + height / 2 }
+    : { x: left + width * (second ? 0.55 : 0.45), y: top + height * (second ? 0.75 : 0.25) };
+}
+
+/** Where a control counts as being, which is not always the middle of its own box. */
+function placeOf(el) {
+  if (el.matches('.side-card')) {
+    const columns = getComputedStyle(el).getPropertyValue('--split').trim() === 'columns';
+    return titleCardPlace(el.getBoundingClientRect(), el.dataset.side === 'caprichoso', columns);
+  }
+  const { left, top, width, height } = (el.closest('.row') || el).getBoundingClientRect();
+  // A pinned button floats over content that reads before it, so it belongs past the last of it.
+  const pane = el.closest('.sheet-card > .solid-btn:last-child, .res-actions')?.parentElement;
+  const unread = pane ? pane.scrollHeight - pane.clientHeight - pane.scrollTop : 0;
+  return { x: left + width / 2, y: top + height / 2 + unread };
+}
+
 /**
  * ============================================================================
  *  SCREEN NAVIGATION & GAMEPAD / KEYBOARD FOCUS
@@ -54,33 +95,19 @@ export function createScreenNavigator({ screens, getGame, onLeaveCalibrate }) {
       return;
     }
 
-    const from = current.getBoundingClientRect();
-    const fx = from.left + from.width / 2;
-    const fy = from.top + from.height / 2;
-    const vertical = direction === 'up' || direction === 'down';
+    const from = placeOf(current);
+    const step = (pool) => pool[nearestAhead(from, pool.map(placeOf), direction)];
+    // The two bois, and the toadas, are finished before focus leaves them.
+    const group = current.closest('.side-picker, .song-list');
+    let best = (group && step(controls.filter((el) => group.contains(el)))) || step(controls);
+
     const sign = direction === 'up' || direction === 'left' ? -1 : 1;
-    let best = null;
-    let bestScore = Infinity;
-    for (const candidate of controls) {
-      if (candidate === current) continue;
-      const rect = candidate.getBoundingClientRect();
-      const dx = rect.left + rect.width / 2 - fx;
-      const dy = rect.top + rect.height / 2 - fy;
-      const primary = vertical ? dy : dx;
-      if (primary * sign <= 1) continue;
-      const cross = vertical ? dx : dy;
-      const score = Math.abs(primary) + Math.abs(cross) * 2.5;
-      if (score < bestScore) {
-        best = candidate;
-        bestScore = score;
-      }
-    }
-    if (!best && vertical) {
+    const pane = current.closest('.sheet-card, .results');
+    if (!best && pane && (direction === 'up' || direction === 'down')) {
       // Nothing further to land on, but there may be more to read.
-      const pane = current.closest('.sheet-card') || $(visibleScreen());
-      const from = pane.scrollTop;
+      const before = pane.scrollTop;
       pane.scrollBy(0, sign * pane.clientHeight * 0.5);
-      if (pane.scrollTop !== from) return;
+      if (pane.scrollTop !== before) return;
     }
     if (!best) {
       const index = controls.indexOf(current);
