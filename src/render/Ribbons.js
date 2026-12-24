@@ -547,8 +547,10 @@ export class Ribbons {
     const tall = aspect <= 1;
     const fov = tall ? Math.min(82, Math.max(58, 58 + (1 / aspect - 1.6) * 16)) : 52;
     const t = Math.tan(fov * Math.PI / 360), scale = height / (2 * t);
-    const inner = 0.130;
-    const width = Math.min(tall ? 0.160 : 0.195, t * aspect - 0.034 - inner);
+    const inner = tall ? 0.122 : 0.130;
+    // On phones the HUD's crowd mast stands along the left edge, out to 34 px.
+    const edge = tall ? 38 / scale : 0.034;
+    const width = Math.min(tall ? 0.160 : 0.195, t * aspect - edge - inner);
     const px = width * scale;
     const motto = px > 74 && px * ratio > 140 ? 1 : 0;
     const eyeRow = height / 2 - Math.tan(PITCH) * scale;
