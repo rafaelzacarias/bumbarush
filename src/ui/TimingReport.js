@@ -28,7 +28,7 @@ export function drawTimingReport(scoring, settings, game) {
 
   const cv = $('res-hist');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const W = cv.clientWidth || 320, H = 75;
+  const W = cv.clientWidth || 320, H = cv.clientHeight || 84;
   cv.width = Math.floor(W * dpr);
   cv.height = Math.floor(H * dpr);
   const c = cv.getContext('2d');
@@ -36,7 +36,7 @@ export function drawTimingReport(scoring, settings, game) {
   c.clearRect(0, 0, W, H);
 
   const RANGE = 185;               // the miss window, i.e. the full playable span
-  const BINS = 41;
+  const BINS = 37;
   const bins = new Int32Array(BINS);
   for (const d of h) {
     const u = clamp((d + RANGE) / (RANGE * 2), 0, 0.9999);
@@ -45,43 +45,43 @@ export function drawTimingReport(scoring, settings, game) {
   let peak = 1;
   for (const b of bins) if (b > peak) peak = b;
 
-  const style = getComputedStyle(document.body);
-  const c1 = style.getPropertyValue('--side-1').trim() || '#ff2d3e';
-
-  // judgement bands behind the bars
   const toX = (ms) => ((ms + RANGE) / (RANGE * 2)) * W;
-  // full-width baseline so the ±185 ms axis is legible even when every hit
-  // lands inside the middle third
-  c.fillStyle = 'rgba(255,255,255,.07)';
-  c.fillRect(0, H - 15, W, 1);
-  c.fillStyle = 'rgba(255,255,255,.05)';
-  c.fillRect(toX(-92), 0, toX(92) - toX(-92), H - 14);
-  c.fillStyle = 'rgba(255,243,176,.10)';
-  c.fillRect(toX(-48), 0, toX(48) - toX(-48), H - 14);
+  const floor = H - 17, bw = W / BINS;
 
-  // bars
-  const bw = W / BINS;
-  for (let i = 0; i < BINS; i++) {
-    if (!bins[i]) continue;
-    const bh = (bins[i] / peak) * (H - 20);
-    const centre = (i + 0.5) / BINS * (RANGE * 2) - RANGE;
-    const a = Math.abs(centre);
-    c.fillStyle = a <= 48 ? '#fff3b0' : a <= 92 ? '#9ff5c6' : '#b9c6ff';
-    c.fillRect(i * bw + 0.5, H - 14 - bh, bw - 1, bh);
+  // The judgement windows, as lit steps of a stage behind the bars.
+  for (const [ms, fill] of [[RANGE, 'rgba(174,188,255,.09)'], [92, 'rgba(111,227,164,.12)'], [48, 'rgba(255,206,77,.17)']]) {
+    c.fillStyle = fill;
+    c.fillRect(toX(-ms), 0, toX(ms) - toX(-ms), floor);
   }
+  for (let i = 0; i < BINS; i++) {
+    const centre = Math.abs((i + 0.5) / BINS * (RANGE * 2) - RANGE);
+    c.fillStyle = centre <= 48 ? '#ffce4d' : centre <= 92 ? '#6fe3a4' : '#aebcff';
+    const bh = bins[i] ? Math.max(3, (bins[i] / peak) * (floor - 14)) : 1;
+    c.globalAlpha = bins[i] ? 1 : 0.4;
+    c.fillRect(i * bw + 0.75, floor - bh, bw - 1.5, bh);
+  }
+  c.globalAlpha = 1;
 
-  // centre line + median marker
-  c.fillStyle = 'rgba(255,255,255,.75)';
-  c.fillRect(toX(0) - 0.5, 0, 1, H - 12);
-  c.fillStyle = c1;
-  c.fillRect(toX(clamp(med, -RANGE, RANGE)) - 1, 0, 2, H - 12);
+  // Where the beat is, and where the player's hits centre.
+  c.fillStyle = 'rgba(255,255,255,.8)';
+  c.fillRect(toX(0) - 0.75, 0, 1.5, floor);
+  const mx = toX(clamp(med, -RANGE, RANGE));
+  c.fillStyle = '#fff';
+  c.strokeStyle = '#07060b';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(mx, 1); c.lineTo(mx + 6, 7); c.lineTo(mx, 13); c.lineTo(mx - 6, 7);
+  c.closePath();
+  c.stroke();
+  c.fill();
 
-  c.fillStyle = 'rgba(255,255,255,.42)';
-  c.font = '9px system-ui, sans-serif';
+  c.fillStyle = 'rgba(246,242,234,.8)';
+  c.font = '10px "Permanent Marker", system-ui, sans-serif';
+  c.textBaseline = 'alphabetic';
   c.textAlign = 'left';
-  c.fillText(t('timing.early'), 2, H - 3);
+  c.fillText(t('timing.early'), 1, H - 3);
   c.textAlign = 'right';
-  c.fillText(t('timing.late'), W - 2, H - 3);
+  c.fillText(t('timing.late'), W - 1, H - 3);
   c.textAlign = 'center';
   c.fillText('0', toX(0), H - 3);
 
