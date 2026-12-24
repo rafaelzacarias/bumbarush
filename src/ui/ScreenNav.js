@@ -64,6 +64,7 @@ export function createScreenNavigator({ screens, getGame, onLeaveCalibrate }) {
   function show(id) {
     if (id !== 'calibrate') onLeaveCalibrate?.();
     for (const s of screens) $(s).classList.toggle('hidden', s !== id);
+    $(id).querySelector('.sheet-card')?.scrollTo(0, 0);
     requestAnimationFrame(() => focusFirstControl(id));
   }
 
@@ -154,6 +155,12 @@ export function createScreenNavigator({ screens, getGame, onLeaveCalibrate }) {
       }
       moveGamepadFocus(action);
     };
+  }
+
+  for (const section of document.querySelectorAll('.sheet-card details')) {
+    section.addEventListener('toggle', () => {
+      if (section.open) section.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   const keyboardNavigationKeys = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
