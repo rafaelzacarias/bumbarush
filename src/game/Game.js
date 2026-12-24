@@ -497,7 +497,7 @@ export class Game {
 
   _bindWindow() {
     /* Mobile browsers fire `resize` for every pixel of a collapsing URL bar, and
-       each one reallocates the scene target, four bloom octaves and the HUD
+       each one reallocates the scene target, the glow targets and the HUD
        canvas. Taking them literally turns one scroll into a second of dropped
        frames, so they are coalesced onto the trailing edge — the canvas is
        stretched by CSS for a fifth of a second instead, which nobody sees. */
