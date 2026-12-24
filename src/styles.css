@@ -1,6 +1,6 @@
 @charset "UTF-8";
 /* ============================================================
-   BATUCADA × MARUJADA — HUD / UI
+   BUMBÁ RUSH — HUD / UI
    Rule: only transform + opacity are animated (GPU composited).
    No layout-triggering properties inside the game loop.
    ============================================================ */
@@ -10,7 +10,6 @@
   --red-2: #ff6a3d;
   --red-3: #7a0716;
   --blue-1: #2ea8ff;
-  --blue-2: #7df0ff;
   --blue-3: #06204d;
   --gold: #ffce4d;
   --ink: #07060b;
@@ -34,17 +33,7 @@
   --rail-top: calc(var(--safe-t) + 64px);
   --rail-h: calc(2 * var(--pad-size) + var(--pad-gap));
 
-  /* ---- type ------------------------------------------------------
-     Permanent Marker (SIL OFL 1.1), bundled rather than linked from a CDN.
-     This is an offline-first PWA: a webfont that arrives late leaves the whole
-     UI in a fallback it was never designed for, and one that never arrives at
-     all changes the game's character on exactly the buses and boats it is
-     meant to be played on.
-
-     The display face is used by role, not everywhere: headings, labels,
-     buttons and numbers are painted and upper-case; running prose stays in the
-     system sans, because two lines of explanation set in a marker pen is a
-     paragraph nobody reads. */
+  /* Permanent Marker (SIL OFL 1.1) is bundled: this is an offline-first PWA. */
   --hud-font: "Permanent Marker", "Bebas Neue", "Arial Narrow", system-ui, sans-serif;
   --ui-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -66,6 +55,8 @@
   --side-glow: rgba(255, 45, 62, 0.55);
   --boi: var(--boi-g); --fans: var(--fans-g); --emblem: var(--emblem-g); --frame: var(--frame-g);
   --rival: var(--boi-c); --weft: var(--band-g); --jury: var(--card-g); --arch: var(--arch-g); --veil: rgba(38,4,10,.8); --floor: #12040a; --field: #a80d23; --field-2: #5c0615; --night: #1d0308;
+  --lacquer: linear-gradient(rgba(6,8,18,.32), rgba(6,8,18,.32)), var(--enamel);   /* enamel under small text */
+  --mark: #dc1228;
   /* Red lacquer and gold. */
   --trim: #ffd98a;
   --enamel: linear-gradient(180deg, #ff5a55 0%, #d41a2c 14%, #a30c1e 56%, #6d0714 100%);
@@ -80,6 +71,8 @@ body[data-side="caprichoso"], .side-caprichoso {
   --side-glow: rgba(46, 168, 255, 0.55);
   --boi: var(--boi-c); --fans: var(--fans-c); --emblem: var(--emblem-c); --frame: var(--frame-c);
   --rival: var(--boi-g); --weft: var(--band-c); --jury: var(--card-c); --arch: var(--arch-c); --veil: rgba(3,16,42,.8); --floor: #040c20; --field: #0a4d9f; --field-2: #052a5c; --night: #020d22;
+  --lacquer: linear-gradient(rgba(6,8,18,.32), rgba(6,8,18,.32)), var(--enamel);
+  --mark: #1462e6;
   /* Blue enamel cut like glass, and silver. */
   --trim: #cfe2ff;
   --enamel: linear-gradient(112deg, #0f56ad 0 34%, #2f8fe8 34.5% 47%, #0d4a98 47.5% 74%, #0a3470 100%);
@@ -132,19 +125,7 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  /* A screen taller than the viewport has to be REACHABLE. The results card in
-     particular runs long on a short phone once the timing histogram and the
-     offset button are in it, and a browser's own chrome eats another 150px of
-     height on top of that.
-
-     `safe center` is the whole fix and it is not decoration: a centred flex
-     column that overflows pushes its first child off the TOP of the scroll
-     box, where no amount of overflow-y can scroll back to it — the overflow is
-     in the negative direction. `safe` drops the alignment to flex-start at
-     exactly the point the content stops fitting, so short screens stay centred
-     and long ones start at the top and scroll. The plain `center` above is the
-     fallback for engines that do not parse the keyword and would otherwise
-     throw the whole declaration away. */
+  /* `safe`: a centred column that overflows would push its top out of scrolling reach. */
   justify-content: safe center;
   overflow-y: auto;
   /* Don't hand the scroll to the page (or to a pull-to-refresh) at the ends. */
@@ -165,8 +146,6 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
   width: 0;
   height: 0;
 }
-/* A flex ITEM cannot be shrunk below its content by default, which would let a
-   long card be clipped instead of scrolled. */
 .screen > * { flex-shrink: 0; }
 @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
 
@@ -264,7 +243,7 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
 @keyframes roadRun { from { transform: rotateX(75deg) translateY(-6vh); } }
 .song-load-rig i:not(:first-child) {
   top: -8vh; width: 34vmin; height: calc(var(--horizon) + 14vh); margin-left: -17vmin;
-  transform-origin: 50% 0; opacity: .34;
+  transform: rotate(var(--a)); transform-origin: 50% 0; opacity: .34;
   background: linear-gradient(#fff, var(--side-2) 30%, transparent 92%);
   clip-path: polygon(47% 0, 53% 0, 100% 100%, 0 100%);
   animation: beamSwing 2.6s ease-in-out infinite alternate;
@@ -298,7 +277,7 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
   padding: 7px 12px 6px; font-size: 12px; line-height: 1; color: #fff; background: rgba(255,255,255,.13);
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
 }
-.song-load-meta span:first-child { background: var(--enamel); }
+.song-load-meta span:first-child { background: var(--lacquer); }
 .song-loading .load-box { align-self: end; }
 
 @media (min-aspect-ratio: 1/1) {
@@ -366,7 +345,7 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
   width: var(--head); aspect-ratio: 320 / 354;
   margin: calc(var(--head) * -.553) 0 0 calc(var(--head) * -.5);
   background-image: var(--boi);
-  transform-origin: 50% 88%;
+  transform: rotate(var(--lean)); transform-origin: 50% 88%;
   animation: boiNod 2.5s ease-in-out infinite alternate, boiEnter .5s cubic-bezier(.2,1.2,.4,1) both;
 }
 .side-caprichoso::before { animation-delay: -2.4s, 0s; }
@@ -392,7 +371,7 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
 .side-caprichoso .side-card-content { right: 12px; }
 .side-card-content::before {
   content: ""; position: absolute; z-index: -1; inset: 0;
-  background: linear-gradient(rgba(7,6,11,0) 45%, rgba(7,6,11,.42)), var(--enamel);
+  background: linear-gradient(transparent 45%, rgba(7,6,11,.3)), var(--lacquer);
   clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
 }
 .side-card-content::after {
@@ -581,7 +560,7 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
   animation: fanSway 4.8s ease-in-out infinite alternate, fanOpen .5s cubic-bezier(.2,1.3,.4,1) both;
 }
 .song-head-title, .songs-head .menu-tag { position: relative; z-index: 1; }
-.song-head-title { --cut: var(--side-1); color: var(--paper); font-size: min(8.8vw, 5vh); font-weight: 400; line-height: 1; transform: rotate(-2.5deg); }
+.song-head-title { --cut: var(--side-1); color: var(--paper); font-size: min(8.4vw, 5vh); font-weight: 400; line-height: 1; transform: rotate(-2.5deg); }
 .songs-head .menu-tag { margin-top: 1.1vh; transform: rotate(-2.5deg); }
 
 /* Two controls share a row wherever every label fits at full size; the narrowest phones stack them. */
@@ -603,7 +582,7 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 .diff-btn:active { transform: scale(.95); }
 .diff-btn::before {
   content: ""; position: absolute; z-index: -1; inset: 3px; opacity: 0;
-  background: linear-gradient(var(--trim), var(--trim)) 50% 100% / 34% 2px no-repeat, var(--enamel);
+  background: linear-gradient(var(--trim), var(--trim)) 50% 100% / 34% 2px no-repeat, var(--lacquer);
   clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
 }
 .diff-btn[aria-pressed="true"] { color: #fff; text-shadow: 0 1.5px 0 rgba(7,6,11,.8); }
@@ -709,7 +688,7 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 }
 .ghost-btn { border-image: var(--plate) 14 fill / 14px; }
 .solid-btn::before {
-  content: ""; position: absolute; z-index: -1; inset: 0; background: var(--enamel);
+  content: ""; position: absolute; z-index: -1; inset: 0; background: var(--lacquer);
   clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
 }
 :is(.solid-btn, .ghost-btn):active { transform: scale(.955); }
@@ -902,6 +881,7 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
     radial-gradient(circle at 50% calc(var(--head) * .8), var(--side-2), transparent calc(var(--head) * .95)),
     repeating-conic-gradient(from 3deg at 50% calc(var(--head) * .8), rgba(255,235,200,.13) 0 6deg, transparent 6deg 12deg),
     var(--field);
+  background-attachment: local;
 }
 .res-hero { position: relative; display: grid; justify-items: center; padding-top: calc(var(--head) * .93); text-align: center; }
 .res-hero::before, .res-hero::after {
@@ -922,7 +902,7 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
   display: grid; place-items: center;
   width: calc(var(--head) * 1.04); height: calc(var(--head) * .56); padding-top: calc(var(--head) * .05);
   border: 1px solid transparent; border-image: var(--jury) 14 fill / 14px;
-  color: var(--side-1); font-size: calc(var(--head) * .45); line-height: .8;
+  color: var(--mark); font-size: calc(var(--head) * .45); line-height: .8;
   text-shadow:
     .02em 0 0 #07060b, -.02em 0 0 #07060b, 0 -.02em 0 #07060b, 0 .02em 0 #07060b, .016em .016em 0 #07060b, -.016em .016em 0 #07060b, .016em -.016em 0 #07060b, -.016em -.016em 0 #07060b,
     .02em .05em 0 #07060b, -.01em .05em 0 #07060b, 0 .065em 0 #07060b;
@@ -1016,6 +996,7 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
     linear-gradient(180deg, transparent 0, transparent 20vh, var(--night) 50vh),
     radial-gradient(circle at 50% calc(var(--head) * .7), var(--side-1), transparent calc(var(--head) * 1.15)),
     var(--night);
+  background-attachment: local;
 }
 .cold .res-hero::before { opacity: .38; animation: none; transform: scale(.86); }
 .cold .res-hero::after { filter: brightness(.72) saturate(.7); transform: rotate(7deg) translateY(3%); animation: none; }
@@ -1497,11 +1478,7 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .side-card::before, .side-emblem { animation: none; transition: none; }
-  .side-emblem { transform: rotate(var(--lean)); }
-  .load-inner::before, .load-inner::after, .song-load-rig i, .song-load-emblem, .song-load-emblem::before, .song-load-emblem::after,
-  .songs-head::before, .songs-head::after, .song-card, .sheet::before, .sheet-card,
-  .res-hero::before, .res-hero::after, .res-hero > *, .res-card > *, .res-actions { animation: none; }
+  .screen :not(.cal-dot), .screen::before, .screen *::before, .screen *::after { animation: none !important; transition: none !important; }
   .combo-stack.pop-a, .combo-stack.pop-b, .curinga-pad.fired { animation: none; }
   .hud-pause, .curinga-pad, .combo-stack::before { transition: none; }
   .popup.go-a > i { animation: popFadeA .46s linear forwards; }
@@ -1512,19 +1489,9 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
 @keyframes popFadeB { 0%, 70% { opacity: 1; transform: translate(-50%,-50%) } 100% { opacity: 0; transform: translate(-50%,-50%) } }
 @keyframes bannerFade { 0%, 74% { opacity: 1; transform: translate(-50%,-50%) } 100% { opacity: 0; transform: translate(-50%,-50%) } }
 
-/* ==========================================================================
-   PAINTED TYPE
-   ==========================================================================
-
-   One place that decides what the game is lettered in, applied to everything.
-   The Bumbódromo paints its banners by hand and so does this: titles, labels,
-   buttons, scores and the short blocks of copy are all the marker face, all in
-   capitals. The system sans survives only as the fallback in the stack.
-
-   Tracking is reset along with the family. The old stack was a condensed
-   grotesk that needed .3em to breathe; a marker face already has the width and
-   the wobble built in, and the wide tracking made it look spaced out rather
-   than hand-lettered. */
+/* ============================ PAINTED TYPE ============================
+   The Bumbódromo paints its banners by hand and so does this: everything the player reads
+   is the marker face, in capitals. */
 .master-title,
 .load-sub, .load-box, .song-load-kicker, .song-load-title, .song-load-meta,
 .menu-tag, .menu-note, .side-picker::after, .dock-btn, .lang-label, .lang-btn,
@@ -1544,12 +1511,9 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
   font-weight: 400;
 }
 
-/* Running copy gets a little more line height: capitals in a marker face set
-   tighter than the sans this spacing was chosen for. */
 .res-hint, .cal-help { line-height: 1.6; }
 
-/* A few labels still want air, just far less of it than a condensed face did. */
-.side-card .side-band, .score-label, .combo-word,
+.side-card .side-band, .score-label, .combo-word { letter-spacing: .14em; }
 .res-hero h3 { letter-spacing: .06em; }
 
 /* The marker face carries its own weight; synthetic bold just smears it. */

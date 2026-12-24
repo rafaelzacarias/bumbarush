@@ -134,13 +134,24 @@ const PLATES = {
 };
 
 /** Woven strip, 64×24: two gems between rows of teeth. The title's mixes both bois' colours. */
-const bandSVG = ([top, a, aCore], [bottom, b, bCore]) => {
+const weave = ([top, a, aCore], [bottom, b, bCore]) => {
   const gem = (x, f, core) => `<path d="M${x} 3 ${x + 11} 12 ${x} 21 ${x - 11} 12Z" fill="${f}"/><path d="M${x} 8.5 ${x + 4.5} 12 ${x} 15.5 ${x - 4.5} 12Z" fill="${core}"/>`;
   const teeth = (y, h, f) => `<path d="${Array.from({ length: 8 }, (_, i) => `M${i * 8} ${y}h8l-4 ${h}Z`).join('')}" fill="${f}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 24" width="64" height="24"><path d="M0 0H64V24H0Z" fill="#0b060c"/>${
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 24"><path d="M0 0H64V24H0Z" fill="#0b060c"/>${
     teeth(1.5, 4, top)}${teeth(22.5, -4, bottom)}${gem(16, a, aCore)}${gem(48, b, bCore)}<path d="M0 .75H64" stroke="${a}" stroke-width="1.5"/><path d="M0 23.25H64" stroke="${b}" stroke-width="1.5"/></svg>`;
 };
 const RED_WEAVE = ['#ff3a48', '#ffce4d', '#c4122a'], BLUE_WEAVE = ['#38a6ff', '#dfe9ff', '#1462e6'];
+export const bandSVG = (side) => (side === 'caprichoso'
+  ? weave(BLUE_WEAVE, ['#38a6ff', '#dfe9ff', '#ffce4d']) : weave(RED_WEAVE, ['#ff3a48', '#ffce4d', '#fff4cc']));
+
+/** The judges' card at its real size, for the share image: cut paper with the weave across the top. */
+export function juryCardSVG(side, gold) {
+  const c = look(side), edge = 'M26 3H514L537 26V236L514 259H26L3 236V26Z';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 262"><defs>${
+    lin('p', 0, 0, 0, 262, gold ? [[0, '#fff0b4'], [0.45, '#ffce4d'], [1, '#eba32a']] : [[0, '#ffffff'], [1, c.lace[1]]])}${lin('q', 0, 0, 0, 262, [[0, c.metal[0]], [1, c.metal[1]]])
+  }</defs><path d="${edge}" fill="url(#p)" stroke="${c.ink}" stroke-width="6"/><path d="${edge}" fill="none" stroke="url(#q)" stroke-width="3"/>${
+    Array.from({ length: 13 }, (_, i) => `<path d="M${36 + i * 39} 20l15 15-15 15-15-15Z" fill="${i % 2 ? c.trim[1] : c.trim[2]}"/>`).join('')}</svg>`;
+}
 
 /** The arena's arch: a truss ring strung with bulbs, which are round-capped empty dashes. */
 const archSVG = (metal, bulb) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" fill="none"><g stroke="${metal}"><circle r="92" stroke-width="2.4"/><circle r="80" stroke-width="1.6"/><circle r="86" stroke-width="12" stroke-dasharray="1.2 10.057" stroke-opacity=".5"/></g><circle r="92" stroke="${bulb}" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 14.451"/></svg>`;
@@ -166,8 +177,6 @@ export const ICONS = {
   retry: `<path ${LINE} stroke-width="6" d="M39.5 25A15.5 15.5 0 1 1 33 12.8"/><path d="M29.5 3.5 43 8.5 33.5 20Z"/>`,
   exit: `<path ${LINE} stroke-width="5" d="M21 7H9.5v34H21"/><path d="M29 11.5 45 24 29 36.5v-8.3H17v-8.4h12Z"/>`,
   share: `<path ${LINE} stroke-width="5" d="M10 24v17.5h28V24"/><path d="M24 2.5 37 17h-9.2v14h-7.6V17H11Z"/>`,
-  check: `<path ${LINE} stroke-width="8" d="M8 26 19 37 40 12"/>`,
-  close: `<path ${LINE} stroke-width="7.5" d="M11 11 37 37M37 11 11 37"/>`,
   tempo: `<path fill-rule="evenodd" d="M18.5 4h11L40 44H8Zm3.3 5L15 35h18L26.2 9Z"/><path ${LINE} stroke-width="4.5" d="M23 32 38 12"/>`,
   clock: `<circle cx="24" cy="24" r="18.5" ${LINE} stroke-width="5.5"/><path ${LINE} stroke-width="5" d="M24 13v11.5l7.5 5"/>`,
   notes: '<path fill-rule="evenodd" d="M24 5a19 19 0 1 1 0 38 19 19 0 0 1 0-38Zm0 6a13 13 0 1 0 0 26 13 13 0 0 0 0-26Zm0 5.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15Z"/>',
@@ -188,12 +197,11 @@ export function installBoiArt(root = document.documentElement) {
     put(`--boi-${k}`, boiHeadSVG(side));
     put(`--fans-${k}`, fanSVG(side));
     put(`--emblem-${k}`, emblemSVG(side));
+    put(`--band-${k}`, bandSVG(side));
   }
   for (const name of Object.keys(ICONS)) put(`--ic-${name}`, iconSVG(name));
   for (const name of Object.keys(PLATES)) put(name, PLATES[name]);
   put('--arch-g', archSVG('#9a5a24', '#ffe9b0'));
   put('--arch-c', archSVG('#4f78b8', '#d8f3ff'));
-  put('--band', bandSVG(RED_WEAVE, BLUE_WEAVE));
-  put('--band-g', bandSVG(RED_WEAVE, ['#ff3a48', '#ffce4d', '#fff4cc']));
-  put('--band-c', bandSVG(BLUE_WEAVE, ['#38a6ff', '#dfe9ff', '#ffce4d']));
+  put('--band', weave(RED_WEAVE, BLUE_WEAVE));
 }
