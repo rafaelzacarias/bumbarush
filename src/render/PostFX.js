@@ -94,6 +94,7 @@ export class PostFX {
           gl_FragColor = vec4(c / 16.0, uShare);
         }
     `);
+    this.spreadMat.transparent = true;   // or three turns NormalBlending off and the share is lost
 
     this.gatherMat = screenMaterial({
       tNear: { value: this.bright.texture },
