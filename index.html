@@ -139,42 +139,41 @@
 
   <!-- ============ TITLE / SIDE SELECT ============ -->
   <div id="menu" class="screen menu hidden">
-    <div class="menu-bg-glow"></div>
     <header class="menu-head">
-      <h1 class="master-title">Bumbá Rush</h1>
-      <p class="menu-tag" data-i18n="menu.prompt">Escolha seu boi (ou deixe ele te escolher)</p>
+      <h1 class="master-title"><span>Bumbá</span> <span>Rush</span></h1>
+      <p class="menu-tag" data-i18n="menu.prompt">O DUELO DE PARINTINS</p>
     </header>
 
-    <div class="side-picker">
+    <!-- The group's label is also what the woven band along the split reads. -->
+    <div class="side-picker" role="group" aria-label="ESCOLHA SEU BOI" data-i18n-aria="menu.pick">
       <button class="side-card side-garantido" data-side="garantido">
+        <span class="side-emblem" aria-hidden="true"></span>
         <span class="side-card-content">
-          <span class="side-emblem">♥</span>
           <span class="side-name">GARANTIDO</span>
           <span class="side-band">BATUCADA</span>
         </span>
       </button>
       <button class="side-card side-caprichoso" data-side="caprichoso">
+        <span class="side-emblem" aria-hidden="true"></span>
         <span class="side-card-content">
-          <span class="side-emblem">★</span>
           <span class="side-name">CAPRICHOSO</span>
           <span class="side-band">MARUJADA DE GUERRA</span>
         </span>
       </button>
     </div>
 
-    <div class="menu-foot">
-      <button class="ghost-btn" id="btn-howto" data-i18n="menu.howTo">COMO JOGAR</button>
-      <button class="ghost-btn" id="btn-options" data-i18n="menu.settings">AJUSTES</button>
-    </div>
-    <div class="lang-pick">
-      <span class="lang-label" data-i18n="language.label">IDIOMA</span>
-      <div class="lang-seg" id="lang-seg" role="group" aria-label="Idioma" data-i18n-aria="language.label">
-        <button class="lang-btn" data-lang="pt" aria-pressed="true" aria-label="Português (Brasil)" data-i18n-aria="language.portuguese"><span class="lang-flag" aria-hidden="true">🇧🇷</span><span>PT</span></button>
-        <button class="lang-btn" data-lang="es" aria-pressed="false" aria-label="Espanhol (Espanha)" data-i18n-aria="language.spanish"><span class="lang-flag" aria-hidden="true">🇪🇸</span><span>ES</span></button>
-        <button class="lang-btn" data-lang="en" aria-pressed="false" aria-label="Inglês (Estados Unidos)" data-i18n-aria="language.english"><span class="lang-flag" aria-hidden="true">🇺🇸</span><span>EN</span></button>
+    <div class="menu-dock">
+      <button class="dock-btn" id="btn-howto" data-i18n="menu.howTo">COMO JOGAR</button>
+      <button class="dock-btn" id="btn-options" data-i18n="menu.settings">AJUSTES</button>
+      <div class="lang-pick">
+        <div class="lang-seg" id="lang-seg" role="group" aria-label="Idioma" data-i18n-aria="language.label">
+          <button class="lang-btn" data-lang="pt" aria-pressed="true" aria-label="Português (Brasil)" data-i18n-aria="language.portuguese">PT</button>
+          <button class="lang-btn" data-lang="es" aria-pressed="false" aria-label="Espanhol (Espanha)" data-i18n-aria="language.spanish">ES</button>
+          <button class="lang-btn" data-lang="en" aria-pressed="false" aria-label="Inglês (Estados Unidos)" data-i18n-aria="language.english">EN</button>
+        </div>
+        <span class="lang-label" data-i18n="language.label">IDIOMA</span>
       </div>
     </div>
-    <div class="menu-note" id="menu-note"></div>
     <div class="app-version" id="app-version" aria-label="Versão do aplicativo">v1.0.0 · dev</div>
   </div>
 
@@ -232,6 +231,7 @@
         <input type="checkbox" id="opt-analytics" checked />
       </label>
       <button class="ghost-btn" id="btn-perf-report" data-i18n="options.performanceReport">COMPARTILHAR DIAGNÓSTICO</button>
+      <div class="menu-note" id="menu-note"></div>
       <button class="ghost-btn" id="btn-calibrate" data-i18n="options.calibrate">CALIBRAR LATÊNCIA</button>
       <button class="solid-btn" data-close-sheet data-i18n="common.close">FECHAR</button>
     </div>

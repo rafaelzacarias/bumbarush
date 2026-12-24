@@ -11,10 +11,12 @@ import { shareResultStory } from './ui/ResultShare.js';
 import { drawTimingReport } from './ui/TimingReport.js';
 import { createCalibrationController } from './ui/LatencyCalibration.js';
 import { createScreenNavigator } from './ui/ScreenNav.js';
+import { installBoiArt } from './ui/BoiArt.js';
 import { analytics } from './core/Analytics.js';
 
 const $ = (id) => document.getElementById(id);
 applyTranslations();
+installBoiArt();
 $('app-version').textContent = `v${__APP_VERSION__} (${__BUILD_DATE__}) · ${__BUILD_ID__}`;
 const screens = ['loading', 'song-loading', 'menu', 'songs', 'options', 'howto', 'calibrate', 'pause', 'results'];
 
