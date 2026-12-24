@@ -117,7 +117,8 @@ working tree, set `UI_BEFORE=1 UI_BASE_REF=<commit> UI_OUTPUT_DIR=.perf-results/
 With the same dev server running, run `node tools/graphics-check.mjs` from the
 repository root. It captures 30 fixed-time states across both bois and styles,
 all quality tiers, portrait, landscape, and desktop. Checks cover shader errors,
-visible and moving notes, highlight clipping, and note/background separation.
+visible and moving notes, highlight clipping, note/background separation, and a
+rival crowd that stays still while the home crowd dances.
 The contrast metric uses displayed pixel luminance; it is not a WCAG ratio.
 
 Set `GRAPHICS_REFERENCE_URL` to a separately served original build for paired

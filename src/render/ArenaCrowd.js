@@ -9,12 +9,20 @@ import { MaskPainter, mask, maskTexture, heart, star } from './ArenaMasks.js';
  * below, an arms-up frame; the vertex shader picks one on the beat. Near the
  * road a quad is one fan, further off a cluster of seven. Masts and the big
  * flags along the ridge ride in the same draw.
+ *
+ * Only the half whose boi is playing does any of that. The rules of the
+ * festival keep the other galera quiet, so it takes the seated frames instead:
+ * nobody stands, nothing is waved and nothing moves to the beat.
  */
 const ATLAS = 512;
 const ONE_W = 64, ONE_H = 96;
 const PACK_W = 128, PACK_H = 80;
 const PACK_Y = ONE_H * 2;
 const RIG_Y = PACK_Y + PACK_H * 2;
+/** Seated frames along the foot of the atlas: four single fans, then two clusters. */
+const SIT_Y = RIG_Y + ONE_H, SIT_H = 64, SIT_ONES = 4, SIT_PACKS = 2;
+/** How far a fan comes down when they sit, in figure units. */
+const SIT_DROP = 17;
 
 const PLAIN = 0, CLAP = 1, FLAG = 2, CARD = 3, PHONE = 4, COCAR = 5, TOWEL = 6, FAN = 7;
 
@@ -39,8 +47,8 @@ function feathers(p, x, y, r0, r1, a0, a1, n, w) {
 }
 
 /** Origin at the feet, y up the canvas is negative, about 75 units to the crown. */
-function person(p, x, y, s, up, prop, hair, dim = 1, turn = 1) {
-  p.each((c) => { c.save(); c.translate(x, y); c.scale(s * turn, s); c.lineCap = 'round'; c.lineJoin = 'round'; });
+function person(p, x, y, s, up, prop, hair, { dim = 1, turn = 1, sit = false } = {}) {
+  p.each((c) => { c.save(); c.translate(x, y + (sit ? SIT_DROP * s : 0)); c.scale(s * turn, s); c.lineCap = 'round'; c.lineJoin = 'round'; });
   const line = (style, width, pts) => p.solid(style, 1, (c) => {
     c.lineWidth = width;
     c.beginPath();
@@ -55,18 +63,27 @@ function person(p, x, y, s, up, prop, hair, dim = 1, turn = 1) {
   if (prop === COCAR) feathers(p, 0, -64, 8, 29, -1.35, 1.35, 11, 4.6);
   if (hair === 1) p.solid(HAIR, 1, (c) => { c.beginPath(); c.ellipse(0, -59, 9.5, 14, 0, 0, 7); c.fill(); });
 
-  p.solid(S(38), 1, (c) => c.fillRect(-9, -30, 18, 30));
+  const hem = sit ? -27 : -6;
+  if (!sit) p.solid(S(38), 1, (c) => c.fillRect(-9, -30, 18, 30));
   const g = p.c.createLinearGradient(0, -56, 0, -8);
   g.addColorStop(0, S(238)); g.addColorStop(0.45, S(170)); g.addColorStop(1, S(58));
   p.solid(g, 1, (c) => {
     c.beginPath();
-    c.moveTo(-6, -57); c.quadraticCurveTo(-15, -56, -15, -48); c.lineTo(-11, -6);
-    c.lineTo(11, -6); c.lineTo(15, -48); c.quadraticCurveTo(15, -56, 6, -57);
+    c.moveTo(-6, -57); c.quadraticCurveTo(-15, -56, -15, -48); c.lineTo(-11, hem);
+    c.lineTo(11, hem); c.lineTo(15, -48); c.quadraticCurveTo(15, -56, 6, -57);
     c.fill();
   });
   p.solid(S(70), 0.45, (c) => {
-    c.beginPath(); c.moveTo(-14, -52); c.lineTo(-4, -56); c.lineTo(-5, -6); c.lineTo(-11, -6); c.fill();
+    c.beginPath(); c.moveTo(-14, -52); c.lineTo(-4, -56); c.lineTo(-5, hem); c.lineTo(-11, hem); c.fill();
   });
+  if (sit) {
+    // Shorts, bare knees towards us, shins straight down.
+    p.solid(S(74), 1, (c) => { c.beginPath(); c.ellipse(0, -31, 14.5, 6, 0, 0, 7); c.fill(); });
+    for (const k of [-1, 1]) {
+      p.solid(K(k > 0 ? 128 : 92), 1, (c) => c.fillRect(k * 8 - 3.4, -27, 6.8, 12));
+      p.solid(K(k > 0 ? 220 : 170), 1, (c) => { c.beginPath(); c.ellipse(k * 8, -27.5, 5, 4.6, 0, 0, 7); c.fill(); });
+    }
+  }
   p.solid(K(140), 1, (c) => c.fillRect(-3, -60, 6, 6));
 
   const arm = (sx, h) => {
@@ -74,8 +91,8 @@ function person(p, x, y, s, up, prop, hair, dim = 1, turn = 1) {
     line(S(sx > 0 ? 235 : 165), 7.5, [[sx * 12, -51], el]);
     line(K(sx > 0 ? 235 : 180), 5.5, [el, h]);
   };
-  arm(-1, two ? [-13, -87] : up ? [-15, -52] : [-4, -45]);
-  arm(1, hand);
+  arm(-1, two ? [-13, -87] : up ? [-15, -52] : sit ? [-9, -32] : [-4, -45]);
+  arm(1, sit ? [9, -32] : hand);
 
   p.solid(K(225), 1, (c) => { c.beginPath(); c.ellipse(0, -67, 7.6, 8.8, 0, 0, 7); c.fill(); });
   p.solid(K(105), 0.55, (c) => { c.beginPath(); c.ellipse(-4, -66, 4.2, 8, 0, 0, 7); c.fill(); });
@@ -151,9 +168,18 @@ function paintAtlas() {
     ];
     packs.forEach((who, i) => cell(i * PACK_W, PACK_Y + up * PACK_H, PACK_W, PACK_H, () => {
       const back = [30, 64, 98], front = [15, 47, 81, 113];
-      back.forEach((x, k) => person(p, x, PACK_H - 15 + (k % 2) * 2, 0.62, up, who[k], (k + i) % 3, 0.72, k % 2 ? 1 : 0.94));
+      back.forEach((x, k) => person(p, x, PACK_H - 15 + (k % 2) * 2, 0.62, up, who[k], (k + i) % 3, { dim: 0.72, turn: k % 2 ? 1 : 0.94 }));
       front.forEach((x, k) => person(p, x, PACK_H + (k % 2) * 3, 0.62, up, who[k + 3], (k * 2 + i) % 3));
     }));
+  }
+  for (let i = 0; i < SIT_ONES; i++) {
+    cell(i * ONE_W, SIT_Y, ONE_W, SIT_H, () => person(p, 32, SIT_H, 0.94, 0, PLAIN, [0, 2, 1, 0][i], { sit: true, turn: i === 3 ? 0.9 : 1 }));
+  }
+  for (let i = 0; i < SIT_PACKS; i++) {
+    cell(SIT_ONES * ONE_W + i * PACK_W, SIT_Y, PACK_W, SIT_H, () => {
+      [30, 64, 98].forEach((x, k) => person(p, x, SIT_H - 13, 0.62, 0, PLAIN, (k + i) % 3, { dim: 0.72, sit: true }));
+      [15, 47, 81, 113].forEach((x, k) => person(p, x, SIT_H + (k % 2), 0.62, 0, PLAIN, (k * 2 + i) % 3, { sit: true }));
+    });
   }
   // Ridge: floodlight mast, pennant pole, then the two bois' own big flags.
   cell(0, RIG_Y, ONE_W, ONE_H, () => {
@@ -195,6 +221,7 @@ const ROWS = 40;
 const Z_NEAR = 15.4, Z_SWITCH = -34, Z_FAR = -99;
 const AISLE = 11;
 const FULL_HOUSE = 11774;
+const FAN_H = 1.20, CLUSTER_H = 1.72;
 const rowAt = (t) => [6.1 + t * 24.4, 0.3 + t * 12.75];
 const aisleAt = (z) => { const f = z / AISLE + 0.4475; return Math.min(f - Math.floor(f), Math.ceil(f) - f) * AISLE; };
 
@@ -246,7 +273,7 @@ function seatPlan() {
         const prop = k < b.share ? b.prop : k < b.share + 0.05 ? COCAR : k < b.share + 0.30 ? CLAP : PLAIN;
         const chevron = (r + Math.abs((((zz % AISLE) + AISLE) % AISLE) - AISLE / 2) * 1.5) % 6 < 3;
         out.push({
-          x: s * (x + (rand() - 0.5) * 0.3), y, z: zz, w: 0.80, h: 1.20, col: prop, kind: 0, flip: s > 0,
+          x: s * (x + (rand() - 0.5) * 0.3), y, z: zz, w: 0.80, h: FAN_H, col: prop, kind: 0, flip: s > 0,
           lit: lit(t, zz), wear: wear(b), prop, chevron, seed: rand(),
         });
       }
@@ -258,7 +285,7 @@ function seatPlan() {
         const chevron = (r + Math.abs((((z % AISLE) + AISLE) % AISLE) - AISLE / 2) * 1.5) % 6 < 3;
         out.push({
           // A cluster is wide: keep the front one behind the LED boards.
-          x: s * Math.max(x, 7.2), y: y + 0.05, z, w: 2.75, h: 1.72, col: pack, kind: 1, flip: (s > 0) !== rand() < 0.3,
+          x: s * Math.max(x, 7.2), y: y + 0.05, z, w: 2.75, h: CLUSTER_H, col: pack, kind: 1, flip: (s > 0) !== rand() < 0.3,
           lit: lit(t, z), wear: wear(b), prop: [CLAP, CARD, FLAG, PHONE][pack], chevron, seed: rand(),
         });
       }
@@ -383,44 +410,58 @@ export class ArenaCrowd {
         void main(){
           float right = step(0.0, position.x);
           float home = step(0.0, position.x * uMySide);
-          float live = aFx.z;
+          float live = aFx.z * home;       // on their feet, and in time
+          float sit = aFx.z - live;
           float seed = aFx.x;
-          float drive = clamp(uHype * (0.55 + 0.45 * home) + uUnison * 0.6, 0.0, 1.3) * mix(0.45, 1.0, home);
+          float drive = clamp(uHype + uUnison * 0.6, 0.0, 1.3) * home;
 
           // A wave runs up the bowl, one lap in eight beats, landing on beats.
           highp float lap = fract(uBeatPos * 0.125 + position.z * 0.0125);
-          float wave = smoothstep(0.86, 0.95, lap) * smoothstep(1.0, 0.95, lap) * mix(0.35, 1.0, home);
+          float wave = smoothstep(0.86, 0.95, lap) * smoothstep(1.0, 0.95, lap) * home;
           highp float f = fract(uBeatPos + (seed - 0.5) * 0.18 * (1.0 - uUnison));
           float pump = step(f, 0.58) * step(seed, drive * 0.78);
           float up = max(max(pump, step(0.30 + seed * 0.4, wave)), step(0.35 + seed * 0.3, uUnison * home)) * live;
           float hop = 4.0 * f * (1.0 - f) * (0.05 + drive * 0.17 + up * 0.10) * live;
 
-          vec2 q = aQuad.xy * mix(1.0, uGrow, live);
+          vec2 q = aQuad.xy * mix(1.0, uGrow, aFx.z);
+          vUv = vec2(aQuad.z, aQuad.w + up * aFx.w * ${(255 / ATLAS).toFixed(6)});
+          if (sit > 0.5) {
+            // Same place, another frame: a seated single or a seated cluster.
+            float one = step(${(PACK_H / 255 + 0.03).toFixed(3)}, aFx.w), pick = fract(seed * 13.7);
+            float u = abs(step(0.0, aQuad.x) - right);
+            float x = one > 0.5 ? floor(pick * ${SIT_ONES.toFixed(1)}) * ${ONE_W.toFixed(1)} : ${(SIT_ONES * ONE_W).toFixed(1)} + floor(pick * ${SIT_PACKS.toFixed(1)}) * ${PACK_W.toFixed(1)};
+            float w = mix(${PACK_W.toFixed(1)}, ${ONE_W.toFixed(1)}, one);
+            vUv = vec2(x + 1.5 + u * (w - 3.0), ${(SIT_Y + SIT_H - 1.5).toFixed(1)} - aTint.w * ${(SIT_H - 3).toFixed(1)}) / ${ATLAS.toFixed(1)};
+            q.y = aTint.w * uGrow * mix(${(CLUSTER_H * SIT_H / PACK_H).toFixed(4)}, ${(FAN_H * SIT_H / ONE_H).toFixed(4)}, one);
+          }
           float sway = sin(uBeatPos * 3.14159 + seed * 6.2832) * (0.03 + 0.05 * drive);
-          q.x += q.y * mix(sin(uTime * 1.9 + seed * 6.2832) * 0.07, sway, live);
+          float idle = sin(uTime * mix(1.9, 0.5, sit) + seed * 6.2832) * mix(0.07, 0.012, sit);
+          q.x += q.y * mix(idle, sway, live);
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           float depth = -mv.z;
           mv.xy += q;
           mv.y += hop;
-          vUv = vec2(aQuad.z, aQuad.w + up * aFx.w * ${(255 / ATLAS).toFixed(6)});
 
           float pool = exp(-abs(position.z - uPool.x) * 0.10) + exp(-abs(position.z - uPool.y) * 0.10);
-          float lit = aFx.y * 1.3 * mix(0.80, 1.26, home) * (0.84 + drive * 0.20 + wave * 0.45 + pool * (0.12 + 0.20 * drive));
+          float lit = aFx.y * 1.3 * mix(0.86, 1.26, home) * (0.84 + drive * 0.20 + wave * 0.45 + pool * (0.12 + 0.20 * drive));
           lit = min(lit, 1.34);
-          float foot = mix(0.40, 1.0, aTint.w);
+          float foot = mix(mix(0.40, 0.66, sit), 1.0, aTint.w);
           vec3 team = mix(u_teamL, u_teamR, right);
           float far = smoothstep(28.0, 112.0, depth) * 0.55;
           float keep = (1.0 - far) * foot * lit;
           vShirt = (team * aTint.x + u_paper * aTint.y + u_gold * aTint.z) * keep;
           vSkin = u_skin * (0.54 + 0.46 * fract(seed * 7.31)) * keep;
-          vGlow = (mix(u_rim, team, 0.30) * aGlow.x + (u_paper * aGlow.y + mix(u_gold, team, 0.55) * aGlow.z) * 0.86) * min(keep, 0.92)
-                + u_phone * aGlow.w * (0.62 + 0.30 * drive + 0.22 * sin(uTime * 1.7 + seed * 40.0));
+          vec4 light = mix(aGlow, vec4(0.55, 0.0, 0.0, 0.0), sit);   // empty hands: only the rim is left
+          vGlow = (mix(u_rim, team, 0.30) * light.x + (u_paper * light.y + mix(u_gold, team, 0.55) * light.z) * 0.86) * min(keep, 0.92)
+                + u_phone * light.w * (0.62 + 0.30 * drive + 0.22 * sin(uTime * 1.7 + seed * 40.0));
           // LED wristbands: Caprichoso's half answers the beat in light, not cloth.
-          vGlow += u_band * step(0.62, seed) * home * live * (0.10 + 0.55 * pow(1.0 - f, 3.0) * (0.4 + drive)) * aGlow.x;
+          vGlow += u_band * step(0.62, seed) * live * (0.10 + 0.55 * pow(1.0 - f, 3.0) * (0.4 + drive)) * aGlow.x;
           // Bounce: the block's own colour fills every shadow, so none goes black.
           vec3 bounce = mix(u_hazeL, u_hazeR, right);
           vAir = bounce * (0.20 + 0.75 * far) * (0.60 + 0.40 * foot) * (0.75 + drive * 0.40) * min(aFx.y * 1.9 + far, 1.0);
           gl_Position = projectionMatrix * mv;
+          // The rival's big flags are down.
+          if (home < 0.5 && aGlow.y > 0.99) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `

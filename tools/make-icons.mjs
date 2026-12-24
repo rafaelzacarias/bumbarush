@@ -1,5 +1,5 @@
 /**
- * Icon generator — draws the app icons from the share card's boi portraits.
+ * Icon generator — draws the app icons from the menus' boi portraits.
  *
  * One face, two bois: Garantido's half on red, Caprichoso's on blue. Rasterised by
  * the Chromium the other tools already rely on (npx playwright-core install chromium).
@@ -18,16 +18,17 @@ import { findChromium } from './lib/chromium.mjs';
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
 /**
- * `head` is the width of the face and `y` where its middle sits, both in icon widths.
- * Launchers may crop a maskable icon to a circle 80% wide, so its face is smaller.
+ * `head` is the width of the drawing and `y` where its middle sits, both in icon widths;
+ * the satin runs off the bottom edge. Launchers may crop a maskable icon to a circle 80%
+ * wide, so its face is smaller.
  * iOS rounds the corners itself and paints transparency black.
  */
 const targets = [
-  { name: 'favicon-32.png', size: 32, head: 1.16, y: 0.50, corner: 0.20 },
-  { name: 'icon-192.png', size: 192, head: 0.98, y: 0.51, corner: 0.22 },
-  { name: 'icon-512.png', size: 512, head: 0.98, y: 0.51, corner: 0.22 },
-  { name: 'icon-maskable-512.png', size: 512, head: 0.66, y: 0.51, corner: 0 },
-  { name: 'apple-touch-icon.png', size: 180, head: 0.98, y: 0.51, corner: 0 },
+  { name: 'favicon-32.png', size: 32, head: 1.06, y: 0.59, corner: 0.20 },
+  { name: 'icon-192.png', size: 192, head: 0.94, y: 0.56, corner: 0.22 },
+  { name: 'icon-512.png', size: 512, head: 0.94, y: 0.56, corner: 0.22 },
+  { name: 'icon-maskable-512.png', size: 512, head: 0.74, y: 0.60, corner: 0 },
+  { name: 'apple-touch-icon.png', size: 180, head: 0.94, y: 0.56, corner: 0 },
 ];
 
 const page = ({ size, head, y, corner }) => {

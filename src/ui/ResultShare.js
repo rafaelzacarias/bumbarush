@@ -1,5 +1,5 @@
 import { locale, playStyleLabel, t } from '../core/I18n.js';
-import { boiSceneSVG, svgURI } from './BoiArt.js';
+import { boiSceneSVG, loadSVG } from './BoiArt.js';
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
@@ -18,18 +18,6 @@ function line(ctx, text, y, size, { x = WIDTH / 2, width = ROOM, color = PAPER, 
   const measured = ctx.measureText(text).width;
   if (measured > width) ctx.font = `${weight} ${size * width / measured}px ${family}`;
   ctx.fillText(text, x, y, width);
-}
-
-/** Decode one drawing; null leaves its place to the text glyph. */
-async function loadArt(svg, width, height) {
-  try {
-    const image = new Image(width, height);
-    image.src = svgURI(svg.replace('<svg ', `<svg width="${width}" height="${height}" `));
-    await image.decode();
-    return image;
-  } catch {
-    return null;
-  }
 }
 
 function drawScore(ctx, result, accent) {
@@ -95,7 +83,7 @@ export async function createResultStory(result) {
   const blue = result.side === 'caprichoso';
   const accent = blue ? '#83d9ff' : '#ff9789';
   const [scene] = await Promise.all([
-    loadArt(boiSceneSVG(result.side), WIDTH, 780),
+    loadSVG(boiSceneSVG(result.side), WIDTH, 780),
     document.fonts.load(`400 64px ${MARKER}`),
   ]);
   const canvas = document.createElement('canvas');
