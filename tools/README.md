@@ -18,7 +18,7 @@ The scripts under `tools/` are split between **content generation** (used only w
 | [`chart-from-midi.mjs`](chart-from-midi.mjs) | Content | *(called by `build-songs.mjs`)* | Converts transcribed MIDI and song metadata into playable normal and hard JSON charts. |
 | [`curinga-plan.mjs`](curinga-plan.mjs) | Content | *(called by `chart-from-midi.mjs`)* | Places `apito` and `galera` Curinga wildcard cues at structural musical peaks. |
 | [`melody.mjs`](melody.mjs) | Content | *(called by `chart-from-midi.mjs`)* | Extracts vocal/melodic phrasing and syllable timing helpers for chart generation. |
-| [`make-icons.mjs`](make-icons.mjs) | Assets | `npm run icons` | Generates PWA icons (`public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png`). |
+| [`make-icons.mjs`](make-icons.mjs) | Assets | `npm run icons` | Generates PWA icons (`public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png`). Composed from the menus' boi art ([`BoiArt.js`](../src/ui/BoiArt.js)) and rasterised with the Playwright Chromium. |
 | [`make-hei.mjs`](make-hei.mjs) | Assets | — | Utility to cut and normalize `public/audio/hei.wav` crowd chant one-shot from a source recording. |
 
 ## Common workflows
