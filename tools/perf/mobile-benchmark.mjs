@@ -1,4 +1,11 @@
 #!/usr/bin/env node
+/**
+ * Mobile performance gate: is this commit materially more expensive than the reference?
+ *
+ * Both builds run side by side in one browser and take turns drawing the same
+ * moment of the same songs, so the answer does not depend on how fast the
+ * machine is, what it runs on, or what else it is doing.
+ */
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,59 +14,331 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import pw from 'playwright-core';
 
-import { PROTOCOL_VERSION, formatReport, median, scoreAgainstBaseline, validateProfileMatch } from './score.mjs';
+import { PROTOCOL_VERSION, formatReport, median, pairedSpreadPct, scoreAgainstBaseline } from './score.mjs';
 import { findChromium } from '../lib/chromium.mjs';
 
 const { chromium } = pw;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const args = new Set(process.argv.slice(2));
-const updateBaseline = args.has('--update-baseline');
+const updateBaseline = process.argv.includes('--update-baseline');
 const baselinePath = path.join(root, 'performance/mobile-baseline.json');
 const resultDir = path.resolve(root, process.env.PERF_OUTPUT_DIR || '.perf-results');
-const samples = positiveInt(process.env.PERF_SAMPLES, 3);
-const measuredFrames = positiveInt(process.env.PERF_FRAMES, 45);
+const rounds = positiveInt(process.env.PERF_ROUNDS, 7);
+const framesPerRound = positiveInt(process.env.PERF_FRAMES, 3);
+const ticksPerRound = 300;
 const cadenceMs = Math.max(0, Number.parseInt(process.env.PERF_CADENCE_MS || '0', 10) || 0);
 const viewport = { width: 390, height: 844, dpr: 2 };
+const BUILDS = ['reference', 'current'];
 const fixtures = [
   { name: 'classic-normal-high', song: 'caprichoso-viva-cultura-popular', difficulty: 'normal', playStyle: 'classic', tier: 'high', dpr: 2, seek: 19.7 },
   { name: 'classic-hard-high', song: 'caprichoso-viva-cultura-popular', difficulty: 'hard', playStyle: 'classic', tier: 'high', dpr: 2, seek: 19.7 },
   { name: 'batucada-hard-high', song: 'garantido-perrecheologia', difficulty: 'hard', playStyle: 'bateria', tier: 'high', dpr: 2, seek: 38.5 },
   { name: 'batucada-hard-medium', song: 'garantido-perrecheologia', difficulty: 'hard', playStyle: 'bateria', tier: 'med', dpr: 1.5, seek: 38.5 },
 ];
+const FRAME_METRIC = {
+  'classic-normal-high': 'classicNormalFrameMs',
+  'classic-hard-high': 'classicHardFrameMs',
+  'batucada-hard-high': 'percussionHighFrameMs',
+  'batucada-hard-medium': 'percussionMediumFrameMs',
+};
 
 const commitSha = git(['rev-parse', 'HEAD']);
-const workingTreeDirty = git(['status', '--porcelain']).trim().length > 0;
-const dirty = git(['status', '--porcelain', '--', 'index.html', 'src', 'public', 'vite.config.js']).trim().length > 0;
+const dirty = git(['status', '--porcelain', '--', 'index.html', 'src', 'public', 'vite.config.js']).length > 0;
 const commit = `${commitSha.slice(0, 12)}${dirty ? '-dirty' : ''}`;
 const port = positiveInt(process.env.PERF_PORT, 4178);
-const baseURL = process.env.PERF_URL || `http://127.0.0.1:${port}/`;
-
-fs.mkdirSync(resultDir, { recursive: true });
-let server = null;
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'bumba-perf-'));
+const servers = [];
 let browser = null;
 
+fs.mkdirSync(resultDir, { recursive: true });
 try {
-  if (updateBaseline && (samples < 3 || measuredFrames < 45)) {
-    throw new Error(`Refusing undersampled baseline: ${samples} samples x ${measuredFrames} frames; require at least 3 x 45`);
+  if (updateBaseline && (rounds < 5 || framesPerRound < 3)) {
+    throw new Error(`Refusing undersampled baseline: ${rounds} rounds x ${framesPerRound} frames; require at least 5 x 3`);
   }
-  if (updateBaseline && dirty && process.env.PERF_ALLOW_DIRTY_BASELINE !== '1') {
-    throw new Error('Refusing to establish a baseline with uncommitted app-source changes. Commit them first or explicitly set PERF_ALLOW_DIRTY_BASELINE=1.');
+  if (updateBaseline && dirty) {
+    throw new Error('Refusing to promote uncommitted app-source changes: the reference is a commit other machines have to be able to check out. Commit and push it first.');
   }
   if (!fs.existsSync(path.join(root, 'dist/index.html'))) {
     throw new Error('dist/index.html is missing. Run npm run build before the benchmark.');
   }
-  if (!process.env.PERF_URL) {
-    server = await startServer(port);
-  } else {
-    await waitForServer(baseURL);
+  const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
+  if (baseline.protocolVersion !== PROTOCOL_VERSION) {
+    throw new Error(`Unsupported performance baseline protocol: ${baseline.protocolVersion ?? 'missing'}`);
   }
 
-  const executablePath = findChromium();
+  const dist = { reference: buildReference(baseline.commitSha), current: path.join(root, 'dist') };
+  const url = {
+    reference: await startServer(dist.reference, port + 1),
+    current: process.env.PERF_URL || await startServer(dist.current, port),
+  };
+  browser = await launch();
+  const context = await browser.newContext({
+    viewport: { width: viewport.width, height: viewport.height },
+    deviceScaleFactor: viewport.dpr,
+    hasTouch: true,
+    isMobile: true,
+    serviceWorkers: 'block',
+  });
+
+  const runs = [];
+  for (const fixture of fixtures) {
+    const run = await measureFixture(context, url, fixture);
+    runs.push(run);
+    process.stdout.write(`PERF ${fixture.name}: ${run.reference.frame.toFixed(1)} -> ${run.current.frame.toFixed(1)} ms/frame, burst ${run.reference.burst.toFixed(1)} -> ${run.current.burst.toFixed(1)}, tick ${run.reference.tick.toFixed(3)} -> ${run.current.tick.toFixed(3)}\n`);
+  }
+
+  const profile = {
+    viewport,
+    platform: process.platform,
+    arch: process.arch,
+    browser: browser.version(),
+    rendererClass: classifyRenderer(runs[0].snapshots.current.after.renderer.gpu?.renderer),
+  };
+  const invariants = collectInvariants(runs);
+  const reference = { protocolVersion: PROTOCOL_VERSION, commit: baseline.commit, ...aggregate(runs, 'reference', dist.reference) };
+  const current = {
+    protocolVersion: PROTOCOL_VERSION,
+    commit,
+    commitSha,
+    dirty,
+    generatedAt: new Date().toISOString(),
+    profile,
+    rounds,
+    framesPerRound,
+    ...aggregate(runs, 'current', dist.current),
+    invariants,
+  };
+  const comparison = scoreAgainstBaseline(current, reference);
+
+  if (updateBaseline) {
+    const broken = invariants.filter((invariant) => !invariant.pass);
+    if (broken.length) throw new Error(`Refusing to promote a failing run: ${broken.map((item) => item.message).join('; ')}`);
+    const promoted = { ...current, replaces: { commit: baseline.commit, scoreAgainstIt: comparison.score } };
+    delete promoted.invariants;
+    delete promoted.dirty;
+    fs.writeFileSync(baselinePath, `${JSON.stringify(promoted, null, 2)}\n`);
+    process.stdout.write(`Promoted ${commit} to reference (${comparison.score} against ${baseline.commit}). Push it before CI needs it.\n`);
+  }
+
+  const markdown = formatReport(comparison, { ...current, fixtures: runs }, reference);
+  const report = `${JSON.stringify({ ...current, reference, sampleRuns: runs, comparison }, null, 2)}\n`;
+  for (const name of [commit, 'latest']) {
+    fs.writeFileSync(path.join(resultDir, `${name}.json`), report);
+    fs.writeFileSync(path.join(resultDir, `${name}.md`), markdown);
+  }
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
+  process.stdout.write(markdown);
+  if (!updateBaseline && process.env.PERF_NO_GATE !== '1' && comparison.status === 'fail') process.exitCode = 1;
+} catch (error) {
+  const failure = `PERF HARNESS FAILED: ${error?.stack || error}`;
+  console.error(failure);
+  fs.writeFileSync(path.join(resultDir, `${commit}-error.txt`), `${failure}\n`);
+  process.exitCode = 1;
+} finally {
+  await browser?.close().catch(() => {});
+  for (const server of servers) server.kill('SIGTERM');
+  fs.rmSync(scratch, { recursive: true, force: true });
+}
+
+async function measureFixture(context, url, fixture) {
+  const pages = {};
+  const errors = [];
+  try {
+    const run = { name: fixture.name, tier: fixture.tier, errors, snapshots: {}, rounds: { frame: [], burst: [], tick: [] } };
+    for (const build of BUILDS) {
+      const page = pages[build] = await context.newPage();
+      page.on('pageerror', (error) => errors.push(`${build}: ${error.message}`));
+      page.on('console', (message) => {
+        if (message.type() === 'error') errors.push(`${build}: ${message.text()}`);
+      });
+      const { before, cadence } = await prepare(page, url[build], fixture, build);
+      run.snapshots[build] = { before };
+      if (cadence) run.cadence = cadence;
+    }
+
+    for (const metric of Object.keys(run.rounds)) {
+      const count = metric === 'tick' ? ticksPerRound : framesPerRound;
+      for (let round = 0; round < rounds; round++) {
+        const pair = {};
+        // Swap who goes first, so a machine that slows down favours neither build.
+        for (const build of round % 2 ? [...BUILDS].reverse() : BUILDS) {
+          pair[build] = await pages[build].evaluate(([metric, count]) => globalThis.__PERF__[metric](count), [metric, count]);
+        }
+        run.rounds[metric].push(pair);
+      }
+    }
+
+    run.spreadPct = {};
+    for (const build of BUILDS) {
+      run.snapshots[build].after = await pages[build].evaluate(() => globalThis.__PERF__.snapshot());
+      run[build] = {};
+      for (const [metric, pairs] of Object.entries(run.rounds)) run[build][metric] = median(pairs.map((pair) => pair[build]));
+    }
+    for (const [metric, pairs] of Object.entries(run.rounds)) {
+      run.spreadPct[metric] = pairedSpreadPct(pairs.map((pair) => pair.current / pair.reference));
+    }
+    return run;
+  } finally {
+    for (const page of Object.values(pages)) await page.close();
+  }
+}
+
+async function prepare(page, url, fixture, build) {
+  page.setDefaultTimeout(120_000);
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction((song) => globalThis.__BM__?.charts?.[song]
+    && globalThis.__BM__?.songs?.length === 20
+    && !document.getElementById('menu')?.classList.contains('hidden'), fixture.song);
+  await page.bringToFront();
+  await page.evaluate(async (config) => {
+    const bm = globalThis.__BM__;
+    bm.settings.set('qualityTier', config.tier);
+    bm.settings.set('bloom', config.tier === 'high');
+    bm.settings.set('volume', 0);
+    bm.settings.set('shake', false);
+    bm.settings.set('analytics', false);
+    bm.game.applySettings();
+    bm.game.perf.pacing = false;
+    await bm.start(config.song, {
+      difficulty: config.difficulty, playStyle: config.playStyle, autoplay: true, seek: config.seek,
+    });
+  }, fixture);
+  await page.waitForFunction(() => globalThis.__BM__.game?.state === 'playing');
+  const cadence = cadenceMs > 0 && build === 'current'
+    ? await page.evaluate((duration) => globalThis.__BM__.qa.frames(duration), cadenceMs)
+    : null;
+
+  // Runs inside both builds, so it may only lean on what the reference has too.
+  const before = await page.evaluate((config) => {
+    const { game, audio } = globalThis.__BM__;
+    cancelAnimationFrame(game._rafId);
+    game._rafId = 0;
+    game.music.stop();
+    game.perf.pacing = false;
+    // The audio clock runs in real time; setting it by hand gives both builds the same song moments.
+    game.conductor.running = false;
+    const latency = audio.outputLatency + game.conductor.offsetSec;
+    let song = config.seek;
+    let clock = performance.now();
+    const step = (count, seconds = 1 / 60) => {
+      while (count-- > 0) {
+        song += seconds;
+        clock += 1000 / 60;
+        game.conductor._t = song + latency;
+        game._tick(clock);
+      }
+    };
+    const gl = game.stage.renderer.getContext();
+    const pixel = new Uint8Array(4);
+    // readPixels has to wait for the GPU; finish() is a no-op on several drivers.
+    const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    // One frozen moment, drawn over and over: rounds then differ by noise alone, not by who had a hit on screen.
+    const frame = (count) => {
+      step(1, 0);
+      sync();
+      const start = performance.now();
+      step(count, 0);
+      sync();
+      return (performance.now() - start) / count;
+    };
+    globalThis.__PERF__ = {
+      frame,
+      burst(count) {
+        const lanes = game.chart.lanes;
+        for (let wave = 0; wave < 12; wave++) {
+          for (let lane = 0; lane < lanes; lane++) {
+            const x = (lane - (lanes - 1) / 2) * 1.62;
+            const at = game.songTime - wave * 0.02;
+            game.sparks.burst(x, 0.3, 0, 40, at, { color: game.theme.accent, speed: 10, life: 1.1, size: 15, grav: 9, spread: 2 });
+            game.rings.fire(x, 0.22, 0, at, { radius: 4, life: 0.9, thickness: 0.3, color: game.theme.accent });
+          }
+        }
+        return frame(count);
+      },
+      // Drawing is left out: it would queue a hundred software frames nobody times.
+      tick(count) {
+        const { stage } = game;
+        stage.render = () => {};
+        const start = performance.now();
+        step(count);
+        const ms = (performance.now() - start) / count;
+        delete stage.render;
+        return ms;
+      },
+      snapshot: () => ({ ...game._performanceSnapshot(), tier: game.perf.tier }),
+    };
+    step(3);
+    frame(1);
+    return globalThis.__PERF__.snapshot();
+  }, fixture);
+  return { before, cadence };
+}
+
+function aggregate(runs, build, dist) {
+  const metrics = {};
+  for (const run of runs) metrics[FRAME_METRIC[run.name]] = round(run[build].frame);
+  metrics.burstFrameMs = round(median(runs.map((run) => run[build].burst)));
+  metrics.tickMs = round(median(runs.map((run) => run[build].tick)));
+  const bundle = measureBundle(dist);
+  metrics.bundleBytes = bundle.rawBytes;
+
+  const after = runs.map((run) => run.snapshots[build].after);
+  const resources = { domNodes: Math.max(...after.map((snapshot) => snapshot.runtime.domNodes)) };
+  for (const [key, source] of [['drawCalls', 'calls'], ['triangles', 'triangles'], ['programs', 'programs'], ['textures', 'textures'], ['geometries', 'geometries']]) {
+    resources[key] = Math.max(...after.map((snapshot) => snapshot.renderer[source] ?? 0));
+  }
+  return { metrics, resources, bundle };
+}
+
+function collectInvariants(runs) {
+  const invariants = [];
+  const add = (name, pass, message) => invariants.push({ name, pass, message });
+  const errors = runs.flatMap((run) => run.errors);
+  const views = runs.flatMap((run) => BUILDS.map((build) => ({ fixture: fixtures.find((item) => item.name === run.name), ...run.snapshots[build] })));
+  add('browser-errors', errors.length === 0, errors.join('; ') || 'No browser errors');
+  add('context-live', views.every((view) => !view.after.renderer.contextLost), 'WebGL context remained available');
+  add('viewport', views.every((view) => view.after.renderer.cssWidth === viewport.width
+    && view.after.renderer.cssHeight === viewport.height), `Renderer remained ${viewport.width}x${viewport.height} CSS pixels`);
+  add('pixel-ratio', views.every((view) => view.after.renderer.pixelRatio === view.fixture.dpr), 'Measured at each fixture DPR');
+  add('fixture-mode', views.every((view) => view.after.game.playStyle === view.fixture.playStyle
+    && view.after.game.difficulty === view.fixture.difficulty
+    && view.after.tier === view.fixture.tier
+    && view.after.renderer.bloom === (view.fixture.tier === 'high')), 'Fixture mode, difficulty, and quality matched');
+  add('resource-stability', views.every((view) => ['geometries', 'textures', 'programs'].every((key) =>
+    view.before.renderer[key] === view.after.renderer[key])), 'Renderer resource counts stayed stable during each sample');
+  add('finite-measurements', runs.every((run) => Object.values(run.rounds).flat().every((pair) =>
+    BUILDS.every((build) => Number.isFinite(pair[build]) && pair[build] > 0))), 'All synchronized measurements were positive and finite');
+  add('sample-stability', runs.every((run) => run.spreadPct.frame <= 20 && run.spreadPct.burst <= 20),
+    'Paired frame rounds stayed within 20% of each other');
+  return invariants;
+}
+
+/** Check the reference commit out next to this one and build it with the same tools. */
+function buildReference(sha) {
+  try {
+    git(['cat-file', '-e', `${sha}^{commit}`]);
+  } catch {
+    git(['fetch', '--quiet', '--depth=1', 'origin', sha]);   // CI clones are one commit deep
+  }
+  const tree = path.join(scratch, 'source');
+  const dist = path.join(scratch, 'dist');
+  git(['worktree', 'add', '--quiet', '--detach', tree, sha]);
+  try {
+    const lock = (directory) => fs.readFileSync(path.join(directory, 'package-lock.json'), 'utf8');
+    if (lock(tree) === lock(root)) fs.symlinkSync(path.join(root, 'node_modules'), path.join(tree, 'node_modules'));
+    else execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: tree, stdio: 'ignore' });
+    execFileSync(path.join(root, 'node_modules/.bin/vite'), ['build', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], { cwd: tree, stdio: 'inherit' });
+  } finally {
+    git(['worktree', 'remove', '--force', tree]);
+  }
+  return dist;
+}
+
+async function launch() {
   const angle = process.env.PERF_ANGLE || 'swiftshader';
   try {
-    browser = await chromium.launch({
+    return await chromium.launch({
       headless: process.env.PERF_HEADED !== '1',
-      executablePath,
+      executablePath: findChromium(),
       args: [
         '--autoplay-policy=no-user-gesture-required',
         `--use-angle=${angle}`,
@@ -75,296 +354,14 @@ try {
   } catch (error) {
     throw new Error(`Could not launch Chromium with ANGLE=${angle}. Run "npx playwright-core install --with-deps chromium"; Linux also needs SwiftShader/Vulkan libraries. ${error.message}`);
   }
-
-  const context = await browser.newContext({
-    viewport: { width: viewport.width, height: viewport.height },
-    deviceScaleFactor: viewport.dpr,
-    hasTouch: true,
-    isMobile: true,
-    serviceWorkers: 'block',
-  });
-
-  const runs = [];
-  for (const fixture of fixtures) {
-    for (let sample = 0; sample < samples; sample++) {
-      process.stdout.write(`PERF ${fixture.name} sample ${sample + 1}/${samples}\n`);
-      runs.push(await measureFixture(context, fixture, sample));
-    }
-  }
-  await context.close();
-
-  const bundle = measureBundle();
-  const aggregate = aggregateRuns(runs, bundle);
-  const profile = {
-    viewport,
-    platform: process.platform,
-    arch: process.arch,
-    browser: await browser.version(),
-    angle,
-    rendererClass: classifyRenderer(runs[0]?.renderer?.gpu?.renderer),
-  };
-  const invariants = collectInvariants(runs);
-  const current = {
-    protocolVersion: PROTOCOL_VERSION,
-    commit,
-    commitSha,
-    dirty,
-    workingTreeDirty,
-    generatedAt: new Date().toISOString(),
-    profile,
-    samples,
-    measuredFrames,
-    metrics: aggregate.metrics,
-    resources: aggregate.resources,
-    fixtures: aggregate.fixtures,
-    sampleRuns: runs.map(summarizeRun),
-    cadence: aggregate.cadence,
-    bundle,
-    invariants,
-  };
-
-  if (updateBaseline && invariants.some((invariant) => !invariant.pass)) {
-    throw new Error(`Refusing to establish a failing baseline: ${invariants.filter((item) => !item.pass).map((item) => item.message).join('; ')}`);
-  }
-  let baseline;
-  if (updateBaseline) {
-    baseline = structuredClone(current);
-    baseline.baselineScore = 100;
-    fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
-    fs.writeFileSync(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`);
-    process.stdout.write(`Updated baseline: ${path.relative(root, baselinePath)}\n`);
-  } else {
-    baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
-  }
-
-  validateProfileMatch(current, baseline);
-  const comparison = scoreAgainstBaseline(current, baseline);
-  const markdown = formatReport(comparison, current, baseline);
-  const report = { ...current, comparison };
-  const jsonPath = path.join(resultDir, `${commit}.json`);
-  const markdownPath = path.join(resultDir, `${commit}.md`);
-  fs.writeFileSync(jsonPath, `${JSON.stringify(report, null, 2)}\n`);
-  fs.writeFileSync(markdownPath, markdown);
-  fs.writeFileSync(path.join(resultDir, 'latest.json'), `${JSON.stringify(report, null, 2)}\n`);
-  fs.writeFileSync(path.join(resultDir, 'latest.md'), markdown);
-  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
-
-  process.stdout.write(markdown);
-  process.stdout.write(`JSON: ${path.relative(root, jsonPath)}\n`);
-  if (!updateBaseline && process.env.PERF_NO_GATE !== '1' && comparison.status === 'fail') process.exitCode = 1;
-} catch (error) {
-  const failure = `PERF HARNESS FAILED: ${error?.stack || error}`;
-  console.error(failure);
-  fs.mkdirSync(resultDir, { recursive: true });
-  fs.writeFileSync(path.join(resultDir, `${commit}-error.txt`), `${failure}\n`);
-  process.exitCode = 1;
-} finally {
-  await browser?.close().catch(() => {});
-  if (server) server.kill('SIGTERM');
 }
 
-async function measureFixture(context, fixture, sample) {
-  const page = await context.newPage();
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(`console: ${message.text()}`);
-  });
-
-  try {
-    const runURL = new URL(baseURL);
-    runURL.searchParams.set('perf', `${fixture.name}-${sample}-${Date.now()}`);
-    await page.goto(runURL.href, { waitUntil: 'domcontentloaded', timeout: 60_000 });
-    await page.waitForFunction((song) => globalThis.__BM__?.charts?.[song]
-      && globalThis.__BM__?.songs?.length === 20
-      && !document.getElementById('menu')?.classList.contains('hidden'), fixture.song, { timeout: 60_000 });
-    const cdp = await context.newCDPSession(page);
-    await cdp.send('Page.setWebLifecycleState', { state: 'active' });
-    await page.bringToFront();
-
-    await page.evaluate(async (config) => {
-      const bm = globalThis.__BM__;
-      bm.settings.set('qualityTier', config.tier);
-      bm.settings.set('bloom', config.tier === 'high');
-      bm.settings.set('volume', 0);
-      bm.settings.set('shake', false);
-      bm.settings.set('analytics', false);
-      bm.game.applySettings();
-      bm.game.perf.pacing = false;
-      await bm.start(config.song, {
-        difficulty: config.difficulty,
-        playStyle: config.playStyle,
-        autoplay: true,
-        seek: config.seek,
-      });
-    }, fixture);
-    await page.waitForFunction(() => globalThis.__BM__.game?.state === 'playing', null, { timeout: 60_000 });
-    const cadence = cadenceMs > 0
-      ? await page.evaluate((duration) => globalThis.__BM__.qa.frames(duration), cadenceMs)
-      : null;
-
-    const measurements = await page.evaluate(({ config, measuredFrames, sample }) => {
-      const bm = globalThis.__BM__;
-      const game = bm.game;
-      const qa = bm.qa;
-      cancelAnimationFrame(game._rafId);
-      game._rafId = 0;
-      game.perf.pacing = false;
-
-      const renderables = [
-        game.arena.group,
-        game.arenaFloor.mesh,
-        game.ribbons.group,
-        game.highway.mesh,
-        game.dust.points,
-        game.curingaGate.mesh,
-        game.notes.group,
-        game.rings.mesh,
-        game.sparks.points,
-      ].filter(Boolean);
-      const visibility = renderables.map((object) => object.visible);
-      const setVisible = (visible) => renderables.forEach((object) => { object.visible = visible; });
-      const cpuCalibration = () => {
-        const values = [];
-        let sink = 0x12345678;
-        for (let run = 0; run < 5; run++) {
-          const start = performance.now();
-          for (let index = 0; index < 8_000_000; index++) {
-            sink = Math.imul(sink ^ index, 1664525) + 1013904223 | 0;
-          }
-          values.push(performance.now() - start);
-        }
-        globalThis.__PERF_CALIBRATION_SINK__ = sink;
-        values.sort((a, b) => a - b);
-        return values[2];
-      };
-
-      qa.frameCost(15, config.dpr);
-      const calibrationMs = cpuCalibration();
-      const before = game._performanceSnapshot();
-      setVisible(false);
-      qa.frameCost(8, config.dpr);
-      const empty = qa.frameCost(measuredFrames, config.dpr);
-      visibility.forEach((visible, index) => { renderables[index].visible = visible; });
-      qa.frameCost(8, config.dpr);
-      const full = qa.frameCost(measuredFrames, config.dpr);
-      const tick = qa.tickCost(100);
-      const burst = qa.burstStress(measuredFrames, config.dpr);
-      visibility.forEach((visible, index) => { renderables[index].visible = visible; });
-      const after = game._performanceSnapshot();
-
-      return {
-        fixture: config,
-        full,
-        empty,
-        tick,
-        calibrationMs,
-        burst,
-        actualTier: game.perf.tier,
-        before,
-        after,
-      };
-    }, { config: fixture, measuredFrames, sample });
-
-    return { ...measurements, cadence, errors, renderer: measurements.after.renderer };
-  } finally {
-    await page.close();
-  }
-}
-
-function aggregateRuns(runs, bundle) {
-  const grouped = new Map();
-  for (const run of runs) {
-    const values = grouped.get(run.fixture.name) || [];
-    values.push(run);
-    grouped.set(run.fixture.name, values);
-  }
-  const fixtureReports = [];
-  for (const fixture of fixtures) {
-    const values = grouped.get(fixture.name) || [];
-    fixtureReports.push({
-      name: fixture.name,
-      song: fixture.song,
-      difficulty: fixture.difficulty,
-      playStyle: fixture.playStyle,
-      tier: fixture.tier,
-      frameMs: median(values.map((run) => run.full.msPerFrame)),
-      emptyFrameMs: median(values.map((run) => run.empty.msPerFrame)),
-      frameRatio: median(values.map((run) => run.full.msPerFrame / run.empty.msPerFrame)),
-      tickP95Ms: median(values.map((run) => run.tick.p95)),
-      cpuCalibrationMs: median(values.map((run) => run.calibrationMs)),
-      tickCalibrationRatio: median(values.map((run) => run.tick.p95 / run.calibrationMs)),
-      burstIdleMs: median(values.map((run) => run.burst.idleMsPerFrame)),
-      burstMs: median(values.map((run) => run.burst.burstMsPerFrame)),
-      burstOverheadRatio: median(values.map((run) => run.burst.burstMsPerFrame / run.burst.idleMsPerFrame)),
-      frameCalibrationSamples: values.map((run) => +(run.full.msPerFrame / run.calibrationMs).toFixed(4)),
-      burstCalibrationSamples: values.map((run) => +(run.burst.burstMsPerFrame / run.calibrationMs).toFixed(4)),
-      frameCalibrationSpreadPct: +spreadPct(values.map((run) => run.full.msPerFrame / run.calibrationMs)).toFixed(2),
-      burstCalibrationSpreadPct: +spreadPct(values.map((run) => run.burst.burstMsPerFrame / run.calibrationMs)).toFixed(2),
-      cadenceP95Ms: median(values.map((run) => run.cadence?.p95).filter(Number.isFinite)),
-      cadenceJankPct: median(values.map((run) => run.cadence?.over20).filter(Number.isFinite)),
-    });
-  }
-  const fixtureByName = Object.fromEntries(fixtureReports.map((fixture) => [fixture.name, fixture]));
-  const resources = {};
-  for (const key of ['calls', 'triangles', 'programs', 'textures', 'geometries']) {
-    resources[key === 'calls' ? 'drawCalls' : key] = Math.max(...runs.map((run) => run.after.renderer[key] ?? 0));
-  }
-  resources.domNodes = Math.max(...runs.map((run) => run.after.runtime.domNodes));
-  return {
-    metrics: {
-      classicNormalFrameCalibrationRatio: ratio(fixtureByName['classic-normal-high']),
-      classicHardFrameCalibrationRatio: ratio(fixtureByName['classic-hard-high']),
-      percussionHighFrameCalibrationRatio: ratio(fixtureByName['batucada-hard-high']),
-      percussionMediumFrameCalibrationRatio: ratio(fixtureByName['batucada-hard-medium']),
-      burstFrameCalibrationRatio: +median(fixtureReports.map((fixture) => fixture.burstMs / fixture.cpuCalibrationMs)).toFixed(4),
-      tickCalibrationRatio: +median(fixtureReports.map((fixture) => fixture.tickCalibrationRatio)).toFixed(4),
-      bundleBytes: bundle.rawBytes,
-    },
-    resources,
-    fixtures: fixtureReports,
-    cadence: {
-      p95Ms: finiteOrNull(median(fixtureReports.map((fixture) => fixture.cadenceP95Ms).filter(Number.isFinite)), 2),
-      jankPct: finiteOrNull(median(fixtureReports.map((fixture) => fixture.cadenceJankPct).filter(Number.isFinite)), 1),
-      scored: false,
-      collected: cadenceMs > 0,
-    },
-  };
-}
-
-function collectInvariants(runs) {
-  const invariants = [];
-  const add = (name, pass, message) => invariants.push({ name, pass, message });
-  add('browser-errors', runs.every((run) => run.errors.length === 0), runs.flatMap((run) => run.errors).join('; ') || 'No browser errors');
-  add('context-live', runs.every((run) => !run.after.renderer.contextLost), 'WebGL context remained available');
-  add('viewport', runs.every((run) => run.after.renderer.cssWidth === viewport.width
-    && run.after.renderer.cssHeight === viewport.height), `Renderer remained ${viewport.width}x${viewport.height} CSS pixels`);
-  add('pixel-ratio', runs.every((run) => run.full.dpr === run.fixture.dpr), 'Measured at each fixture DPR');
-  add('fixture-mode', runs.every((run) => run.after.game.playStyle === run.fixture.playStyle
-    && run.after.game.difficulty === run.fixture.difficulty
-    && run.actualTier === run.fixture.tier
-    && run.after.renderer.bloom === (run.fixture.tier === 'high')), 'Fixture mode, difficulty, and quality matched');
-  add('resource-stability', runs.every((run) => ['geometries', 'textures', 'programs'].every((key) =>
-    run.before.renderer[key] === run.after.renderer[key])), 'Renderer resource counts stayed stable during each sample');
-  add('finite-measurements', runs.every((run) => [run.full.msPerFrame, run.empty.msPerFrame,
-    run.tick.p95, run.calibrationMs, run.burst.burstMsPerFrame].every((value) => Number.isFinite(value) && value > 0)),
-  'All synchronized measurements were positive and finite');
-  const grouped = groupRuns(runs);
-  add('sample-stability', [...grouped.values()].every((values) => {
-    const frameSpread = spreadPct(values.map((run) => run.full.msPerFrame / run.calibrationMs));
-    const burstSpread = spreadPct(values.map((run) => run.burst.burstMsPerFrame / run.calibrationMs));
-    return frameSpread <= 20 && burstSpread <= 20;
-  }), 'Normalized frame samples stayed within 20% of each other');
-  return invariants;
-}
-
-function measureBundle() {
+function measureBundle(dist) {
   const files = [];
-  for (const relative of ['index.html', ...listFiles(path.join(root, 'dist/assets')).map((file) => path.relative(path.join(root, 'dist'), file))]) {
-    if (!/\.(?:html|js|css)$/.test(relative)) continue;
-    const absolute = path.join(root, 'dist', relative);
-    const data = fs.readFileSync(absolute);
-    files.push({ file: relative, bytes: data.length, gzipBytes: gzipSync(data).length });
+  for (const file of ['index.html', ...fs.readdirSync(path.join(dist, 'assets')).map((name) => `assets/${name}`)]) {
+    if (!/\.(?:html|js|css)$/.test(file)) continue;
+    const data = fs.readFileSync(path.join(dist, file));
+    files.push({ file, bytes: data.length, gzipBytes: gzipSync(data).length });
   }
   return {
     rawBytes: files.reduce((sum, file) => sum + file.bytes, 0),
@@ -373,84 +370,23 @@ function measureBundle() {
   };
 }
 
-function ratio(fixture) {
-  return +(fixture.frameMs / fixture.cpuCalibrationMs).toFixed(4);
-}
-
-function summarizeRun(run) {
-  return {
-    fixture: run.fixture.name,
-    tier: run.fixture.tier,
-    actualTier: run.actualTier,
-    frameMs: run.full.msPerFrame,
-    emptyFrameMs: run.empty.msPerFrame,
-    burstMs: run.burst.burstMsPerFrame,
-    tickP95Ms: run.tick.p95,
-    cpuCalibrationMs: +run.calibrationMs.toFixed(3),
-    frameCalibrationRatio: +(run.full.msPerFrame / run.calibrationMs).toFixed(4),
-    burstCalibrationRatio: +(run.burst.burstMsPerFrame / run.calibrationMs).toFixed(4),
-    errors: run.errors,
-  };
-}
-
-function groupRuns(runs) {
-  const grouped = new Map();
-  for (const run of runs) {
-    const values = grouped.get(run.fixture.name) || [];
-    values.push(run);
-    grouped.set(run.fixture.name, values);
-  }
-  return grouped;
-}
-
-function spreadPct(values) {
-  const finite = values.filter((value) => Number.isFinite(value) && value > 0);
-  if (finite.length < 2) return 0;
-  return ((Math.max(...finite) / Math.min(...finite)) - 1) * 100;
-}
-
-function finiteOrNull(value, digits) {
-  return Number.isFinite(value) ? +value.toFixed(digits) : null;
-}
-
-function listFiles(directory) {
-  if (!fs.existsSync(directory)) return [];
-  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const absolute = path.join(directory, entry.name);
-    return entry.isDirectory() ? listFiles(absolute) : [absolute];
+async function startServer(dist, port) {
+  const url = `http://127.0.0.1:${port}/`;
+  const server = spawn(path.join(root, 'node_modules/.bin/vite'), ['preview', '--outDir', dist, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+    cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
   });
-}
-
-async function startServer(port) {
-  const vite = path.join(root, 'node_modules/.bin/vite');
-  const child = spawn(vite, ['preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
-    cwd: root,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  servers.push(server);
   let output = '';
-  child.stdout.on('data', (chunk) => { output += chunk; });
-  child.stderr.on('data', (chunk) => { output += chunk; });
-  child.unref();
-  try {
-    await waitForServer(`http://127.0.0.1:${port}/`, child);
-  } catch (error) {
-    child.kill('SIGTERM');
-    throw new Error(`${error.message}\n${output}`);
-  }
-  return child;
-}
-
-async function waitForServer(url, child = null) {
+  server.stdout.on('data', (chunk) => { output += chunk; });
+  server.stderr.on('data', (chunk) => { output += chunk; });
   const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    if (child?.exitCode != null) throw new Error(`Preview server exited with ${child.exitCode}`);
+  while (Date.now() < deadline && server.exitCode == null) {
     try {
-      const response = await fetch(url);
-      if (response.ok) return;
+      if ((await fetch(url)).ok) return url;
     } catch { /* still starting */ }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error(`Timed out waiting for ${url}`);
+  throw new Error(`Preview server did not start on ${url}\n${output}`);
 }
 
 function classifyRenderer(renderer = '') {
@@ -459,9 +395,11 @@ function classifyRenderer(renderer = '') {
   return String(renderer || 'unknown').replace(/\s+/g, ' ').slice(0, 80);
 }
 
-function git(arguments_) {
-  return execFileSync('git', arguments_, { cwd: root, encoding: 'utf8' }).trim();
+function git(args) {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
+
+function round(value) { return +value.toFixed(4); }
 
 function positiveInt(value, fallback) {
   const parsed = Number.parseInt(value, 10);
