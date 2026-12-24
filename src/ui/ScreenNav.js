@@ -29,7 +29,8 @@ export function createScreenNavigator({ screens, getGame, onLeaveCalibrate }) {
   function focusFirstControl(screenId = visibleScreen()) {
     const controls = controlsFor(screenId);
     if (controls.length && !controls.includes(document.activeElement)) {
-      controls[0].focus({ preventScroll: true });
+      const first = controls.find((el) => 'first' in el.dataset) || controls[0];
+      first.focus({ preventScroll: true });
     }
   }
 

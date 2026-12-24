@@ -274,47 +274,50 @@
 
   <!-- ============ RESULTS ============ -->
   <div id="results" class="screen results hidden">
-    <div class="res-card">
+    <div class="res-hero">
       <div class="res-rank" id="res-rank">10.0</div>
       <h3 id="res-title">FEZ HISTÓRIA</h3>
       <div class="res-song" id="res-song"></div>
-      <div class="res-score" id="res-score">0</div>
-      <div class="res-grid">
+    </div>
+    <div class="res-card">
+      <div class="res-score" id="res-score" role="group" aria-label="PONTOS" data-i18n-aria="hud.points">0</div>
+      <div class="res-grid" id="res-grid">
         <div><b id="res-perfect">0</b><span data-i18n="results.perfect">PERFEITO</span></div>
         <div><b id="res-great">0</b><span data-i18n="results.great">BOM</span></div>
         <div><b id="res-good">0</b><span data-i18n="results.good">QUASE</span></div>
         <div><b id="res-miss">0</b><span data-i18n="results.miss">ERROU</span></div>
       </div>
-      <div class="res-line"><span data-i18n="results.maxCombo">COMBO MÁXIMO</span><b id="res-combo">0</b></div>
-      <div class="res-line"><span data-i18n="results.accuracy">PRECISÃO</span><b id="res-acc">0%</b></div>
-      <div class="res-line"><span data-i18n="results.finalCrowd">GALERA FINAL</span><b id="res-galera">0%</b></div>
-      <div class="res-line"><span data-i18n="results.wildcards">CURINGAS NA DEIXA</span><b id="res-curinga">0</b></div>
-      <div class="res-line"><span data-i18n="results.strays">TOQUES ERRADOS</span><b id="res-stray">0</b></div>
-      <div class="res-line"><span data-i18n="results.difficulty">DIFICULDADE</span><b id="res-diff">NORMAL</b></div>
-      <div class="res-line"><span data-i18n="results.playStyle">MODO</span><b id="res-style">CLÁSSICO</b></div>
-
+      <div class="res-stats">
+        <div><b id="res-combo">0</b><span data-i18n="results.maxCombo">COMBO MÁXIMO</span></div>
+        <div><b id="res-acc">0%</b><span data-i18n="results.accuracy">PRECISÃO</span></div>
+        <div><b id="res-galera">0%</b><span data-i18n="results.finalCrowd">GALERA FINAL</span></div>
+      </div>
+      <div class="res-share">
+        <button class="solid-btn res-share-btn" id="btn-share-result" disabled>
+          <span class="share-icon" aria-hidden="true"></span>
+          <span id="share-result-label" data-i18n="share.button">COMPARTILHAR RESULTADO</span>
+        </button>
+        <div class="res-share-status" id="share-result-status" aria-live="polite"></div>
+      </div>
+      <div class="res-rows">
+        <div class="res-line"><span data-i18n="results.wildcards">CURINGAS NA DEIXA</span><b id="res-curinga">0</b></div>
+        <div class="res-line"><span data-i18n="results.difficulty">DIFICULDADE</span><b id="res-diff">NORMAL</b></div>
+        <div class="res-line"><span data-i18n="results.strays">TOQUES ERRADOS</span><b id="res-stray">0</b></div>
+        <div class="res-line"><span data-i18n="results.playStyle">MODO</span><b id="res-style">CLÁSSICO</b></div>
+      </div>
       <div class="res-timing" id="res-timing">
         <div class="res-timing-head">
           <span data-i18n="results.timing">PRECISÃO DE TEMPO</span>
           <b id="res-spread">—</b>
         </div>
-        <canvas id="res-hist" width="720" height="150"></canvas>
+        <canvas id="res-hist" width="720" height="168"></canvas>
         <div class="res-hint" id="res-hint"></div>
         <button class="ghost-btn res-calib" id="res-calib" hidden data-i18n="results.applyOffset">APLICAR OFFSET</button>
       </div>
-
-      <div class="res-share">
-        <button class="solid-btn res-share-btn" id="btn-share-result" disabled>
-          <span class="share-icon" aria-hidden="true">↗</span>
-          <span id="share-result-label" data-i18n="share.button">COMPARTILHAR RESULTADO</span>
-        </button>
-        <div class="res-share-status" id="share-result-status" aria-live="polite"></div>
-      </div>
-
-      <div class="res-actions">
-        <button class="solid-btn" id="btn-again" data-i18n="results.again">DE NOVO</button>
-        <button class="ghost-btn" id="btn-menu" data-i18n="results.menu">MENU</button>
-      </div>
+    </div>
+    <div class="res-actions" id="res-actions">
+      <button class="solid-btn" id="btn-again" data-first data-i18n="results.again">DE NOVO</button>
+      <button class="ghost-btn" id="btn-menu" data-i18n="results.menu">MENU</button>
     </div>
   </div>
 

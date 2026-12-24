@@ -128,6 +128,8 @@ const PLATES = {
   '--panel': plateSVG(['#221722', '#120c16', '#0a070d'], GOLD, '#ffce4d', 0.96),
   '--frame-g': plateSVG(['#000', '#000'], GOLD, '#ffe6a0', 0),
   '--frame-c': plateSVG(['#000', '#000'], SILVER, '#dfe9ff', 0),
+  '--card-g': plateSVG(['#fffaf0', '#f0ddbd'], GOLD, '#b4531a'),
+  '--card-c': plateSVG(['#ffffff', '#cfdff5'], SILVER, '#1462e6'),
   '--key-gold': plateSVG(['#fff0b4', '#ffce4d', '#eba32a'], ['#fff8dc', '#ffe08a', '#a8661a'], '#fff'),
 };
 

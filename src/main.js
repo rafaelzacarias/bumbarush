@@ -772,6 +772,17 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
       + (chart.vocals ? `<span>${t('songs.voice', { names: chart.vocals })}</span>` : '')
       + (chart.credits ? `<span>${t('songs.composition', { names: chart.credits })}</span>` : '')
     : '';
+  const cold = failed || r.rank === '9.0';
+  $('results').classList.toggle('cold', cold);
+  $('results').classList.toggle('perfect', !cold && r.rank === '10.0');
+  $('res-actions').dataset.cheer = cold ? t('results.cheer') : '';
+  // Where each judgement ends along the bar under the tiles.
+  const judged = Math.max(1, scoring.counts.reduce((sum, count) => sum + count, 0));
+  let end = 0;
+  scoring.counts.slice(0, 3).forEach((count, i) => {
+    end += (count / judged) * 100;
+    $('res-grid').style.setProperty(`--j${i}`, `${end.toFixed(1)}%`);
+  });
   $('res-score').textContent = scoring.score.toLocaleString(locale());
   $('res-perfect').textContent = scoring.counts[0];
   $('res-great').textContent = scoring.counts[1];
@@ -788,8 +799,11 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   // the same difficulty, so the number above never appears without this label.
   $('res-diff').textContent = t(chart?.difficulty === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
   $('res-style').textContent = playStyleLabel(game.playStyle, chart?.side || game.side);
-  drawTimingReport(scoring, settings, game);
-  setTimeout(() => show('results'), failed ? 250 : 900);
+  setTimeout(() => {
+    show('results');
+    $('results').scrollTop = 0;
+    drawTimingReport(scoring, settings, game);   // needs the canvas laid out to draw at its real width
+  }, failed ? 250 : 900);
 });
 
 $('btn-share-result').addEventListener('click', async () => {
