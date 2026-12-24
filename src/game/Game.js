@@ -106,8 +106,8 @@ const HIT_LAYER = 0.34;
 const GOLD = new THREE.Color(1.0, 0.70, 0.20);
 /** Fireworks open behind the boi, in front of the far stand. */
 const SKY_Z = -96;
-/** The show goes on this long after the last beat, behind the results; then the loop stops. */
-const ENCORE_S = 6;
+/** The scene runs on this long after the last beat. By then the results cover it and the loop stops. */
+const ENCORE_S = 3.2;
 
 /**
  * The fallback drum for a lane, and the parts of a hit that are not a voice.
@@ -483,6 +483,9 @@ export class Game {
       });
     }
   }
+
+  /** How long the finale deserves the screen to itself before the results come in. */
+  get finaleMs() { return this._calm ? 900 : 2200; }
 
   /** The last beat has rung: a volley over the arena and paper over everyone. */
   _finale() {

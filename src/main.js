@@ -803,7 +803,7 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
     show('results');
     $('results').scrollTop = 0;
     drawTimingReport(scoring, settings, game);   // needs the canvas laid out to draw at its real width
-  }, failed ? 250 : 900);
+  }, failed ? 250 : game.finaleMs);
 });
 
 $('btn-share-result').addEventListener('click', async () => {
