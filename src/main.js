@@ -64,6 +64,7 @@ async function boot() {
   const status = $('load-status');
   const step = (p, text) => {
     fill.style.transform = `scaleX(${clamp(p, 0, 1)})`;
+    $('loading').style.setProperty('--p', p);   // the bois light up as the show gets ready
     if (text) status.textContent = text;
   };
 
@@ -494,7 +495,6 @@ function updateSongLoading(value, key = null, reset = false) {
 
 function beginSongLoading(song) {
   game.setSide(song.side);
-  $('song-load-emblem').textContent = song.side === 'caprichoso' ? '★' : '♥';
   $('song-load-title').textContent = song.title;
   $('song-load-boi').textContent = song.side === 'caprichoso' ? 'CAPRICHOSO' : 'GARANTIDO';
   $('song-load-diff').textContent = t(diffOf(song) === 'hard' ? 'difficulty.hard' : 'difficulty.normal');

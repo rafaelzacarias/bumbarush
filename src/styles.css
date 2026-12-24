@@ -65,7 +65,7 @@
   --side-deep: var(--red-3);
   --side-glow: rgba(255, 45, 62, 0.55);
   --boi: var(--boi-g); --fans: var(--fans-g); --emblem: var(--emblem-g); --frame: var(--frame-g);
-  --rival: var(--boi-c); --weft: var(--band-g); --jury: var(--card-g); --field: #a80d23; --field-2: #5c0615; --night: #1d0308;
+  --rival: var(--boi-c); --weft: var(--band-g); --jury: var(--card-g); --arch: var(--arch-g); --field: #a80d23; --field-2: #5c0615; --night: #1d0308;
   /* Red lacquer and gold. */
   --trim: #ffd98a;
   --enamel: linear-gradient(180deg, #ff5a55 0%, #d41a2c 14%, #a30c1e 56%, #6d0714 100%);
@@ -79,7 +79,7 @@ body[data-side="caprichoso"], .side-caprichoso {
   --side-deep: var(--blue-3);
   --side-glow: rgba(46, 168, 255, 0.55);
   --boi: var(--boi-c); --fans: var(--fans-c); --emblem: var(--emblem-c); --frame: var(--frame-c);
-  --rival: var(--boi-g); --weft: var(--band-c); --jury: var(--card-c); --field: #0a4d9f; --field-2: #052a5c; --night: #020d22;
+  --rival: var(--boi-g); --weft: var(--band-c); --jury: var(--card-c); --arch: var(--arch-c); --field: #0a4d9f; --field-2: #052a5c; --night: #020d22;
   /* Blue enamel cut like glass, and silver. */
   --trim: #cfe2ff;
   --enamel: linear-gradient(112deg, #0f56ad 0 34%, #2f8fe8 34.5% 47%, #0d4a98 47.5% 74%, #0a3470 100%);
@@ -179,108 +179,151 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
 .screen > * { flex-shrink: 0; }
 @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
 
-/* ---- Loading ---- */
-.loading { background: #05040a; }
-.load-inner { text-align: center; width: min(420px, 88vw); }
-.load-brand {
-  font-family: var(--hud-font);
-  font-size: clamp(24px, 7.2vw, 44px);
-  letter-spacing: .04em;
-  display: flex; gap: .3em; justify-content: center; align-items: baseline;
-  flex-wrap: wrap;
+/* ============================ LOADING ============================
+   Both bois wait in the dark under the arch; --p (0..1, set by boot) brings up their lights. */
+.loading {
+  --head: min(47vw, 25vh); --p: .6;
+  overflow: clip;
+  background:
+    linear-gradient(transparent 52%, #07040a 80%),
+    conic-gradient(from 146deg at 16% -8%, transparent, rgba(255,150,110,.3) 7deg 19deg, transparent 26deg),
+    conic-gradient(from 188deg at 84% -8%, transparent, rgba(140,215,255,.3) 7deg 19deg, transparent 26deg),
+    radial-gradient(circle at 12% 38%, #a80d23, transparent 74vmin),
+    radial-gradient(circle at 88% 38%, #0b55ad, transparent 74vmin), #07040a;
 }
-.brand-red  { color: #ff2d3e; text-shadow: 0 0 24px rgba(255,45,62,.75); font-weight: 800; }
-.brand-blue { color: #35b6ff; text-shadow: 0 0 24px rgba(53,182,255,.75); font-weight: 800; }
-.brand-x    { color: #fff; opacity: .55; font-size: .7em; }
-.load-sub { margin-top: 6px; font-size: 11px; letter-spacing: .42em; opacity: .5; }
+.load-inner {
+  position: relative; z-index: 1;
+  display: grid; justify-items: center;
+  width: min(400px, 100%); padding-top: calc(var(--head) * .96); text-align: center;
+}
+.load-inner::before, .load-inner::after, .load-sub::before, .load-box::before {
+  content: ""; position: absolute; left: 50%; background: center / contain no-repeat;
+}
+.load-inner::before, .load-inner::after {
+  z-index: -1; top: 0; width: var(--head); aspect-ratio: 320 / 354; margin-left: calc(var(--head) * -1.03);
+  background-image: var(--boi-g); --lean: 4deg;
+  transform-origin: 50% 88%;
+  animation: boiNod 2.5s ease-in-out infinite alternate;
+}
+.load-inner::after { margin-left: calc(var(--head) * .03); background-image: var(--boi-c); --lean: -4deg; animation-delay: -1.25s; }
+.load-inner::before, .load-inner::after, .load-sub::before { opacity: calc(.2 + var(--p) * .8); transition: opacity .3s linear; }
+/* Feathers and arch hang from the first unmoved boxes, so they stay behind both bois. */
+.load-sub::before {
+  z-index: -2; top: calc(var(--head) * .08); width: calc(var(--head) * 2.76); height: calc(var(--head) * .92); margin-left: calc(var(--head) * -1.38);
+  background: var(--fans-g) 0 0 / 62.4% auto no-repeat, var(--fans-c) 100% 0 / 62.4% auto no-repeat;
+}
+.loading .load-box::before {
+  z-index: -3; top: calc(var(--head) * -.62); width: calc(var(--head) * 2.9); height: calc(var(--head) * 1.45); margin-left: calc(var(--head) * -1.45);
+  background: var(--arch-g) 50% 0 / 100% auto no-repeat; opacity: .85;
+}
+.load-sub { margin-top: 20px; font-size: 13px; line-height: 1; color: rgba(246,242,234,.8); }
+.brand-red { color: #ff7079; }
+.brand-blue { color: #63bdff; }
+/* Progress is the HUD's woven band again, lit from left to right. */
+.load-box {
+  display: grid; grid-template-columns: 1fr auto; gap: 9px 12px; align-items: baseline;
+  width: 100%; margin-top: 24px; padding: 13px 17px 15px;
+  border: 1px solid transparent; border-image: var(--plate) 14 fill / 14px;
+  font-size: 12px; line-height: 1.2; text-align: left; color: var(--paper);
+}
+.loading .load-box { border-image-source: var(--panel); }
 .load-bar {
-  margin: 26px auto 10px; width: 100%; height: 4px; border-radius: 4px;
-  background: rgba(255,255,255,.09); overflow: hidden;
+  grid-column: 1 / -1; height: 14px; overflow: hidden;
+  background: rgba(255,255,255,.2);
+  -webkit-mask: var(--weave) 0 0 / 32px 14px round; mask: var(--weave) 0 0 / 32px 14px round;
 }
 .load-bar > i {
-  display: block; height: 100%; width: 100%;
-  transform: scaleX(0); transform-origin: left;
-  background: linear-gradient(90deg, #ff2d3e, #ffce4d 50%, #35b6ff);
-  transition: transform .25s ease;
+  display: block; height: 100%; transform: scaleX(0); transform-origin: left;
+  background: linear-gradient(90deg, var(--side-1), var(--gold) 60%);
+  transition: transform .25s ease-out;
 }
-.load-status { font-size: 12px; opacity: .45; letter-spacing: .08em; min-height: 16px; }
+.loading .load-bar > i { background: linear-gradient(90deg, #ff2d3e, #ffce4d 50%, #35b6ff); }
+.song-load-count { font-size: 17px; line-height: 1; color: var(--gold); }
 
-/* ---- Song launch -------------------------------------------------------- */
+/* ============================ SONG LAUNCH ============================
+   The run's own composition: the boi at the end of the road, under the arch. */
 .song-loading {
-  overflow: hidden;
+  --head: min(60vw, 30vh); --horizon: 45vh; --cx: 50vw;
+  padding: 0; overflow: clip;
   background:
-    radial-gradient(65% 42% at 50% 42%, var(--side-glow), transparent 72%),
-    linear-gradient(180deg, var(--side-deep), #05040a 58%, #020207);
+    radial-gradient(circle, rgba(255,120,110,.6) 0 1.2px, transparent 1.8px) 0 0 / 9px 8px,
+    linear-gradient(90deg, #4d0714, var(--night) 42% 58%, #06285a);
 }
-.song-loading::before,
-.song-loading::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-}
+.song-loading::before, .song-loading::after { content: ""; position: absolute; left: 0; right: 0; }
+/* The sky covers the stands down to the horizon. */
 .song-loading::before {
-  opacity: .22;
-  background: repeating-linear-gradient(90deg, transparent 0 47px, rgba(255,255,255,.12) 48px 49px);
-  mask-image: linear-gradient(to bottom, #000, transparent 58%);
+  top: 0; height: var(--horizon);
+  background:
+    var(--arch) calc(var(--cx) - var(--head) * 1.22) 100% / calc(var(--head) * 2.44) auto no-repeat,
+    radial-gradient(circle at var(--cx) 92%, var(--side-1), transparent calc(var(--head) * 1.1)), linear-gradient(var(--night), var(--field-2));
+  background-position-y: calc(var(--horizon) - var(--head) * 1.42), 0, 0;
 }
-.song-loading::after {
-  background: radial-gradient(circle at 50% 44%, transparent 0 20%, rgba(2,2,7,.86) 78%);
+.song-loading::after { top: calc(var(--horizon) - 4vh); bottom: 0; background: linear-gradient(transparent, rgba(7,4,10,.55) 22%, rgba(7,4,10,.86) 60%, #07040a); }
+.song-load-rig { position: absolute; inset: 0; overflow: hidden; perspective: 60vh; perspective-origin: var(--cx) var(--horizon); }
+.song-load-rig i { position: absolute; left: var(--cx); }
+.song-load-rig i:first-child {
+  top: var(--horizon); width: 26vmin; height: 90vh; margin-left: -13vmin;
+  transform-origin: 50% 0; transform: rotateX(75deg);
+  border: solid var(--trim); border-width: 0 1px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(25% - .5px), var(--trim) calc(25% - .5px) 25%),
+    repeating-linear-gradient(var(--side-1) 0 .5px, transparent .5px 6vh), var(--field-2);
+  animation: roadRun 1.3s linear infinite;
 }
-.song-load-rig {
-  position: absolute; inset: 0; overflow: hidden; opacity: .32;
-  perspective: 520px; transform-style: preserve-3d;
+@keyframes roadRun { from { transform: rotateX(75deg) translateY(-6vh); } }
+.song-load-rig i:not(:first-child) {
+  top: -8vh; width: 34vmin; height: calc(var(--horizon) + 14vh); margin-left: -17vmin;
+  transform-origin: 50% 0; opacity: .34;
+  background: linear-gradient(#fff, var(--side-2) 30%, transparent 92%);
+  clip-path: polygon(47% 0, 53% 0, 100% 100%, 0 100%);
+  animation: beamSwing 2.6s ease-in-out infinite alternate;
 }
-.song-load-rig i {
-  position: absolute; left: 50%; top: 44%; width: 130vw; height: 2px;
-  transform-origin: 0 50%; background: linear-gradient(90deg, var(--side-1), rgba(255,255,255,.6), transparent 72%);
-  box-shadow: 0 0 14px var(--side-glow);
-}
-.song-load-rig i:nth-child(1) { transform: rotate(-68deg); }
-.song-load-rig i:nth-child(2) { transform: rotate(-34deg); }
-.song-load-rig i:nth-child(3) { transform: rotate(0deg); }
-.song-load-rig i:nth-child(4) { transform: rotate(34deg); }
-.song-load-rig i:nth-child(5) { transform: rotate(68deg); }
+.song-load-rig i:nth-child(2) { --a: -34deg; left: calc(var(--cx) + 30vmin); }
+.song-load-rig i:nth-child(3) { --a: 34deg; left: calc(var(--cx) - 30vmin); animation-delay: -1.3s; }
+.song-load-rig i:nth-child(4) { --a: 14deg; left: calc(var(--cx) + 48vmin); animation-delay: -.7s; }
+.song-load-rig i:nth-child(5) { --a: -14deg; left: calc(var(--cx) - 48vmin); animation-delay: -2s; }
+@keyframes beamSwing { from { transform: rotate(calc(var(--a) - 7deg)); } to { transform: rotate(calc(var(--a) + 7deg)); } }
+
 .song-load-inner {
-  position: relative; z-index: 1; width: min(520px, 90vw);
-  display: grid; justify-items: center; text-align: center;
+  position: absolute; z-index: 1; inset: 0;
+  display: grid; grid-template: auto auto 1fr / minmax(0, 1fr); justify-items: center;
+  padding: calc(var(--horizon) + 2vh) 16px calc(var(--safe-b) + 7vh); text-align: center;
 }
-.song-load-kicker { color: var(--gold); font-size: 12px; opacity: .82; }
+.song-load-inner > * { max-width: 430px; }
+.song-load-kicker { position: absolute; top: calc(var(--safe-t) + 2.2vh); color: var(--gold); font-size: 14px; line-height: 1; text-shadow: 0 1px 0 #07060b, 0 0 6px #07060b; }
+/* QA tools write a glyph in here, hence no font size. */
 .song-load-emblem {
-  margin-top: 22px; color: var(--side-1); font: 800 clamp(100px, 32vw, 160px)/.85 var(--ui-font);
-  filter: drop-shadow(0 0 30px var(--side-glow));
-  animation: songLoadPulse 1.05s ease-in-out infinite alternate;
+  position: absolute; left: var(--cx); top: calc(var(--horizon) - var(--head) * 1.02); width: var(--head); aspect-ratio: 320 / 354; margin-left: calc(var(--head) * -.5);
+  font-size: 0; transform-origin: 50% 88%;
+  animation: boiArrive .7s cubic-bezier(.2,1.1,.3,1) both;
 }
-.song-load-beat { position: absolute; top: 70px; width: 210px; height: 210px; pointer-events: none; }
-.song-load-beat i {
-  position: absolute; inset: 0; border: 2px solid var(--side-1); border-radius: 50%; opacity: 0;
-  animation: songLoadRing 2.1s ease-out infinite;
+@keyframes boiArrive { from { transform: translateY(26%) scale(.3); opacity: 0; } 30% { opacity: 1; } }
+.song-load-emblem::before, .song-load-emblem::after { content: ""; position: absolute; background: center / contain no-repeat; }
+.song-load-emblem::before { left: -45%; top: 5%; width: 190%; aspect-ratio: 400 / 214; background-image: var(--fans); transform-origin: 50% 95%; animation: fanSway 2.4s ease-in-out infinite alternate; }
+.song-load-emblem::after { inset: 0; background-image: var(--boi); --lean: -3deg; transform-origin: 50% 88%; animation: boiNod 1.25s ease-in-out infinite alternate; }
+.song-load-title { --cut: var(--side-1); margin-top: 3.4vh; color: var(--paper); font-size: min(9.3vw, 6vh); font-weight: 400; line-height: 1.06; overflow-wrap: break-word; }
+.song-load-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 2.6vh; }
+.song-load-meta span {
+  padding: 7px 12px 6px; font-size: 12px; line-height: 1; color: #fff; background: rgba(255,255,255,.13);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
 }
-.song-load-beat i:nth-child(2) { animation-delay: .7s; }
-.song-load-beat i:nth-child(3) { animation-delay: 1.4s; }
-.song-load-title {
-  max-width: 100%; margin-top: 28px; color: var(--paper);
-  font: 400 clamp(27px, 8vw, 48px)/1.04 var(--hud-font);
-  overflow-wrap: anywhere; text-shadow: 0 4px 20px #000;
-}
-.song-load-meta {
-  display: flex; gap: 10px; align-items: center; margin-top: 12px;
-  color: var(--side-2); font-size: 11px; opacity: .8;
-}
-.song-load-meta b { color: #fff; opacity: .4; }
-.song-load-progress {
-  width: 100%; height: 5px; margin-top: 40px; overflow: hidden; border-radius: 5px;
-  background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
-}
-.song-load-progress > i {
-  display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left;
-  background: linear-gradient(90deg, var(--side-1), var(--side-2), var(--gold));
-  box-shadow: 0 0 18px var(--side-glow); transition: transform .24s ease-out;
-}
-.song-load-status { margin-top: 14px; min-height: 18px; font-size: 11px; opacity: .62; }
-.song-load-count { margin-top: 5px; color: var(--gold); font: 400 15px/1 var(--hud-font); opacity: .82; }
-@keyframes songLoadPulse { from { transform: scale(.94); opacity: .74 } to { transform: scale(1.04); opacity: 1 } }
-@keyframes songLoadRing { 0% { transform: scale(.36); opacity: .7 } 75%, 100% { transform: scale(1.28); opacity: 0 } }
-@media (prefers-reduced-motion: reduce) {
-  .song-load-emblem, .song-load-beat i { animation: none; }
-  .song-load-beat i:first-child { transform: scale(.9); opacity: .32; }
+.song-load-meta span:first-child { background: var(--enamel); }
+.song-loading .load-box { align-self: end; }
+
+@media (min-aspect-ratio: 1/1) {
+  .loading { --head: min(24vw, 42vh); }
+  .loading .load-box { margin-top: 12px; }
+  .loading .load-sub { margin-top: 14px; }
+  .loading .master-title { font-size: min(6.4vw, 13.5vh); }
+  .loading .master-title span { display: inline; }
+  .song-loading { --head: min(27vw, 52vh); --horizon: 66vh; --cx: 26vw; }
+  .song-load-inner { grid-template-rows: none; justify-items: start; align-content: center; padding: 0 5vw 0 50vw; text-align: left; }
+  .song-loading .load-box { margin-top: 5vh; }
+  .song-load-inner .song-load-kicker { position: static; }
+  .song-load-inner > * { max-width: 520px; }
+  .song-load-meta { justify-content: flex-start; }
+  .song-load-title { font-size: min(4.5vw, 13vh, 47px); }
+  .song-loading::after { inset: 0; background: linear-gradient(90deg, transparent 26vw, rgba(7,4,10,.9) 50vw); }
 }
 
 /* ============================ TITLE ============================
@@ -415,7 +458,7 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 .master-title { font-size: min(19vw, 8.7vh); line-height: .83; font-weight: 400; transform: rotate(-3deg); }
 .master-title span { display: block; color: var(--paper); }
 /* Painted lettering: ink outline, a cut of the boi's colour, ink again. */
-.master-title span, .song-head-title, .res-hero h3 {
+.master-title span, .song-head-title, .song-load-title, .res-hero h3 {
   text-shadow:
     .025em 0 0 #07060b, -.025em 0 0 #07060b, 0 -.03em 0 #07060b, .02em .02em 0 #07060b, -.02em .02em 0 #07060b,
     0 .05em 0 var(--cut), .02em .06em 0 var(--cut), -.02em .06em 0 var(--cut), 0 .08em 0 var(--cut),
@@ -1457,6 +1500,7 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .side-card::before, .side-emblem { animation: none; transition: none; }
   .side-emblem { transform: rotate(var(--lean)); }
+  .load-inner::before, .load-inner::after, .song-load-rig i, .song-load-emblem, .song-load-emblem::before, .song-load-emblem::after,
   .songs-head::before, .songs-head::after, .song-card,
   .res-hero::before, .res-hero::after, .res-hero > *, .res-card > *, .res-actions { animation: none; }
   .combo-stack.pop-a, .combo-stack.pop-b, .curinga-pad.fired { animation: none; }
@@ -1483,7 +1527,7 @@ body[data-play-style="bateria"] .hud:not(.hidden) .bateria-zones { opacity: 1; }
    the wobble built in, and the wide tracking made it look spaced out rather
    than hand-lettered. */
 .master-title,
-.load-sub, .load-status, .song-load-kicker, .song-load-meta, .song-load-status, .song-load-count,
+.load-sub, .load-box, .song-load-kicker, .song-load-title, .song-load-meta,
 .menu-tag, .menu-note, .side-picker::after, .dock-btn, .lang-label, .lang-btn,
 .side-card .side-name, .side-card .side-band,
 .song-head-title, .diff-btn, .song-card,
