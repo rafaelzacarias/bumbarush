@@ -20,7 +20,7 @@ is required. Optional analytics are the only configured external service.
 
 | Area | Main modules | Responsibility |
 | --- | --- | --- |
-| App shell & screens | [main.js](../src/main.js), [ScreenNav.js](../src/ui/ScreenNav.js), [index.html](../index.html), [styles.css](../src/styles.css) | Boot sequence, song/difficulty/style selection, settings controls, screen transitions, and keyboard/gamepad focus navigation. |
+| App shell & screens | [main.js](../src/main.js), [ScreenNav.js](../src/ui/ScreenNav.js), [BoiArt.js](../src/ui/BoiArt.js), [index.html](../index.html), [styles.css](../src/styles.css) | Boot sequence, song/difficulty/style selection, settings controls, screen transitions, and keyboard/gamepad focus navigation. `BoiArt.js` draws the bois, emblems, plaques, and icons as SVG and installs them once as CSS custom properties, so menu art adds no DOM nodes; the share card and the app icon reuse it. |
 | Chart loading | [ChartLoader.js](../src/charts/ChartLoader.js) | Piece-wise tempo maps (`TempoMap`), pattern expansion, beat-to-second conversion, lyric line assembly, and playability validation. |
 | Gameplay | [Game.js](../src/game/Game.js), [Judge.js](../src/game/Judge.js), [Scoring.js](../src/game/Scoring.js), [Curinga.js](../src/game/Curinga.js), [Haptics.js](../src/game/Haptics.js) | Run state machine, hit windows & thumb assist, score/combo/Galera meter, Curinga wildcard cues & flourishes, and device/gamepad haptics. |
 | Audio | [AudioEngine.js](../src/audio/AudioEngine.js), [Conductor.js](../src/audio/Conductor.js), [MusicDirector.js](../src/audio/MusicDirector.js), [dsp.js](../src/audio/dsp.js) | Web Audio mix graph, stem streaming, PLL audio-clock synchronization, section transition cues, and procedural percussion synthesis. |
