@@ -187,21 +187,21 @@ export const iconSVG = (name) => `<svg xmlns="http://www.w3.org/2000/svg" viewBo
 /** SVG markup as an image source, for <img>, canvas and CSS alike. */
 export const svgURI = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 
-/**
- * Hand the art to the stylesheet as custom properties. It costs no DOM nodes: screens
- * paint with background-image and mask, and `--boi`, `--fans`, `--emblem` follow the side.
- */
-export function installBoiArt(root = document.documentElement) {
-  const put = (name, svg) => root.style.setProperty(name, `url("${svgURI(svg)}")`);
+/** All the art as custom properties of the menu screens, for background-image and mask. */
+export function boiArtCSS() {
+  const art = { ...PLATES, '--band': weave(RED_WEAVE, BLUE_WEAVE), '--arch-g': archSVG('#9a5a24', '#ffe9b0'), '--arch-c': archSVG('#4f78b8', '#d8f3ff') };
   for (const [side, k] of [['garantido', 'g'], ['caprichoso', 'c']]) {
-    put(`--boi-${k}`, boiHeadSVG(side));
-    put(`--fans-${k}`, fanSVG(side));
-    put(`--emblem-${k}`, emblemSVG(side));
-    put(`--band-${k}`, bandSVG(side));
+    Object.assign(art, {
+      [`--boi-${k}`]: boiHeadSVG(side), [`--fans-${k}`]: fanSVG(side), [`--emblem-${k}`]: emblemSVG(side), [`--band-${k}`]: bandSVG(side),
+    });
   }
-  for (const name of Object.keys(ICONS)) put(`--ic-${name}`, iconSVG(name));
-  for (const name of Object.keys(PLATES)) put(name, PLATES[name]);
-  put('--arch-g', archSVG('#9a5a24', '#ffe9b0'));
-  put('--arch-c', archSVG('#4f78b8', '#d8f3ff'));
-  put('--band', weave(RED_WEAVE, BLUE_WEAVE));
+  for (const name of Object.keys(ICONS)) art[`--ic-${name}`] = iconSVG(name);
+  return `.screen{${Object.entries(art).map(([name, svg]) => `${name}:url("${svgURI(svg)}")`).join(';')}}`;
+}
+
+/** Costs the document one <style>, however many screens paint with it. */
+export function installBoiArt() {
+  const sheet = document.createElement('style');
+  sheet.textContent = boiArtCSS();
+  document.head.append(sheet);
 }

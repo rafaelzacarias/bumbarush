@@ -46,17 +46,12 @@
   font-display: swap;
 }
 
-/* Each boi's materials. The title shows both at once, so its halves carry their own set.
-   The art itself (--boi-g, --fans-c, --ic-tap…) is installed by BoiArt.js. */
+/* Each boi's materials. The title shows both at once, so its halves carry their own set. */
 :root, .side-garantido {
   --side-1: var(--red-1);
   --side-2: var(--red-2);
   --side-deep: var(--red-3);
   --side-glow: rgba(255, 45, 62, 0.55);
-  --boi: var(--boi-g); --fans: var(--fans-g); --emblem: var(--emblem-g); --frame: var(--frame-g);
-  --rival: var(--boi-c); --weft: var(--band-g); --jury: var(--card-g); --arch: var(--arch-g); --veil: rgba(38,4,10,.8); --floor: #12040a; --field: #a80d23; --field-2: #5c0615; --night: #1d0308;
-  --lacquer: linear-gradient(rgba(6,8,18,.32), rgba(6,8,18,.32)), var(--enamel);   /* enamel under small text */
-  --mark: #dc1228;
   /* Red lacquer and gold. */
   --trim: #ffd98a;
   --enamel: linear-gradient(180deg, #ff5a55 0%, #d41a2c 14%, #a30c1e 56%, #6d0714 100%);
@@ -69,15 +64,25 @@ body[data-side="caprichoso"], .side-caprichoso {
   --side-2: #8ef1ff;
   --side-deep: var(--blue-3);
   --side-glow: rgba(46, 168, 255, 0.55);
-  --boi: var(--boi-c); --fans: var(--fans-c); --emblem: var(--emblem-c); --frame: var(--frame-c);
-  --rival: var(--boi-g); --weft: var(--band-c); --jury: var(--card-c); --arch: var(--arch-c); --veil: rgba(3,16,42,.8); --floor: #040c20; --field: #0a4d9f; --field-2: #052a5c; --night: #020d22;
-  --lacquer: linear-gradient(rgba(6,8,18,.32), rgba(6,8,18,.32)), var(--enamel);
-  --mark: #1462e6;
   /* Blue enamel cut like glass, and silver. */
   --trim: #cfe2ff;
   --enamel: linear-gradient(112deg, #0f56ad 0 34%, #2f8fe8 34.5% 47%, #0d4a98 47.5% 74%, #0a3470 100%);
   --plate: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' width='48' height='48'%3E%3ClinearGradient id='f' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230d3263'/%3E%3Cstop offset='0.35' stop-color='%2307193a'/%3E%3Cstop offset='1' stop-color='%23040c20'/%3E%3C/linearGradient%3E%3ClinearGradient id='t' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f4f9ff'/%3E%3Cstop offset='0.5' stop-color='%239dbdea'/%3E%3Cstop offset='1' stop-color='%234d6fa6'/%3E%3C/linearGradient%3E%3Cpath d='M9 .75H39L47.25 9V39L39 47.25H9L.75 39V9Z' fill='url(%23f)' fill-opacity='0.95' stroke='url(%23t)' stroke-width='1.5'/%3E%3Cpath d='M10.2 3.6H37.8L44.4 10.2V37.8L37.8 44.4H10.2L3.6 37.8V10.2Z' fill='none' stroke='%238ef1ff' stroke-opacity='.22'/%3E%3C/svg%3E");
   --fan: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 110'%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' x2='0' y1='96' y2='16'%3E%3Cstop stop-color='%2306204d'/%3E%3Cstop offset='.55' stop-color='%232ea8ff'/%3E%3Cstop offset='1' stop-color='%23dfe9ff'/%3E%3C/linearGradient%3E%3ClinearGradient id='e'%3E%3Cstop stop-color='%23ffce4d'/%3E%3C/linearGradient%3E%3Cg transform='rotate(-77.5 100 104)'%3E%3Cpath d='M100 96C92 63 91 40 100 29 109 40 108 63 100 96Z' fill='url(%23g)'/%3E%3Cpath d='M100 98V44' stroke='%2307060b' stroke-opacity='.45' stroke-width='1.4'/%3E%3Ccircle cx='100' cy='44' r='3.6' fill='url(%23e)'/%3E%3C/g%3E%3Cg transform='rotate(-62.0 100 104)'%3E%3Cpath d='M100 96C92 61 91 38 100 26 109 38 108 61 100 96Z' fill='url(%23g)'/%3E%3Cpath d='M100 98V42' stroke='%2307060b' stroke-opacity='.45' stroke-width='1.4'/%3E%3Ccircle cx='100' cy='42' r='3.6' fill='url(%23e)'/%3E%3C/g%3E%3Cg transform='rotate(-46.5 100 104)'%3E%3Cpath d='M100 96C92 60 91 36 100 24 109 36 108 60 100 96Z' fill='url(%23g)'/%3E%3Cpath d='M100 98V40' stroke='%2307060b' stroke-opacity='.45' stroke-width='1.4'/%3E%3Ccircle cx='100' cy='40' r='3.6' fill='url(%23e)'/%3E%3C/g%3E%3Cg transform='rotate(-31.0 100 104)'%3E%3Cpath d='M100 96C92 58 91 34 100 21 109 34 108 58 100 96Z' fill='url(%23g)'/%3E%3Cpath d='M100 98V38' stroke='%2307060b' stroke-opacity='.45' stroke-width='1.4'/%3E%3Ccircle cx='100' cy='38' r='3.6' fill='url(%23e)'/%3E%3C/g%3E%3Cg transform='rotate(-15.5 100 104)'%3E%3Cpath d='M100 96C92 57 91 31 100 19 109 31 108 57 100 96Z' fill='url(%23g)'/%3E%3Cpath d='M100 98V36' stroke='%2307060b' stroke-opacity='.45' stroke-width='1.4'/%3E%3Ccircle cx='100' cy='36' r='3.6' fill='url(%23e)'/%3E%3C/g%3E%3Cg transform='rotate(0.0 100 104)'%3E%3Cpath d='M100 96C92 56 91 29 100 16 109 29 108 56 100 96Z' fill='url(%23g)'/%3E%3Cpath d='M100 98V34' stroke='%2307060b' stroke-opacity='.45' stroke-width='1.4'/%3E%3Ccircle cx='100' cy='34' r='3.6' fill='url(%23e)'/%3E%3C/g%3E%3Cg transform='rotate(15.5 100 104)'%3E%3Cpath d='M100 96C92 57 91 31 100 19 109 31 108 57 100 96Z' fill='url(%23g)'/%3E%3Cpath d='M100 98V36' stroke='%2307060b' stroke-opacity='.45' stroke-width='1.4'/%3E%3Ccircle cx='100' cy='36' r='3.6' fill='url(%23e)'/%3E%3C/g%3E%3Cg transform='rotate(31.0 100 104)'%3E%3Cpath d='M100 96C92 58 91 34 100 21 109 34 108 58 100 96Z' fill='url(%23g)'/%3E%3Cpath d='M100 98V38' stroke='%2307060b' stroke-opacity='.45' stroke-width='1.4'/%3E%3Ccircle cx='100' cy='38' r='3.6' fill='url(%23e)'/%3E%3C/g%3E%3Cg transform='rotate(46.5 100 104)'%3E%3Cpath d='M100 96C92 60 91 36 100 24 109 36 108 60 100 96Z' fill='url(%23g)'/%3E%3Cpath d='M100 98V40' stroke='%2307060b' stroke-opacity='.45' stroke-width='1.4'/%3E%3Ccircle cx='100' cy='40' r='3.6' fill='url(%23e)'/%3E%3C/g%3E%3Cg transform='rotate(62.0 100 104)'%3E%3Cpath d='M100 96C92 61 91 38 100 26 109 38 108 61 100 96Z' fill='url(%23g)'/%3E%3Cpath d='M100 98V42' stroke='%2307060b' stroke-opacity='.45' stroke-width='1.4'/%3E%3Ccircle cx='100' cy='42' r='3.6' fill='url(%23e)'/%3E%3C/g%3E%3Cg transform='rotate(77.5 100 104)'%3E%3Cpath d='M100 96C92 63 91 40 100 29 109 40 108 63 100 96Z' fill='url(%23g)'/%3E%3Cpath d='M100 98V44' stroke='%2307060b' stroke-opacity='.45' stroke-width='1.4'/%3E%3Ccircle cx='100' cy='44' r='3.6' fill='url(%23e)'/%3E%3C/g%3E%3C/svg%3E");
+}
+/* The menus' own set stays off the root, so the HUD never carries it through a run.
+   The art itself (--boi-g, --fans-c, --ic-tap…) is installed by BoiArt.js. */
+.screen, .side-garantido {
+  --boi: var(--boi-g); --fans: var(--fans-g); --emblem: var(--emblem-g); --frame: var(--frame-g);
+  --rival: var(--boi-c); --weft: var(--band-g); --jury: var(--card-g); --arch: var(--arch-g); --veil: rgba(38,4,10,.8); --floor: #12040a; --field: #a80d23; --field-2: #5c0615; --night: #1d0308;
+  --lacquer: linear-gradient(rgba(6,8,18,.32), rgba(6,8,18,.32)), var(--enamel);   /* enamel under small text */
+  --mark: #dc1228;
+}
+body[data-side="caprichoso"] .screen, .side-caprichoso {
+  --boi: var(--boi-c); --fans: var(--fans-c); --emblem: var(--emblem-c); --frame: var(--frame-c);
+  --rival: var(--boi-g); --weft: var(--band-c); --jury: var(--card-c); --arch: var(--arch-c); --veil: rgba(3,16,42,.8); --floor: #040c20; --field: #0a4d9f; --field-2: #052a5c; --night: #020d22;
+  --lacquer: linear-gradient(rgba(6,8,18,.32), rgba(6,8,18,.32)), var(--enamel);
+  --mark: #1462e6;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -150,7 +155,9 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
 @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
 
 /* ============================ LOADING ============================
-   Both bois wait in the dark under the arch; --p (0..1, set by boot) brings up their lights. */
+   Both bois wait in the dark under the arch; --p (0..1, set by boot) brings up their lights.
+   Boot is busy and times the GPU behind this screen, so nothing on it runs by itself: the
+   drawings are one layer that only changes opacity, and the text repaints in its own. */
 .loading {
   --head: min(47vw, 25vh); --p: .6;
   overflow: hidden; overflow: clip;
@@ -166,25 +173,17 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
   display: grid; justify-items: center;
   width: min(400px, 100%); padding-top: calc(var(--head) * .96); text-align: center;
 }
-.load-inner::before, .load-inner::after, .load-sub::before, .load-box::before {
-  content: ""; position: absolute; left: 50%; background: center / contain no-repeat;
+.load-inner::before, .load-inner::after { content: ""; position: absolute; left: 50%; background-repeat: no-repeat; }
+.load-inner::before {
+  z-index: -2; top: calc(var(--head) * -.62); width: calc(var(--head) * 2.9); height: calc(var(--head) * 1.45); margin-left: calc(var(--head) * -1.45);
+  background-image: var(--arch-g); background-size: 100% auto; opacity: .85;
 }
-.load-inner::before, .load-inner::after {
-  z-index: -1; top: 0; width: var(--head); aspect-ratio: 320 / 354; margin-left: calc(var(--head) * -1.03);
-  background-image: var(--boi-g); --lean: 4deg;
-  transform-origin: 50% 88%;
-  animation: boiNod 2.5s ease-in-out infinite alternate;
-}
-.load-inner::after { margin-left: calc(var(--head) * .03); background-image: var(--boi-c); --lean: -4deg; animation-delay: -1.25s; }
-.load-inner::before, .load-inner::after, .load-sub::before { opacity: calc(.2 + var(--p) * .8); transition: opacity .3s linear; }
-/* Feathers and arch hang from the first unmoved boxes, so they stay behind both bois. */
-.load-sub::before {
-  z-index: -2; top: calc(var(--head) * .08); width: calc(var(--head) * 2.76); height: calc(var(--head) * .92); margin-left: calc(var(--head) * -1.38);
-  background: var(--fans-g) 0 0 / 62.4% auto no-repeat, var(--fans-c) 100% 0 / 62.4% auto no-repeat;
-}
-.loading .load-box::before {
-  z-index: -3; top: calc(var(--head) * -.62); width: calc(var(--head) * 2.9); height: calc(var(--head) * 1.45); margin-left: calc(var(--head) * -1.45);
-  background: var(--arch-g) 50% 0 / 100% auto no-repeat; opacity: .85;
+.load-inner::after {
+  z-index: -1; top: 0; width: calc(var(--head) * 2.76); height: calc(var(--head) * 1.107); margin-left: calc(var(--head) * -1.38);
+  background-image: var(--boi-g), var(--boi-c), var(--fans-g), var(--fans-c);
+  background-size: var(--head) auto, var(--head) auto, 62.4% auto, 62.4% auto;
+  background-position: calc(var(--head) * .35) 0, calc(var(--head) * 1.41) 0, 0 calc(var(--head) * .08), 100% calc(var(--head) * .08);
+  opacity: calc(.2 + var(--p) * .8); will-change: opacity;
 }
 .load-sub { margin-top: 20px; font-size: 13px; line-height: 1; color: rgba(246,242,234,.8); }
 .brand-red { color: #ff7079; }
@@ -196,7 +195,7 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
   border: 1px solid transparent; border-image: var(--plate) 14 fill / 14px;
   font-size: 12px; line-height: 1.2; text-align: left; color: var(--paper);
 }
-.loading .load-box { border-image-source: var(--panel); }
+.loading .load-box { border-image-source: var(--panel); will-change: transform; }
 .load-bar {
   grid-column: 1 / -1; height: 14px; overflow: hidden;
   background: rgba(255,255,255,.2);
@@ -281,7 +280,7 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
 .song-loading .load-box { align-self: end; }
 
 @media (min-aspect-ratio: 1/1) {
-  .loading { --head: min(24vw, 42vh); }
+  .loading { --head: min(20vw, 38vh); }
   .loading .load-box { margin-top: 12px; }
   .loading .load-sub { margin-top: 14px; }
   .loading .master-title { font-size: min(6.4vw, 13.5vh); }
