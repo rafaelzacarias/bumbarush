@@ -1,61 +1,45 @@
 import * as THREE from 'three';
 import { BEND_CHUNK } from './shaders.js';
-import { buildBakedPlaneGeo } from './geometry.js';
 
 /**
- * SHOCK RINGS — the physical read-out of impact force.
+ * SHOCK RINGS — the wave a stroke pushes out across the road.
  *
- *  Garantido fires soft, thick, low bass rings that swell outward from the
- *  judgment zone like a subwoofer cone. Caprichoso fires hard geometric blade
- *  cuts — thin, angular, fast. Same 28-instance mesh, one shape uniform.
- *
- *  Purely GPU driven from (spawnTime, life); JS writes ~11 floats per hit.
- *
- *  What changed and why: the ring used to be a symmetric smoothstep band on a
- *  flat quad, which is the recipe for an outline someone drew on the floor. A
- *  blast front is not symmetric — it is a compression discontinuity with a long
- *  rarefaction wake behind it — and it is not flat, it is a shell. Both are
- *  fixed here, plus a chromatic split across the front to stand in for the
- *  refraction there is no scene texture to do properly.
+ * Each ring is a strip that hugs its own wavefront, so no pixel is shaded for
+ * the empty middle, and only live rings are submitted. Garantido rolls out ember
+ * tongues; Caprichoso cuts an octagon, faceted like the rim of a gem.
  */
+
+/** A multiple of SIDES, so every corner of the gem lands on a vertex. */
+const SEGMENTS = 48;
+const SIDES = 8;
+
 export class ShockRings {
   constructor(theme, max = 28) {
     this.max = max;
-    this.head = 0;
-    this._dirtyLo = Infinity;
-    this._dirtyHi = -1;
+    this.live = 0;
+    this._dirty = false;
 
-    // Subdivided, because the quad is domed in the vertex shader now and four
-    // corners cannot carry a ridge. 18x18 is where the ridge stops faceting
-    // visibly at the widest ring this fires (radius 4 in the QA stress test);
-    // it costs 18k triangles across the whole pool, which is noise next to the
-    // additive fill these already spend.
-    const vPerInst = 19 * 19;
-    this._vertsPerRing = vPerInst;
-    const vTotal = max * vPerInst;
+    const strip = [], index = [];
+    for (let i = 0; i <= SEGMENTS; i++) strip.push(i / SEGMENTS, 0, 0, i / SEGMENTS, 1, 0);
+    for (let i = 0; i < SEGMENTS; i++) {
+      const v = i * 2;
+      index.push(v, v + 1, v + 3, v, v + 3, v + 2);
+    }
 
-    this.aSpawn = new Float32Array(vTotal).fill(-999);
-    this.aPos = new Float32Array(vTotal * 3);
-    this.aColor = new Float32Array(vTotal * 3);
-    this.aParam = new Float32Array(vTotal * 4); // radius, life, thickness, shape
-    this.aSeed = new Float32Array(vTotal);
+    this.aPlace = new Float32Array(max * 4);   // x, y, z, spawn time
+    this.aShape = new Float32Array(max * 4);   // radius, life, thickness, 0 ember / 1 gem
+    this.aTint = new Float32Array(max * 4);    // r, g, b, seed
 
-    const { geo } = buildBakedPlaneGeo({
-      width: 2,
-      height: 2,
-      segW: 18,
-      segL: 18,
-      rotateX: true,
-      count: max,
-      attributes: {
-        aSpawn: { array: this.aSpawn, size: 1, dynamic: true },
-        aPos: { array: this.aPos, size: 3, dynamic: true },
-        aColor: { array: this.aColor, size: 3, dynamic: true },
-        aParam: { array: this.aParam, size: 4, dynamic: true },
-        aSeed: { array: this.aSeed, size: 1, dynamic: true },
-      },
-    });
-    this.geo = geo;
+    this.geo = new THREE.InstancedBufferGeometry();
+    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(strip, 3));
+    this.geo.setIndex(index);
+    for (const name of ['aPlace', 'aShape', 'aTint']) {
+      const attribute = new THREE.InstancedBufferAttribute(this[name], 4);
+      attribute.setUsage(THREE.DynamicDrawUsage);
+      this.geo.setAttribute(name, attribute);
+    }
+    this.geo.instanceCount = 0;
+    this.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
 
     this.mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -66,137 +50,61 @@ export class ShockRings {
       transparent: true,
       depthWrite: false,
       depthTest: false,
+      side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
+      premultipliedAlpha: true,
       vertexShader: /* glsl */ `
         ${BEND_CHUNK}
-        attribute float aSpawn;
-        attribute vec3 aPos;
-        attribute vec3 aColor;
-        attribute vec4 aParam;
-        attribute float aSeed;
-        varying vec2 vUv;
-        varying vec3 vColor;
-        varying float vN, vThick, vShape, vSeed;
+        attribute vec4 aPlace, aShape, aTint;
+        varying vec4 vTint;            // colour, gem
+        varying highp vec3 vWave;      // across the band, round the ring, fade
         void main(){
-          vUv = uv; vColor = aColor; vSeed = aSeed;
-          float age = uSongTime - aSpawn;
-          float life = aParam.y;
-          if (age < 0.0 || age >= life) {
+          float n = (uSongTime - aPlace.w) / aShape.y;
+          if (n < 0.0 || n >= 1.0) {
+            vTint = vec4(0.0); vWave = vec3(0.0);
             gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
-            vN = 1.0; vThick = 0.0; vShape = 0.0;
             return;
           }
-          float n = age / life;
-          vN = n; vThick = aParam.z; vShape = aParam.w;
-          // A blast front leaves at once and then stalls against the air it is
-          // compressing. Exponent 3.1 rather than 2.6 makes the first two
-          // frames of the ring noticeably violent, which is the part the player
-          // actually connects to the stroke.
-          float r = aParam.x * (1.0 - pow(1.0 - n, 3.1));
+          float gem = aShape.w;
+          // leaves at once, then stalls against the air it is pushing
+          float r = aShape.x * (1.0 - pow(1.0 - n, 3.1));
+          float facet = cos(3.14159265 / ${SIDES}.0) / cos((fract(position.x * ${SIDES}.0) - 0.5) * 6.2831853 / ${SIDES}.0);
+          float band = aShape.z * mix(2.6, 2.2, gem) * (1.0 - 0.5 * n);
+          float edge = r * mix(1.0, facet, gem) * mix(1.0 - band, 1.0, position.y);
+          float a = position.x * 6.2831853 + aTint.w * (1.0 - gem);
+          vec3 p = aPlace.xyz + vec3(cos(a), 0.0, sin(a) * 1.22) * edge;
+          // the front rears up off the road and settles as it spends itself
+          p.y += r * 0.13 * position.y * (1.0 - n);
 
-          /* Hold the front until it has cleared the drum head it was struck on.
-             One frame in, r is about 0.22 world units — still inside the head,
-             where the compression lip is sub-pixel and aliases into a stray
-             cream crescent lying flat on the road. An art-direction review
-             picked it out as "a misplaced decal" on the rightmost pad, and it
-             was measured to be road-plane (aspect 1.94) rather than head-space
-             (1.05), which is what identified it as this ring rather than
-             anything in the drum shader.
-             A ring is a wave in the head's surface: it has no business being
-             visible while it is smaller than the head. */
-          float clear = smoothstep(0.34, 0.62, r);
-          vThick *= clear;
-          vec3 p = position * r + aPos;
-          // The ridge. A pressure wave is a shell, not a decal: lifting the
-          // band off the road by a fraction of its own radius puts the near and
-          // far sides of the ring at different heights on screen, which is the
-          // entire difference between "a circle was drawn on the floor" and
-          // "something shoved the air". It flattens as the wave loses energy.
-          float rr = length(uv - 0.5) * 2.0;
-          float ridge = max(0.0, 1.0 - abs(rr - 0.80) * 2.4);
-          p.y += r * 0.15 * ridge * ridge * (1.0 - n);
+          vTint = vec4(aTint.rgb, gem);
+          // it is a wave IN the drum head: nothing to see until it clears the rim
+          vWave = vec3(position.y, position.x, pow(1.0 - n, 1.4) * smoothstep(0.30, 0.62, r));
           gl_Position = projectionMatrix * modelViewMatrix * vec4(bmBend(p), 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
         precision mediump float;
-        varying vec2 vUv;
-        varying vec3 vColor;
-        varying float vN, vThick, vShape, vSeed;
-
-        // One asymmetric pressure profile: hard on the leading side, long
-        // exponential wake behind, with a rarefaction ripple riding the wake.
-        // The symmetric smoothstep band this replaces had the same brightness
-        // in front of the front as behind it, which is why the old ring read as
-        // an outline instead of as a wave with a direction of travel.
-        float bmWave(float rad, float front, float th){
-          float outer = smoothstep(front + th * 0.18, front, rad);
-          float back = max(front - rad, 0.0);
-          return outer * exp(-back / th) * (0.72 + 0.28 * cos(back / th * 4.6));
-        }
-
+        varying vec4 vTint;
+        varying highp vec3 vWave;
         void main(){
-          if (vThick <= 0.0) discard;
-          vec2 q = (vUv - 0.5) * 2.0;
-          float rr = length(q);
+          float v = vWave.x;
+          float front = smoothstep(1.0, 0.94, v);
+          float lip = front * smoothstep(0.80, 0.93, v);
+          vec3 hot = mix(vTint.rgb, vec3(1.0), 0.72);
 
-          // Caprichoso cuts, Garantido pushes. Running the same profile against
-          // an octagonal distance instead of a radial one gives the blade
-          // without a second code path — which matters, because the three-tap
-          // chromatic sampling below is the only expensive thing in this file
-          // and duplicating it per shape would double the worst frame.
-          float oct = max(abs(q.x) * 0.92388 + abs(q.y) * 0.38268,
-                          abs(q.y) * 0.92388 + abs(q.x) * 0.38268);
-          float rad = mix(rr, oct, vShape);
-          float th = max(vThick * mix(1.0, 0.55, vShape), 0.004);
+          // ember: tongues of two sizes trailing the front
+          float tongue = 0.5 + 0.32 * cos(vWave.y * 125.66) + 0.18 * cos(vWave.y * 56.55);
+          vec3 ember = vTint.rgb * front * pow(v, mix(6.5, 1.5, tongue)) * 0.95 + hot * lip * 0.75;
 
-          // No strike is perfectly circular. Two low harmonics keyed off the
-          // instance seed give every ring its own dents, which is what stops a
-          // run of hits on one lane from looking like a single looping clip.
-          float ang = atan(q.y, q.x);
-          float front = 0.80 * (1.0 + 0.050 * sin(ang * 3.0 + vSeed * 6.283)
-                                    + 0.025 * sin(ang * 7.0 - vSeed * 11.0));
+          // gem: every other facet catches the light, and the corners spark
+          float side = vWave.y * ${SIDES}.0;
+          float lit = mod(floor(side), 2.0);
+          float corner = abs(fract(side) * 2.0 - 1.0);
+          corner *= corner; corner *= corner; corner *= corner;
+          vec3 cut = vTint.rgb * front * v * v * (0.16 + 0.44 * lit)
+                   + hot * lip * (0.55 + 0.25 * lit + 0.9 * corner);
 
-          float fade = pow(1.0 - vN, 1.5);
-
-          // Nothing outside the front plus a lip is ever lit, and the front
-          // always sits at 0.80 of the quad because the quad scales with it, so
-          // this throws away a fixed ~40% of every ring's fill, corners
-          // included (the octagonal distance never drops below 0.924 of the
-          // radial one, so this covers the blade too). Written as a clean outer
-          // annulus rather than as a branch on band width: an earlier version
-          // skipped the chromatic taps for the quiet interior instead, which
-          // measured as doing nothing at all, because a thick Garantido ring
-          // has a wake long enough to reach its own centre.
-          if (rad > front + th * 0.30) discard;
-
-          // Chromatic split across the front. A shockwave bends what is behind
-          // it, and there is no scene texture to sample for a real refraction
-          // (this draws additively, after the highway, with depthTest off), so
-          // the next best physical tell is that the front does not put every
-          // wavelength at the same radius.
-          float e = th * 0.34;
-          vec3 m = vec3(bmWave(rad + e, front, th),
-                        bmWave(rad, front, th),
-                        bmWave(rad - e, front, th));
-
-          // The compression lip: a hairline of white riding the very front.
-          // Without it the wave has a bright body and no surface, and the whole
-          // thing reads as fog rather than as something with an edge.
-          float lip = smoothstep(front - th * 0.55, front - th * 0.06, rad)
-                    * smoothstep(front + th * 0.18, front, rad);
-
-          // The pressure still sitting on the strike point. Only the bass ring
-          // gets it; a blade cut leaves a hole, not a bruise.
-          float wash = exp(-rad * rad * 3.2) * 0.09 * (1.0 - vShape);
-
-          // Blade segmentation, rotating as the cut opens.
-          float seg = mix(1.0, 0.45 + 0.55 * step(0.0, sin(ang * 8.0 + vN * 2.4)), vShape);
-
-          float a = (max(max(m.r, m.g), m.b) * 0.55 + lip * 0.50 + wash) * fade * seg;
-          if (a < 0.004) discard;
-          vec3 col = (vColor * (m * 1.15 + wash) + vec3(1.0, 0.98, 0.95) * lip * 0.85) * fade * seg;
-          gl_FragColor = vec4(col, a);
+          gl_FragColor = vec4(mix(ember, cut, vTint.w) * vWave.z, 0.0);
         }
       `,
     });
@@ -211,72 +119,57 @@ export class ShockRings {
 
   /** @param {object} o { radius, life, thickness, shape, color } */
   fire(x, y, z, songTime, o = {}) {
-    const i = this.head;
-    this.head = (this.head + 1) % this.max;
-    if (i < this._dirtyLo) this._dirtyLo = i;
-    if (i > this._dirtyHi) this._dirtyHi = i;
-    const c = o.color || this.theme.primary;
-    const rad = o.radius ?? 2.4;
-    const life = o.life ?? 0.5;
-    const thick = o.thickness ?? 0.18;
-    const shape = o.shape ?? this.theme.ringShape;
-    const seed = Math.random();
-    const vCount = this._vertsPerRing;
-    const v0 = i * vCount;
-    for (let k = 0; k < vCount; k++) {
-      const v = v0 + k;
-      const v3 = v * 3, v4 = v * 4;
-      this.aSpawn[v] = songTime;
-      this.aPos[v3] = x;
-      this.aPos[v3 + 1] = y;
-      this.aPos[v3 + 2] = z;
-      this.aColor[v3] = c.r;
-      this.aColor[v3 + 1] = c.g;
-      this.aColor[v3 + 2] = c.b;
-      this.aParam[v4] = rad;
-      this.aParam[v4 + 1] = life;
-      this.aParam[v4 + 2] = thick;
-      this.aParam[v4 + 3] = shape;
-      this.aSeed[v] = seed;
+    let i = this.live;
+    if (i < this.max) this.live++;
+    else {
+      // full: take over the ring closest to its end
+      i = 0;
+      for (let k = 1; k < this.max; k++) if (this._endOf(k) < this._endOf(i)) i = k;
     }
+    const c = o.color || this.theme.primary;
+    this.aPlace.set([x, y, z, songTime], i * 4);
+    this.aShape.set([o.radius ?? 2.4, o.life ?? 0.5, o.thickness ?? 0.18, o.shape ?? this.theme.ringShape], i * 4);
+    this.aTint.set([c.r, c.g, c.b, Math.random() * 6.2831853], i * 4);
     this._dirty = true;
   }
 
   /** Alias, so either verb works at a call site. */
   spawn(x, y, z, songTime, o) { this.fire(x, y, z, songTime, o); }
 
+  _endOf(i) { return this.aPlace[i * 4 + 3] + this.aShape[i * 4 + 1]; }
+
   update(songTime, curveAmp, curveTwist) {
     const u = this.mat.uniforms;
     u.uSongTime.value = songTime;
     u.uCurveAmp.value = curveAmp;
     u.uCurveTwist.value = curveTwist;
-    if (this._dirty) {
-      const lo = this._dirtyLo, hi = this._dirtyHi;
-      const vCount = this._vertsPerRing;
-      const start = lo * vCount, count = (hi - lo + 1) * vCount;
-      const A = this.geo.attributes;
-      const mark = (attr, comps) => {
-        if (attr.addUpdateRange && hi >= lo) {
-          attr.clearUpdateRanges();
-          attr.addUpdateRange(start * comps, count * comps);
-        }
-        attr.needsUpdate = true;
-      };
-      mark(A.aSpawn, 1); mark(A.aPos, 3); mark(A.aColor, 3); mark(A.aParam, 4); mark(A.aSeed, 1);
-      this._dirty = false;
-      this._dirtyLo = Infinity;
-      this._dirtyHi = -1;
+
+    // keep the live rings packed at the front: the last one fills any gap
+    for (let i = this.live - 1; i >= 0; i--) {
+      if (this._endOf(i) > songTime) continue;
+      const last = --this.live;
+      if (i !== last) {
+        for (const a of [this.aPlace, this.aShape, this.aTint]) a.copyWithin(i * 4, last * 4, last * 4 + 4);
+        this._dirty = true;
+      }
+    }
+    this.geo.instanceCount = this.live;
+    if (this._dirty) this._upload();
+  }
+
+  _upload() {
+    this._dirty = false;
+    for (const name of ['aPlace', 'aShape', 'aTint']) {
+      const attribute = this.geo.attributes[name];
+      attribute.addUpdateRange(0, this.live * 4);
+      attribute.needsUpdate = true;
     }
   }
 
   clear() {
-    this.aSpawn.fill(-999);
-    const attr = this.geo.attributes.aSpawn;
-    if (attr.clearUpdateRanges) attr.clearUpdateRanges();
-    attr.needsUpdate = true;
+    this.live = 0;
+    this.geo.instanceCount = 0;
     this._dirty = false;
-    this._dirtyLo = Infinity;
-    this._dirtyHi = -1;
   }
 
   dispose() { this.geo.dispose(); this.mat.dispose(); }

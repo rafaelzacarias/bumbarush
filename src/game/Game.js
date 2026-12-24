@@ -103,6 +103,12 @@ const ZONE_PAN = [1, 2];
  */
 const HIT_LAYER = 0.34;
 
+const GOLD = new THREE.Color(1.0, 0.70, 0.20);
+/** Fireworks open behind the boi, in front of the far stand. */
+const SKY_Z = -96;
+/** The show goes on this long after the last beat, behind the results; then the loop stops. */
+const ENCORE_S = 6;
+
 /**
  * The fallback drum for a lane, and the parts of a hit that are not a voice.
  *
@@ -174,7 +180,7 @@ export class Game {
     this.highway = new Highway(this.theme, 4);
     this.notes = new Notes(this.theme);
     this.curingaGate = new CuringaGate(this.theme, 4);
-    this.sparks = new Sparks(this.theme, 2600);
+    this.sparks = new Sparks(this.theme);
     this.dust = new AmbientDust(this.theme, 900);
     this.rings = new ShockRings(this.theme, 28);
 
@@ -230,6 +236,11 @@ export class Game {
     this.autoplay = false;            // attract / stress mode
     this._countIn = 99;
     this.unison = 0;                  // 0..1 crowd chanting together
+    this._wasFever = false;
+    this._shellTurn = 0;              // which side of the sky opens first
+    this._reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    this._encore = 0;                 // seconds the show has run past the last beat
+    this._stale = true;               // the paused picture has to be drawn again
 
     this._bindInput();
     this._bindPads();
@@ -321,6 +332,7 @@ export class Game {
     this.arenaFloor.setQuality(tier);
     this.ribbons.setQuality(tier);
     this.boi.setQuality(tier);
+    this._stale = true;
     this._applyPace();
   }
 
@@ -421,23 +433,66 @@ export class Game {
     if (res.locked) return;
     haptics.curinga(res.mult);
     if (res.onCue) {
-      this.hud.banner(t(res.mult >= 4 ? 'game.wildcard' : 'game.onCue', { mult: res.mult }));
-      this.hud.flash(0.55);
-      this.stage.addShake(0.35);
-      this.stage.addDolly(0.9);
-      this.chroma = 1;
-      const targets = this.bateria ? 2 : this.chart.lanes;
-      for (let i = 0; i < targets; i++) {
-        this.rings.fire(this.bateria ? this._keyWorldX(i) : laneX(i, this.chart.lanes), 0.25, this.judgeZ, this.songTime, {
-          radius: 3.4, life: 0.62, thickness: 0.22, color: this.theme.accent,
-        });
-      }
-      this.sparks.burst(0, 0.5, this.judgeZ, 60, this.songTime, {
-        color: this.theme.accent, speed: 11, life: 1.0, size: 15, grav: 7, spread: 2.4,
-      });
+      this._curingaBlast(res.mult);
     } else {
       this.hud.popup(t('game.offCue'), 'miss', window.innerWidth * 0.5, window.innerHeight * 0.42);
     }
+  }
+
+  /** The wildcard landed: gold off the road, gold paper from both rails, gold in the sky. */
+  _curingaBlast(mult) {
+    const st = this.songTime;
+    this.hud.banner(t(mult >= 4 ? 'game.wildcard' : 'game.onCue', { mult }));
+    this.hud.flash(0.55);
+    this.stage.addShake(0.35);
+    this.stage.addDolly(0.9);
+    this.chroma = 1;
+    this.rings.fire(0, 0.25, this.judgeZ, st, { radius: 7.5, life: 0.85, thickness: 0.20, color: GOLD });
+    this.rings.fire(0, 0.25, this.judgeZ, st + 0.09, { radius: 5.0, life: 0.7, thickness: 0.16, color: this.theme.primary });
+    this.sparks.burst(0, 0.5, this.judgeZ, 42, st, {
+      color: GOLD, speed: 11, life: 1.0, size: 15, grav: 7, spread: 1.7,
+    });
+    this.sparks.emblems(0, 0.6, this.judgeZ, 6, st, { speed: 7, size: 20, life: 0.9 });
+    if (!this._calm) {
+      this._paperGuns(16, st, true);
+      this.sparks.firework(-17, 20, SKY_Z, st, { gold: true });
+      this.sparks.firework(16, 23, SKY_Z, st + 0.2, { gold: true });
+    }
+  }
+
+  /** True when the player asked for less motion, in the options or in the system. */
+  get _calm() { return !this.stage.shakeEnabled || this._reducedMotion.matches; }
+
+  /** Paper from both rails, thrown up beside the road so it never covers a lane. */
+  _paperGuns(count, st, gold = false) {
+    for (const side of [-1, 1]) {
+      this.sparks.confetti(side * 5.4, 0.4, -5, count, st, {
+        vx: side * 1.6, vy: 13, vz: -3, scatter: 2.6, life: 1.9, stagger: 0.12, gold,
+      });
+    }
+  }
+
+  /** Shells over the arena for the moments the crowd would stand up for. */
+  _celebrate(shells, st = this.songTime) {
+    if (this._calm) return;
+    this._shellTurn ^= 1;
+    for (let i = 0; i < shells; i++) {
+      const side = (i + this._shellTurn) % 2 ? 1 : -1;
+      this.sparks.firework(side * (13 + (i * 5.3) % 9), 17 + (i * 6.1) % 12, SKY_Z, st + i * 0.22, {
+        emblem: i % 3 === 0, size: 0.9 + (i % 3) * 0.12,
+      });
+    }
+  }
+
+  /** The last beat has rung: a volley over the arena and paper over everyone. */
+  _finale() {
+    if (this._calm) return;
+    const st = this.songTime;
+    this._celebrate(9, st);
+    this._paperGuns(30, st);
+    this.sparks.confetti(0, 15, -14, 64, st + 0.2, {
+      vy: 0, scatter: 7, life: 3.4, stagger: 1.8, grav: 4.5,
+    });
   }
 
   _bindWindow() {
@@ -453,6 +508,7 @@ export class Game {
       this.hud.resize();
       this.lyrics.resize();
       if (this.bateria) this._updateDrumLayout();
+      this._repaint();
     };
     const schedule = (delay) => {
       clearTimeout(resizeT);
@@ -461,11 +517,20 @@ export class Game {
     window.addEventListener('resize', () => schedule(180), { passive: true });
     window.addEventListener('orientationchange', () => schedule(260));
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.state === 'playing') this.pause();
+      if (!document.hidden) this._repaint();
+      else if (this.state === 'playing') this.pause();
     });
+    this.stage.canvas.addEventListener('webglcontextrestored', () => this._repaint());
   }
 
-  get songTime() { return this.conductor.songTime; }
+  /** Pause and results hold a still picture; anything that wipes the canvas has to ask for it again. */
+  _repaint() {
+    this._stale = true;
+    if (this.state === 'finished' && !this._rafId) this.stage.render(this.songTime);
+  }
+
+  /** The clock stops with the record; the encore carries the scene on past it. */
+  get songTime() { return this.conductor.songTime + this._encore; }
 
   get bateria() { return this.playStyle === 'bateria'; }
   get bateriaSwipes() { return this.bateria && this.chart?.difficulty === 'hard'; }
@@ -960,20 +1025,23 @@ export class Game {
     this.stage.addRoll(bias * 0.004 * (note.big ? 2.4 : 1));
     if (heavy) { this.bassPulse = 1; this.stage.addDolly(0.35); this.chroma = Math.max(this.chroma, 0.55); }
 
-    const pc = perfect ? this.theme.accent : this.theme.particle;
-    const n = perfect ? (note.big ? 34 : 22) : grade === GRADE.GREAT ? 13 : 7;
+    // a swipe throws everything the way the finger went
+    const lean = isSwipe ? (note.dir === 'L' ? -1.1 : note.dir === 'R' ? 1.1 : 0) : 0;
+    const n = perfect ? (note.big ? 30 : 18) : grade === GRADE.GREAT ? 11 : 6;
     this.sparks.burst(x, 0.28, this.judgeZ, n, st, {
-      color: pc,
-      speed: note.big ? 9.5 : 6.6,
+      color: perfect ? this.theme.accent : this.theme.particle,
+      speed: note.big ? 9.5 : 7,
       life: perfect ? 0.8 : 0.55,
-      size: note.big ? 15 : 11,
+      size: note.big ? 15 : 12,
       grav: 10,
-      spread: isSwipe ? 2.2 : 1,
+      lean,
     });
+    if (perfect) this.sparks.emblems(x, 0.5, this.judgeZ, note.big ? 5 : 2, st, { size: note.big ? 19 : 14, lean });
+    if (perfect && note.big) this.sparks.confetti(x, 0.5, this.judgeZ, 8, st, { vy: 10, vz: -2, life: 1.1, size: 9 });
     this.rings.fire(x, 0.22, this.judgeZ, st, {
-      radius: note.big ? 3.6 : 2.1,
-      life: note.big ? 0.62 : 0.4,
-      thickness: note.big ? 0.26 : 0.16,
+      radius: note.big ? 3.8 : 2.3,
+      life: note.big ? 0.62 : 0.42,
+      thickness: note.big ? 0.24 : 0.17,
       color: perfect ? this.theme.accent : this.theme.primary,
     });
 
@@ -990,6 +1058,7 @@ export class Game {
     if (this.scoring.combo > 0 && this.scoring.combo % 25 === 0) {
       this.hud.banner(t('game.streak', { count: this.scoring.combo }));
       haptics.fever();
+      if (this.scoring.combo % 50 === 0) this._celebrate(3);
     }
     this.hud.flash(perfect ? (note.big ? 0.5 : 0.28) : 0.12);
     this.pulse = Math.min(1.4, this.pulse + (note.big ? 0.9 : 0.4));
@@ -1028,6 +1097,8 @@ export class Game {
     this._rolls.clear();
     this._pendingSwipe.clear();
     this._secIdx = 0;
+    this._encore = 0;
+    this._wasFever = false;
     audio.stopVoices();
     this.input.setLanes(this.bateria ? 2 : chart.lanes);
     this.input.setStyle(this.playStyle);
@@ -1109,6 +1180,7 @@ export class Game {
   pause() {
     if (this.state !== 'playing') return;
     this.state = 'paused';
+    this._stale = true;
     this.input.releaseAll();
     this.input.disable();
     this.gamepad.disable();
@@ -1214,6 +1286,7 @@ export class Game {
     if (!failed) {
       audio.play('grito', { stem: 'fx', gain: 0.8 });
       audio.play('apito', { stem: 'fx', gain: 0.5, when: audio.now + 0.35 });
+      this._finale();
     }
     setTimeout(() => audio.stopCrowd(), 2500);
     bus.emit('game:finish', {
@@ -1251,9 +1324,11 @@ export class Game {
     const rawDt = now - this._lastFrame;
     this._lastFrame = now;
     const dt = Math.min(0.05, Math.max(0.0005, rawDt / 1000));
-    this.perf.sample(rawDt);
 
     if (this.state === 'paused') {
+      // Nothing moves until the player comes back, so one frame is enough.
+      if (!this._stale) return;
+      this._stale = false;
       const renderStart = performance.now();
       this.perf.beginGpuFrame();
       this.stage.render(now * 0.001);
@@ -1265,9 +1340,18 @@ export class Game {
       return;
     }
 
+    this.perf.sample(rawDt);
+
     /* ---------------- clock ---------------- */
     this.conductor.update(now);
-    const st = this.conductor.songTime;
+    if (this.state === 'finished') {
+      this._encore += dt;
+      if (this._encore > ENCORE_S) {
+        cancelAnimationFrame(this._rafId);
+        this._rafId = 0;
+      }
+    }
+    const st = this.songTime;
     const chart = this.chart;
 
     if (this.state === 'playing') {
@@ -1279,6 +1363,11 @@ export class Game {
       this._updateRolls(st);
       this.curinga.update(st);
       this.scoring.update(dt, true);
+      if (this.scoring.fever && !this._wasFever && !this._calm) {
+        this._celebrate(4);
+        this._paperGuns(22, st);
+      }
+      this._wasFever = this.scoring.fever;
 
       if (this.scoring.failed) this._finish(true);
       else if (st > chart.duration) this._finish(false);
@@ -1322,7 +1411,7 @@ export class Game {
     this.highway.update(dt, st, scroll, beatUnits, this.pulse, this.bassPulse, energy, gal, this.curveAmp, this.curveTwist);
     this.notes.update(st, this.scrollUnits, this.pulse, this.curveAmp, this.curveTwist);
     this.curingaGate.update(st, this.scrollUnits, this.curveAmp, this.curveTwist);
-    this.sparks.update(st, this.stage.pixelRatio, this.curveAmp, this.curveTwist);
+    this.sparks.update(st, this.curveAmp, this.curveTwist);
     this.dust.update(st, this.stage.pixelRatio, this.hype);
     this.rings.update(st, this.curveAmp, this.curveTwist);
     // The chant pulls the whole galera onto one beat. Ramped rather than
@@ -1464,12 +1553,7 @@ export class Game {
       const res = this.curinga.fire(fx, st);
       this.hud.firePad(fx);
       if (!res.onCue) continue;
-      this.hud.banner(t(res.mult >= 4 ? 'game.wildcard' : 'game.onCue', { mult: res.mult }));
-      this.stage.addShake(0.32);
-      this.chroma = 1;
-      this.sparks.burst(0, 0.5, this.judgeZ, 60, st, {
-        color: this.theme.accent, speed: 11, life: 1.0, size: 15, grav: 7, spread: 2.4,
-      });
+      this._curingaBlast(res.mult);
     }
   }
 

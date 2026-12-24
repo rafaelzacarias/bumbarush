@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BEND_CHUNK } from './shaders.js';
+import { BEND_CHUNK, EMBLEM_CHUNK } from './shaders.js';
 import { buildBakedPlaneGeo } from './geometry.js';
 import {
   LANE_W, JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, laneX,
@@ -195,23 +195,7 @@ export class Notes {
         // coverage of a signed distance, d < 0 inside, over a footprint of a
         #define COV(d, a) clamp(0.5 - (d) / (a), 0.0, 1.0)
 
-        float heart(vec2 p){
-          p.x = abs(p.x);
-          return length(vec2(p.x, p.y + 0.16 - 0.72 * sqrt(p.x))) - 1.0;
-        }
-        float star(vec2 p){
-          const vec2 k1 = vec2(0.809017, -0.587785);
-          const vec2 k2 = vec2(-0.809017, -0.587785);
-          p.x = abs(p.x);
-          p -= 2.0 * max(dot(k1, p), 0.0) * k1;
-          p -= 2.0 * max(dot(k2, p), 0.0) * k2;
-          p.x = abs(p.x);
-          p.y -= 1.16;
-          const vec2 ba = vec2(0.587785, 0.809017) * 0.52 - vec2(0.0, 1.0);
-          float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, 1.16);
-          return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
-        }
-
+        ${EMBLEM_CHUNK}
         void main(){
           /* One pixel in token units, per axis. Far notes are a few pixels tall,
              so every edge and every minimum line width is measured in it. */
@@ -294,7 +278,7 @@ export class Notes {
               } else {
                 float s = 0.36 - big * 0.06;
                 vec2 m = vec2(q.x, -q.y * 0.86) / s;
-                float md = (uCold > 0.5 ? star(m) : heart(m)) * s;
+                float md = (uCold > 0.5 ? bmStar(m) : bmHeart(m)) * s;
                 float mark = mix(smoothstep(0.62, 0.20, r), COV(md, px.x), det);
                 face = mix(face, uInk, COV(md - 0.05, px.x) * det * 0.55);
                 face = mix(face, uRimHi, mark);

@@ -9,6 +9,9 @@ import { Scoring } from '../src/game/Scoring.js';
 import { Curinga } from '../src/game/Curinga.js';
 import { LANE_W, laneX, highwayWidth, noteKeyScale, bendCPU } from '../src/render/layout.js';
 import { buildBakedPlaneGeo } from '../src/render/geometry.js';
+import { Sparks } from '../src/render/Particles.js';
+import { ShockRings } from '../src/render/ShockRings.js';
+import { themeFor } from '../src/render/Themes.js';
 
 test('MathUtils: clamp, lerp, damp, median, and deterministic rng', () => {
   assert.equal(clamp(-5, 0, 10), 0);
@@ -190,4 +193,60 @@ test('layout and geometry: buildBakedPlaneGeo expands quads with matching indice
   assert.equal(geo.index.count, 18);
   assert.equal(geo.attributes.aVal.array[0], 1);
   assert.equal(geo.attributes.aVal.array[11], 3);
+});
+
+test('buildBakedPlaneGeo: writes to a dynamic array reach the attribute that is uploaded', () => {
+  const state = new Float32Array(4);
+  const { geo } = buildBakedPlaneGeo({ count: 1, attributes: { aState: { array: state, size: 1, dynamic: true } } });
+  state[2] = 7;
+  assert.equal(geo.attributes.aState.array[2], 7);
+});
+
+test('Sparks: spawns land in the uploaded buffers and only live slots are drawn', () => {
+  const sparks = new Sparks(themeFor('garantido'), 40);
+  sparks.burst(1, 2, 3, 10, 5, { life: 1 });
+  const from = sparks.geo.attributes.aFrom;
+  assert.equal(from.array[3], 5, 'spawn time is in the array three.js uploads');
+  sparks.update(5, 0, 0);
+  assert.deepEqual([sparks.geo.drawRange.start, sparks.geo.drawRange.count], [0, 60]);
+  sparks.update(8, 0, 0);
+  assert.equal(sparks.geo.drawRange.count, 0, 'nothing is submitted once every particle is dead');
+
+  // two spawns between uploads, then a wrap: no slot may be left behind on the CPU
+  sparks.burst(0, 0, 0, 30, 9, { life: 1 });
+  from.clearUpdateRanges();
+  sparks.update(9, 0, 0);
+  sparks.burst(0, 0, 0, 20, 9.1, { life: 1 });
+  sparks.update(9.1, 0, 0);
+  assert.deepEqual(from.updateRanges, [
+    { start: 0, count: 480 }, { start: 480, count: 160 }, { start: 0, count: 160 },
+  ]);
+  assert.deepEqual([sparks.geo.drawRange.start, sparks.geo.drawRange.count], [0, 240]);
+});
+
+test('Sparks: a particle scheduled for later is kept until its own time is over', () => {
+  const sparks = new Sparks(themeFor('caprichoso'), 200);
+  sparks.firework(0, 20, -90, 10);
+  sparks.update(10.2, 0, 0);
+  const waiting = sparks.used;
+  assert.ok(waiting > 20, 'the shell waits for the comet');
+  sparks.update(14, 0, 0);
+  assert.equal(sparks.used, 0);
+});
+
+test('ShockRings: live rings stay packed and a full pool recycles the one closest to its end', () => {
+  const rings = new ShockRings(themeFor('garantido'), 3);
+  rings.fire(1, 0, 0, 0, { life: 0.5 });
+  rings.fire(2, 0, 0, 0, { life: 2 });
+  rings.fire(3, 0, 0, 0, { life: 3 });
+  const xs = () => [...rings.geo.attributes.aPlace.array].filter((_, i) => i % 4 === 0).slice(0, rings.geo.instanceCount);
+  rings.update(0.1, 0, 0);
+  assert.deepEqual(xs(), [1, 2, 3]);
+  rings.fire(4, 0, 0, 0.2, { life: 1 });
+  rings.update(0.2, 0, 0);
+  assert.deepEqual(xs(), [4, 2, 3]);
+  rings.update(1.5, 0, 0);
+  assert.deepEqual(xs(), [3, 2]);
+  rings.update(9, 0, 0);
+  assert.equal(rings.geo.instanceCount, 0);
 });
