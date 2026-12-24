@@ -142,6 +142,9 @@ const bandSVG = ([top, a, aCore], [bottom, b, bCore]) => {
 };
 const RED_WEAVE = ['#ff3a48', '#ffce4d', '#c4122a'], BLUE_WEAVE = ['#38a6ff', '#dfe9ff', '#1462e6'];
 
+/** The arena's arch: a truss ring strung with bulbs, which are round-capped empty dashes. */
+const archSVG = (metal, bulb) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" fill="none"><g stroke="${metal}"><circle r="92" stroke-width="2.4"/><circle r="80" stroke-width="1.6"/><circle r="86" stroke-width="12" stroke-dasharray="1.2 10.057" stroke-opacity=".5"/></g><circle r="92" stroke="${bulb}" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 14.451"/></svg>`;
+
 const LINE = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
 const HAND = '<path d="M19 24.5a5 5 0 0 1 10 0V32l8.6 2.2q4.3 1.3 3.7 5.6L40.4 46H22.6L12.2 36.4q2.8-4.2 6.8-1.4Z"/>';
 
@@ -188,6 +191,8 @@ export function installBoiArt(root = document.documentElement) {
   }
   for (const name of Object.keys(ICONS)) put(`--ic-${name}`, iconSVG(name));
   for (const name of Object.keys(PLATES)) put(name, PLATES[name]);
+  put('--arch-g', archSVG('#9a5a24', '#ffe9b0'));
+  put('--arch-c', archSVG('#4f78b8', '#d8f3ff'));
   put('--band', bandSVG(RED_WEAVE, BLUE_WEAVE));
   put('--band-g', bandSVG(RED_WEAVE, ['#ff3a48', '#ffce4d', '#fff4cc']));
   put('--band-c', bandSVG(BLUE_WEAVE, ['#38a6ff', '#dfe9ff', '#ffce4d']));
