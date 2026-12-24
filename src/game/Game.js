@@ -1122,6 +1122,7 @@ export class Game {
     this.notes.resetStates();
     this.sparks.clear();
     this.rings.clear();
+    this.highway.clear();
     this.music.load(chart);
     this.hud.reset();
     this.hud.setSongTitle(chart.title);
@@ -1158,6 +1159,7 @@ export class Game {
       throw new Error(`missing audio stems for ${chart.id}`);
     }
 
+    clearTimeout(this._crowdLeaves);   // a quick retry must not lose its crowd to the last run's exit
     audio.startCrowd(0.14);
     audio.setPercussionBrightness(1);
     this.perf.reset();
@@ -1291,7 +1293,7 @@ export class Game {
       audio.play('apito', { stem: 'fx', gain: 0.5, when: audio.now + 0.35 });
       this._finale();
     }
-    setTimeout(() => audio.stopCrowd(), 2500);
+    this._crowdLeaves = setTimeout(() => audio.stopCrowd(), 2500);
     bus.emit('game:finish', {
       failed,
       scoring: this.scoring,
@@ -1396,7 +1398,7 @@ export class Game {
     // the streamed drum track runs through, so it shapes the record itself.
     const brightness = clamp(gal * 0.72 + Math.min(1, this.scoring.combo / 30) * 0.34 + (this.scoring.fever ? 0.12 : 0), 0, 1);
     audio.setPercussionBrightness(brightness);
-    audio.setCrowdLevel(0.06 + this.hype * 0.24);
+    if (this.state !== 'finished') audio.setCrowdLevel(0.06 + this.hype * 0.24);
 
     /* ---------------- camera / track motion ---------------- */
     this.curveTwist = st * 0.15;

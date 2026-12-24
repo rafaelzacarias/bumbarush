@@ -485,6 +485,13 @@ export class Highway {
   }
 
   /** Strike a drum. The last song time drawn is at most one frame stale. */
+  /** A new run starts before the last one's strikes: forget them, or the drums stay mid-swell. */
+  clear() {
+    this._laneHit.set(0, 0, 0, 0);
+    this._laneHitT.set(-999, -999, -999, -999);
+    this._laneHitAmp.set(0, 0, 0, 0);
+  }
+
   flashLane(lane, amount = 1) {
     const k = lane === 0 ? 'x' : lane === 1 ? 'y' : lane === 2 ? 'z' : 'w';
     this._laneHit[k] = Math.min(1.4, this._laneHit[k] + amount);
