@@ -17,6 +17,21 @@ import { analytics } from './core/Analytics.js';
 const $ = (id) => document.getElementById(id);
 applyTranslations();
 installBoiArt();
+
+/** Browsers without atan2() in CSS need the angle of the title's band worked out for them. */
+function leanTitleBand() {
+  const menu = $('menu');
+  const style = getComputedStyle(menu);
+  const drop = (parseFloat(style.getPropertyValue('--sa')) - parseFloat(style.getPropertyValue('--sb'))) / 100;
+  const { innerWidth: width, innerHeight: height } = window;
+  const columns = style.getPropertyValue('--split').trim() === 'columns';
+  const angle = columns ? Math.atan2(height, drop * width) : Math.atan2(drop * height, width);
+  menu.style.setProperty('--band-lean', `${(-angle).toFixed(4)}rad`);
+}
+if (!globalThis.CSS?.supports?.('rotate', 'atan2(1vh, 1vw)')) {
+  leanTitleBand();
+  window.addEventListener('resize', leanTitleBand);
+}
 $('app-version').textContent = `v${__APP_VERSION__} (${__BUILD_DATE__}) · ${__BUILD_ID__}`;
 const screens = ['loading', 'song-loading', 'menu', 'songs', 'options', 'howto', 'calibrate', 'pause', 'results'];
 

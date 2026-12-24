@@ -386,7 +386,7 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
 /* The band: one strip woven from both colours, with the call to choose set into it. */
 .side-picker::before, .side-picker::after {
   position: absolute; z-index: 2; left: 50%; top: calc((var(--sa) + var(--sb)) * .5%);
-  translate: -50% -50%; rotate: -34deg;
+  translate: -50% -50%; rotate: var(--band-lean, -34deg);   /* main.js sets it where atan2() is missing */
   pointer-events: none;
 }
 .side-picker::before {
