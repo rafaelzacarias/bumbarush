@@ -150,9 +150,7 @@ async function measureFixture(context, url, fixture) {
       page.on('console', (message) => {
         if (message.type() === 'error') errors.push(`${build}: ${message.text()}`);
       });
-      const { before, cadence } = await prepare(page, url[build], fixture, build);
-      run.snapshots[build] = { before };
-      if (cadence) run.cadence = cadence;
+      run.snapshots[build] = { before: await prepare(page, url[build], fixture) };
     }
 
     for (const metric of Object.keys(run.rounds)) {
@@ -176,13 +174,18 @@ async function measureFixture(context, url, fixture) {
     for (const [metric, pairs] of Object.entries(run.rounds)) {
       run.spreadPct[metric] = pairedSpreadPct(pairs.map((pair) => pair.current / pair.reference));
     }
+    if (cadenceMs > 0) {
+      const page = pages.cadence = await context.newPage();
+      await startSong(page, url.current, fixture);
+      run.cadence = await page.evaluate((duration) => globalThis.__BM__.qa.frames(duration), cadenceMs);
+    }
     return run;
   } finally {
     for (const page of Object.values(pages)) await page.close();
   }
 }
 
-async function prepare(page, url, fixture, build) {
+async function startSong(page, url, fixture) {
   page.setDefaultTimeout(120_000);
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction((song) => globalThis.__BM__?.charts?.[song]
@@ -203,12 +206,12 @@ async function prepare(page, url, fixture, build) {
     });
   }, fixture);
   await page.waitForFunction(() => globalThis.__BM__.game?.state === 'playing');
-  const cadence = cadenceMs > 0 && build === 'current'
-    ? await page.evaluate((duration) => globalThis.__BM__.qa.frames(duration), cadenceMs)
-    : null;
+}
 
+async function prepare(page, url, fixture) {
+  await startSong(page, url, fixture);
   // Runs inside both builds, so it may only lean on what the reference has too.
-  const before = await page.evaluate((config) => {
+  return page.evaluate((config) => {
     const { game, audio } = globalThis.__BM__;
     cancelAnimationFrame(game._rafId);
     game._rafId = 0;
@@ -270,7 +273,6 @@ async function prepare(page, url, fixture, build) {
     frame(1);
     return globalThis.__PERF__.snapshot();
   }, fixture);
-  return { before, cadence };
 }
 
 function aggregate(runs, build, dist) {
