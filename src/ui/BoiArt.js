@@ -131,13 +131,14 @@ const PLATES = {
   '--key-gold': plateSVG(['#fff0b4', '#ffce4d', '#eba32a'], ['#fff8dc', '#ffe08a', '#a8661a'], '#fff'),
 };
 
-/** The band where red meets blue: both bois' colours woven into one strip. */
-const bandSVG = () => {
-  const gem = (x, a, b) => `<path d="M${x} 3 ${x + 11} 12 ${x} 21 ${x - 11} 12Z" fill="${a}"/><path d="M${x} 8.5 ${x + 4.5} 12 ${x} 15.5 ${x - 4.5} 12Z" fill="${b}"/>`;
-  const teeth = (y, h, f) => `<path d="${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `M${i * 8} ${y}h8l-4 ${h}Z`).join('')}" fill="${f}"/>`;
+/** Woven strip, 64×24: two gems between rows of teeth. The title's mixes both bois' colours. */
+const bandSVG = ([top, a, aCore], [bottom, b, bCore]) => {
+  const gem = (x, f, core) => `<path d="M${x} 3 ${x + 11} 12 ${x} 21 ${x - 11} 12Z" fill="${f}"/><path d="M${x} 8.5 ${x + 4.5} 12 ${x} 15.5 ${x - 4.5} 12Z" fill="${core}"/>`;
+  const teeth = (y, h, f) => `<path d="${Array.from({ length: 8 }, (_, i) => `M${i * 8} ${y}h8l-4 ${h}Z`).join('')}" fill="${f}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 24" width="64" height="24"><path d="M0 0H64V24H0Z" fill="#0b060c"/>${
-    teeth(1.5, 4, '#ff3a48')}${teeth(22.5, -4, '#38a6ff')}${gem(16, '#ffce4d', '#c4122a')}${gem(48, '#dfe9ff', '#1462e6')}<path d="M0 .75H64" stroke="#ffce4d" stroke-width="1.5"/><path d="M0 23.25H64" stroke="#cfe2ff" stroke-width="1.5"/></svg>`;
+    teeth(1.5, 4, top)}${teeth(22.5, -4, bottom)}${gem(16, a, aCore)}${gem(48, b, bCore)}<path d="M0 .75H64" stroke="${a}" stroke-width="1.5"/><path d="M0 23.25H64" stroke="${b}" stroke-width="1.5"/></svg>`;
 };
+const RED_WEAVE = ['#ff3a48', '#ffce4d', '#c4122a'], BLUE_WEAVE = ['#38a6ff', '#dfe9ff', '#1462e6'];
 
 const LINE = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
 const HAND = '<path d="M19 24.5a5 5 0 0 1 10 0V32l8.6 2.2q4.3 1.3 3.7 5.6L40.4 46H22.6L12.2 36.4q2.8-4.2 6.8-1.4Z"/>';
@@ -185,5 +186,7 @@ export function installBoiArt(root = document.documentElement) {
   }
   for (const name of Object.keys(ICONS)) put(`--ic-${name}`, iconSVG(name));
   for (const name of Object.keys(PLATES)) put(name, PLATES[name]);
-  put('--band', bandSVG());
+  put('--band', bandSVG(RED_WEAVE, BLUE_WEAVE));
+  put('--band-g', bandSVG(RED_WEAVE, ['#ff3a48', '#ffce4d', '#fff4cc']));
+  put('--band-c', bandSVG(BLUE_WEAVE, ['#38a6ff', '#dfe9ff', '#ffce4d']));
 }
