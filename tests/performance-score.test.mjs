@@ -1,19 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { median, scoreAgainstBaseline, validateProfileMatch } from '../tools/perf/score.mjs';
+import { median, pairedSpreadPct, scoreAgainstBaseline } from '../tools/perf/score.mjs';
 
 const baseline = {
-  protocolVersion: 1,
+  protocolVersion: 2,
   commit: 'baseline',
-  profile: { rendererClass: 'swiftshader', angle: 'swiftshader', viewport: { width: 390, height: 844, dpr: 2 } },
   metrics: {
-    classicNormalFrameCalibrationRatio: 51,
-    classicHardFrameCalibrationRatio: 52,
-    percussionHighFrameCalibrationRatio: 54,
-    percussionMediumFrameCalibrationRatio: 32,
-    burstFrameCalibrationRatio: 55,
-    tickCalibrationRatio: 0.8,
+    classicNormalFrameMs: 510,
+    classicHardFrameMs: 520,
+    percussionHighFrameMs: 540,
+    percussionMediumFrameMs: 320,
+    burstFrameMs: 550,
+    tickMs: 0.2,
     bundleBytes: 600_000,
   },
   resources: {
@@ -55,10 +54,10 @@ test('a broad ten percent regression is rejected by the aggregate score', () => 
 
 test('one severe metric regression fails even when the aggregate remains high', () => {
   const sample = current();
-  sample.metrics.burstFrameCalibrationRatio *= 1.25;
+  sample.metrics.burstFrameMs *= 1.25;
   const result = scoreAgainstBaseline(sample, baseline);
   assert.equal(result.status, 'fail');
-  assert.ok(result.components.find((metric) => metric.key === 'burstFrameCalibrationRatio').status === 'fail');
+  assert.ok(result.components.find((metric) => metric.key === 'burstFrameMs').status === 'fail');
 });
 
 test('resource growth beyond its additive allowance fails', () => {
@@ -70,11 +69,9 @@ test('resource growth beyond its additive allowance fails', () => {
   assert.equal(result.resources.find((resource) => resource.key === 'programs').ceiling, baseline.resources.programs + 1);
 });
 
-test('profile matching rejects a different viewport or renderer', () => {
-  const sample = current();
-  assert.doesNotThrow(() => validateProfileMatch(sample, baseline));
-  sample.profile.viewport.width = 412;
-  assert.throws(() => validateProfileMatch(sample, baseline), /profile mismatch/i);
+test('one slow round does not void a paired measurement, a scattered one does', () => {
+  assert.ok(pairedSpreadPct([0.50, 0.51, 0.49, 0.50, 2.40, 0.50, 0.51]) < 5);
+  assert.ok(pairedSpreadPct([0.50, 0.80, 0.49, 0.95, 0.60, 0.50, 1.20]) > 20);
 });
 
 test('advisory cadence does not affect the score', () => {
@@ -94,8 +91,8 @@ test('failed correctness invariants always fail the gate', () => {
 });
 
 test('invalid or incompatible baselines are rejected', () => {
-  assert.throws(() => scoreAgainstBaseline(current(), { ...baseline, protocolVersion: 2 }), /Unsupported/);
+  assert.throws(() => scoreAgainstBaseline(current(), { ...baseline, protocolVersion: 1 }), /Unsupported/);
   const broken = current();
-  broken.metrics.classicNormalFrameCalibrationRatio = 0;
+  broken.metrics.classicNormalFrameMs = 0;
   assert.throws(() => scoreAgainstBaseline(broken, baseline), /positive finite/);
 });

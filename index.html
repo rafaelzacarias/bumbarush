@@ -37,8 +37,8 @@
     </div>
 
     <div class="combo-stack" id="combo-stack">
-      <div class="combo-number" id="combo-number">0</div>
       <div class="combo-word" id="combo-word" data-i18n="hud.combo">COMBO</div>
+      <div class="combo-number" id="combo-number">0</div>
     </div>
 
     <div class="judge-flash" id="judge-flash"></div>
@@ -53,11 +53,11 @@
     <!-- Curinga FX pads -->
     <div class="curinga-rail" id="curinga-rail">
       <button class="curinga-pad" data-fx="apito" aria-label="Apito" data-i18n-aria="fx.whistle">
-        <span class="pad-glyph">◗</span><span class="pad-name" data-i18n="fx.whistle">APITO</span>
+        <span class="pad-glyph"></span><span class="pad-name" data-i18n="fx.whistle">APITO</span>
         <i class="pad-cue"></i><b class="pad-cd"></b>
       </button>
       <button class="curinga-pad" data-fx="galera" aria-label="Galera" data-i18n-aria="fx.crowd">
-        <span class="pad-glyph">◆</span><span class="pad-name" data-i18n="fx.crowd">GALERA</span>
+        <span class="pad-glyph"></span><span class="pad-name" data-i18n="fx.crowd">GALERA</span>
         <i class="pad-cue"></i><b class="pad-cd"></b>
       </button>
     </div>
@@ -73,108 +73,100 @@
   <!-- ============ LOADING ============ -->
   <div id="loading" class="screen loading">
     <div class="load-inner">
-      <div class="load-brand">Bumbá Rush</div>
+      <div class="load-brand master-title"><span>Bumbá</span> <span>Rush</span></div>
       <div class="load-sub"><span class="brand-red">BATUCADA</span> × <span class="brand-blue">MARUJADA</span></div>
-      <div class="load-bar"><i id="load-fill"></i></div>
-      <div class="load-status" id="load-status" data-i18n="loading.wakingDrums">acordando os surdos…</div>
+      <div class="load-box">
+        <div class="load-status" id="load-status" data-i18n="loading.wakingDrums">acordando os surdos…</div>
+        <div class="load-bar"><i id="load-fill"></i></div>
+      </div>
     </div>
   </div>
 
   <!-- ============ SONG LAUNCH ============ -->
   <div id="song-loading" class="screen song-loading hidden" aria-live="polite" aria-busy="true">
+    <!-- The road, then four spotlights. -->
     <div class="song-load-rig" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     <div class="song-load-inner">
       <div class="song-load-kicker" id="song-load-kicker" data-i18n="songLoading.kicker">ENTRANDO NO BUMBÓDROMO</div>
-      <div class="song-load-emblem" id="song-load-emblem" aria-hidden="true">♥</div>
-      <div class="song-load-beat" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="song-load-emblem" id="song-load-emblem" aria-hidden="true"></div>
       <h2 class="song-load-title" id="song-load-title">—</h2>
       <div class="song-load-meta">
         <span id="song-load-boi">GARANTIDO</span>
-        <b aria-hidden="true">·</b>
         <span id="song-load-diff">NORMAL</span>
-        <b aria-hidden="true">·</b>
         <span id="song-load-style">CLÁSSICO</span>
       </div>
-      <div class="song-load-progress" role="progressbar" aria-label="Carregando toada" data-i18n-aria="songLoading.progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <i id="song-load-fill"></i>
+      <div class="load-box">
+        <div class="song-load-status" id="song-load-status" data-i18n="songLoading.chart">PREPARANDO A PARTITURA…</div>
+        <div class="song-load-count" id="song-load-count">00%</div>
+        <div class="load-bar" role="progressbar" aria-label="Carregando toada" data-i18n-aria="songLoading.progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <i id="song-load-fill"></i>
+        </div>
       </div>
-      <div class="song-load-status" id="song-load-status" data-i18n="songLoading.chart">PREPARANDO A PARTITURA…</div>
-      <div class="song-load-count" id="song-load-count">00%</div>
     </div>
   </div>
 
   <!-- ============ SONG SELECT ============ -->
   <div id="songs" class="screen songs hidden">
-    <div class="menu-bg-glow"></div>
-    <header class="menu-head">
+    <header class="menu-head songs-head">
       <h1 class="song-head-title" id="songs-boi">GARANTIDO</h1>
       <p class="menu-tag" id="songs-band" data-i18n="songs.choose">Escolha a toada.</p>
     </header>
-    <!-- Difficulty is a per-run decision, so it sits on top of the list it
-         re-labels instead of in AJUSTES. Real buttons with aria-pressed rather
-         than a radio group: this is a toggle you press, and the pressed state
-         is what the stylesheet paints, so the ARIA and the visuals cannot
-         drift apart. -->
+    <!-- Buttons with aria-pressed: the stylesheet paints the same attribute a screen reader speaks. -->
     <div class="run-picks">
-      <div class="diff-pick">
-        <div class="diff-seg" id="diff-seg" role="group" aria-label="Dificuldade" data-i18n-aria="difficulty.label">
-          <button class="diff-btn" id="diff-normal" data-diff="normal" aria-pressed="true" data-i18n="difficulty.normal">NORMAL</button>
-          <button class="diff-btn" id="diff-hard" data-diff="hard" aria-pressed="false" data-i18n="difficulty.hard">DIFÍCIL</button>
-        </div>
-        <p class="menu-note" id="diff-note"></p>
+      <div class="diff-seg" id="diff-seg" role="group" aria-label="Dificuldade" data-i18n-aria="difficulty.label">
+        <button class="diff-btn" id="diff-normal" data-diff="normal" aria-pressed="true" data-i18n="difficulty.normal">NORMAL</button>
+        <button class="diff-btn" id="diff-hard" data-diff="hard" aria-pressed="false" data-i18n="difficulty.hard">DIFÍCIL</button>
       </div>
-      <div class="diff-pick style-pick">
-        <div class="diff-seg" id="style-seg" role="group" aria-label="Modo de jogo" data-i18n-aria="playStyle.label">
-          <button class="diff-btn" data-style="classic" aria-pressed="true" data-i18n="playStyle.classic">CLÁSSICO</button>
-          <button class="diff-btn" data-style="bateria" aria-pressed="false">BATUCADA</button>
-        </div>
+      <div class="diff-seg" id="style-seg" role="group" aria-label="Modo de jogo" data-i18n-aria="playStyle.label">
+        <button class="diff-btn" data-style="classic" aria-pressed="true" data-i18n="playStyle.classic">CLÁSSICO</button>
+        <button class="diff-btn" data-style="bateria" aria-pressed="false">BATUCADA</button>
       </div>
+      <p class="menu-note" id="diff-note"></p>
     </div>
     <div class="song-list" id="song-list"></div>
-    <div class="menu-foot">
-      <button class="ghost-btn" id="btn-songs-back" data-i18n="songs.otherBoi">‹ BOI CONTRÁRIO</button>
+    <div class="songs-foot">
+      <p class="menu-note" id="songs-note"></p>
+      <button class="ghost-btn" id="btn-songs-back" data-i18n="songs.otherBoi">BOI CONTRÁRIO</button>
     </div>
-    <p class="menu-note" id="songs-note"></p>
   </div>
 
   <!-- ============ TITLE / SIDE SELECT ============ -->
   <div id="menu" class="screen menu hidden">
-    <div class="menu-bg-glow"></div>
     <header class="menu-head">
-      <h1 class="master-title">Bumbá Rush</h1>
-      <p class="menu-tag" data-i18n="menu.prompt">Escolha seu boi (ou deixe ele te escolher)</p>
+      <h1 class="master-title"><span>Bumbá</span> <span>Rush</span></h1>
+      <p class="menu-tag" data-i18n="menu.prompt">O DUELO DE PARINTINS</p>
     </header>
 
-    <div class="side-picker">
+    <!-- The group's label is also what the woven band along the split reads. -->
+    <div class="side-picker" role="group" aria-label="ESCOLHA SEU BOI" data-i18n-aria="menu.pick">
       <button class="side-card side-garantido" data-side="garantido">
+        <span class="side-emblem" aria-hidden="true"></span>
         <span class="side-card-content">
-          <span class="side-emblem">♥</span>
           <span class="side-name">GARANTIDO</span>
           <span class="side-band">BATUCADA</span>
         </span>
       </button>
       <button class="side-card side-caprichoso" data-side="caprichoso">
+        <span class="side-emblem" aria-hidden="true"></span>
         <span class="side-card-content">
-          <span class="side-emblem">★</span>
           <span class="side-name">CAPRICHOSO</span>
           <span class="side-band">MARUJADA DE GUERRA</span>
         </span>
       </button>
     </div>
 
-    <div class="menu-foot">
-      <button class="ghost-btn" id="btn-howto" data-i18n="menu.howTo">COMO JOGAR</button>
-      <button class="ghost-btn" id="btn-options" data-i18n="menu.settings">AJUSTES</button>
-    </div>
-    <div class="lang-pick">
-      <span class="lang-label" data-i18n="language.label">IDIOMA</span>
-      <div class="lang-seg" id="lang-seg" role="group" aria-label="Idioma" data-i18n-aria="language.label">
-        <button class="lang-btn" data-lang="pt" aria-pressed="true" aria-label="Português (Brasil)" data-i18n-aria="language.portuguese"><span class="lang-flag" aria-hidden="true">🇧🇷</span><span>PT</span></button>
-        <button class="lang-btn" data-lang="es" aria-pressed="false" aria-label="Espanhol (Espanha)" data-i18n-aria="language.spanish"><span class="lang-flag" aria-hidden="true">🇪🇸</span><span>ES</span></button>
-        <button class="lang-btn" data-lang="en" aria-pressed="false" aria-label="Inglês (Estados Unidos)" data-i18n-aria="language.english"><span class="lang-flag" aria-hidden="true">🇺🇸</span><span>EN</span></button>
+    <div class="menu-dock">
+      <button class="dock-btn" id="btn-howto" data-i18n="menu.howTo">COMO JOGAR</button>
+      <button class="dock-btn" id="btn-options" data-i18n="menu.settings">AJUSTES</button>
+      <div class="lang-pick">
+        <div class="lang-seg" id="lang-seg" role="group" aria-label="Idioma" data-i18n-aria="language.label">
+          <button class="lang-btn" data-lang="pt" aria-pressed="true" aria-label="Português (Brasil)" data-i18n-aria="language.portuguese">PT</button>
+          <button class="lang-btn" data-lang="es" aria-pressed="false" aria-label="Espanhol (Espanha)" data-i18n-aria="language.spanish">ES</button>
+          <button class="lang-btn" data-lang="en" aria-pressed="false" aria-label="Inglês (Estados Unidos)" data-i18n-aria="language.english">EN</button>
+        </div>
+        <span class="lang-label" data-i18n="language.label">IDIOMA</span>
       </div>
     </div>
-    <div class="menu-note" id="menu-note"></div>
     <div class="app-version" id="app-version" aria-label="Versão do aplicativo">v1.0.0 · dev</div>
   </div>
 
@@ -186,6 +178,7 @@
         <span><span data-i18n="options.audioOffset">Offset de áudio</span> <b id="opt-offset-val">0 ms</b></span>
         <input type="range" id="opt-offset" min="-150" max="150" step="1" value="0" />
       </label>
+      <button class="ghost-btn" id="btn-calibrate" data-i18n="options.calibrate">CALIBRAR LATÊNCIA</button>
       <label class="row">
         <span><span data-i18n="options.trackSpeed">Velocidade da pista</span> <b id="opt-speed-val">1.0×</b></span>
         <input type="range" id="opt-speed" min="0.6" max="2.0" step="0.05" value="1" />
@@ -232,7 +225,7 @@
         <input type="checkbox" id="opt-analytics" checked />
       </label>
       <button class="ghost-btn" id="btn-perf-report" data-i18n="options.performanceReport">COMPARTILHAR DIAGNÓSTICO</button>
-      <button class="ghost-btn" id="btn-calibrate" data-i18n="options.calibrate">CALIBRAR LATÊNCIA</button>
+      <div class="menu-note" id="menu-note"></div>
       <button class="solid-btn" data-close-sheet data-i18n="common.close">FECHAR</button>
     </div>
   </div>
@@ -246,12 +239,11 @@
         <div><b class="ht-hold" data-i18n="how.hold">SEGURE</b><span data-i18n="how.holdHelp">Surdo longo — mantenha o dedo até o fim do rastro.</span></div>
         <div><b class="ht-swipe" data-i18n="how.swipe">DESLIZE</b><span data-i18n="how.swipeHelp">Rolo de caixa — arraste na direção da seta.</span></div>
         <div><b class="ht-cur" data-i18n="how.wildcard">CURINGA</b><span data-i18n="how.wildcardHelp">Apito e Galera nas deixas douradas: ×2 e ×4.</span></div>
-        <div><b class="ht-key" data-i18n="how.keyboard">TECLADO</b><span data-i18n-html="how.keyboardHelp">No computador: <b>1 2 3 4</b> (ou D F J K) para as quatro pistas. Segure Shift ou Alt para deslizar.</span></div>
-        <div><b class="ht-pad" data-i18n="how.controller">CONTROLE</b><span data-i18n="how.controllerHelp">Direcional ou □ △ ○ × nas pistas; analógico direito para deslizar; L1/R1 nos Curingas; Options pausa.</span></div>
+        <div><b class="ht-crowd" data-i18n="fx.crowd">GALERA</b><span data-i18n-html="how.note">A <b>Galera</b> substitui a barra de vida. Errou, a galera esfria e a percussão abafa. Acertou, o Bumbódromo explode.</span></div>
         <div><b class="ht-mode" id="how-band-mode">BATUCADA</b><span data-i18n="how.bateriaHelp">Abaixo do tambor, toque à esquerda para COURO e à direita para ARO. No modo difícil, notas com seta pedem deslizar no lado do ARO; mantenha as notas longas pressionadas até o fim.</span></div>
+        <div><b class="ht-key" data-i18n="how.keyboard">TECLADO</b><span data-i18n-html="how.keyboardHelp">No computador: <b>1 2 3 4</b> (ou D F J K) para as quatro pistas. Segure Shift ou Alt para deslizar.</span></div>
+        <div><b class="ht-pad" data-i18n="how.controller">CONTROLE</b><span data-i18n="how.controllerHelp">Direcional ou □ △ ○ × nas pistas; analógico direito para deslizar; L1/R1 nos Curingas; Options pausa.</span><span class="gamepad-status" id="gamepad-status" data-i18n="gamepad.connect">Conecte um controle USB ou Bluetooth.</span></div>
       </div>
-      <p class="gamepad-status" id="gamepad-status" data-i18n="gamepad.connect">Conecte um controle USB ou Bluetooth.</p>
-      <p class="howto-note" data-i18n-html="how.note">A <b>Galera</b> substitui a barra de vida. Errou, a galera esfria e a percussão abafa. Acertou, o Bumbódromo explode.</p>
       <button class="solid-btn" data-close-sheet data-i18n="how.understood">ENTENDI</button>
     </div>
   </div>
@@ -262,7 +254,7 @@
       <h3 data-i18n="calibration.title">CALIBRAR LATÊNCIA</h3>
       <p class="cal-help" data-i18n="calibration.help">Toque em qualquer lugar no ritmo do surdo. 12 batidas.</p>
       <div class="cal-dot" id="cal-dot"></div>
-      <div class="cal-read"><b id="cal-count">0</b>/12 &nbsp;·&nbsp; <span data-i18n="calibration.average">média</span> <b id="cal-avg">—</b></div>
+      <div class="cal-read"><div><b id="cal-count">0</b>/12</div><div><span data-i18n="calibration.average">média</span> <b id="cal-avg">—</b></div></div>
       <div class="cal-actions">
         <button class="solid-btn" id="cal-apply" disabled data-i18n="common.apply">APLICAR</button>
         <button class="ghost-btn" data-close-sheet data-i18n="common.cancel">CANCELAR</button>
@@ -283,47 +275,50 @@
 
   <!-- ============ RESULTS ============ -->
   <div id="results" class="screen results hidden">
-    <div class="res-card">
+    <div class="res-hero">
       <div class="res-rank" id="res-rank">10.0</div>
       <h3 id="res-title">FEZ HISTÓRIA</h3>
       <div class="res-song" id="res-song"></div>
-      <div class="res-score" id="res-score">0</div>
-      <div class="res-grid">
+    </div>
+    <div class="res-card">
+      <div class="res-score" id="res-score" role="group" aria-label="PONTOS" data-i18n-aria="hud.points">0</div>
+      <div class="res-grid" id="res-grid">
         <div><b id="res-perfect">0</b><span data-i18n="results.perfect">PERFEITO</span></div>
         <div><b id="res-great">0</b><span data-i18n="results.great">BOM</span></div>
         <div><b id="res-good">0</b><span data-i18n="results.good">QUASE</span></div>
         <div><b id="res-miss">0</b><span data-i18n="results.miss">ERROU</span></div>
       </div>
-      <div class="res-line"><span data-i18n="results.maxCombo">COMBO MÁXIMO</span><b id="res-combo">0</b></div>
-      <div class="res-line"><span data-i18n="results.accuracy">PRECISÃO</span><b id="res-acc">0%</b></div>
-      <div class="res-line"><span data-i18n="results.finalCrowd">GALERA FINAL</span><b id="res-galera">0%</b></div>
-      <div class="res-line"><span data-i18n="results.wildcards">CURINGAS NA DEIXA</span><b id="res-curinga">0</b></div>
-      <div class="res-line"><span data-i18n="results.strays">TOQUES ERRADOS</span><b id="res-stray">0</b></div>
-      <div class="res-line"><span data-i18n="results.difficulty">DIFICULDADE</span><b id="res-diff">NORMAL</b></div>
-      <div class="res-line"><span data-i18n="results.playStyle">MODO</span><b id="res-style">CLÁSSICO</b></div>
-
+      <div class="res-stats">
+        <div><b id="res-combo">0</b><span data-i18n="results.maxCombo">COMBO MÁXIMO</span></div>
+        <div><b id="res-acc">0%</b><span data-i18n="results.accuracy">PRECISÃO</span></div>
+        <div><b id="res-galera">0%</b><span data-i18n="results.finalCrowd">GALERA FINAL</span></div>
+      </div>
+      <div class="res-share">
+        <button class="solid-btn res-share-btn" id="btn-share-result" disabled>
+          <span class="share-icon" aria-hidden="true"></span>
+          <span id="share-result-label" data-i18n="share.button">COMPARTILHAR RESULTADO</span>
+        </button>
+        <div class="res-share-status" id="share-result-status" aria-live="polite"></div>
+      </div>
+      <div class="res-rows">
+        <div class="res-line"><span data-i18n="results.wildcards">CURINGAS NA DEIXA</span><b id="res-curinga">0</b></div>
+        <div class="res-line"><span data-i18n="results.difficulty">DIFICULDADE</span><b id="res-diff">NORMAL</b></div>
+        <div class="res-line"><span data-i18n="results.strays">TOQUES ERRADOS</span><b id="res-stray">0</b></div>
+        <div class="res-line"><span data-i18n="results.playStyle">MODO</span><b id="res-style">CLÁSSICO</b></div>
+      </div>
       <div class="res-timing" id="res-timing">
         <div class="res-timing-head">
           <span data-i18n="results.timing">PRECISÃO DE TEMPO</span>
           <b id="res-spread">—</b>
         </div>
-        <canvas id="res-hist" width="720" height="150"></canvas>
+        <canvas id="res-hist" width="720" height="168"></canvas>
         <div class="res-hint" id="res-hint"></div>
         <button class="ghost-btn res-calib" id="res-calib" hidden data-i18n="results.applyOffset">APLICAR OFFSET</button>
       </div>
-
-      <div class="res-share">
-        <button class="solid-btn res-share-btn" id="btn-share-result" disabled>
-          <span class="share-icon" aria-hidden="true">↗</span>
-          <span id="share-result-label" data-i18n="share.button">COMPARTILHAR RESULTADO</span>
-        </button>
-        <div class="res-share-status" id="share-result-status" aria-live="polite"></div>
-      </div>
-
-      <div class="res-actions">
-        <button class="solid-btn" id="btn-again" data-i18n="results.again">DE NOVO</button>
-        <button class="ghost-btn" id="btn-menu" data-i18n="results.menu">MENU</button>
-      </div>
+    </div>
+    <div class="res-actions" id="res-actions">
+      <button class="solid-btn" id="btn-again" data-first data-i18n="results.again">DE NOVO</button>
+      <button class="ghost-btn" id="btn-menu" data-i18n="results.menu">MENU</button>
     </div>
   </div>
 

@@ -9,7 +9,7 @@
     "build": "vite build",
     "test": "node --test",
     "test:perf": "npm run build && node tools/perf/mobile-benchmark.mjs",
-    "perf:quick": "npm run build && PERF_SAMPLES=1 PERF_FRAMES=12 PERF_NO_GATE=1 node tools/perf/mobile-benchmark.mjs",
+    "perf:quick": "npm run build && PERF_ROUNDS=3 PERF_FRAMES=2 PERF_NO_GATE=1 node tools/perf/mobile-benchmark.mjs",
     "perf:baseline": "npm run build && node tools/perf/mobile-benchmark.mjs --update-baseline",
     "check": "npm test && npm run test:perf",
     "preview": "vite preview --host",

@@ -90,7 +90,7 @@ export class Stage {
    * `resize()` recomputes the backing-store scale from the new cap and does the
    * work only if it actually moved, because reassigning canvas.width — even to
    * the value it already holds — reallocates the drawing buffer, and
-   * post.setSize would rebuild the scene target and all four bloom octaves with
+   * post.setSize would rebuild the scene target and every glow target with
    * it. That is a multi-frame stall, and it was being paid on every tier shift
    * and every settings apply, including the ones where nothing changed: on a
    * dpr-1 display all three tier caps resolve to the same 1.0.

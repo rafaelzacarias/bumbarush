@@ -20,13 +20,13 @@ is required. Optional analytics are the only configured external service.
 
 | Area | Main modules | Responsibility |
 | --- | --- | --- |
-| App shell & screens | [main.js](../src/main.js), [ScreenNav.js](../src/ui/ScreenNav.js), [index.html](../index.html), [styles.css](../src/styles.css) | Boot sequence, song/difficulty/style selection, settings controls, screen transitions, and keyboard/gamepad focus navigation. |
+| App shell & screens | [main.js](../src/main.js), [ScreenNav.js](../src/ui/ScreenNav.js), [BoiArt.js](../src/ui/BoiArt.js), [index.html](../index.html), [styles.css](../src/styles.css) | Boot, song selection, settings, screen transitions and keyboard/gamepad focus. `BoiArt.js` installs the menu portraits, emblems, plaques and icons as CSS custom properties. The share card uses a separate river scene and the app icon uses its portraits. |
 | Chart loading | [ChartLoader.js](../src/charts/ChartLoader.js) | Piece-wise tempo maps (`TempoMap`), pattern expansion, beat-to-second conversion, lyric line assembly, and playability validation. |
 | Gameplay | [Game.js](../src/game/Game.js), [Judge.js](../src/game/Judge.js), [Scoring.js](../src/game/Scoring.js), [Curinga.js](../src/game/Curinga.js), [Haptics.js](../src/game/Haptics.js) | Run state machine, hit windows & thumb assist, score/combo/Galera meter, Curinga wildcard cues & flourishes, and device/gamepad haptics. |
 | Audio | [AudioEngine.js](../src/audio/AudioEngine.js), [Conductor.js](../src/audio/Conductor.js), [MusicDirector.js](../src/audio/MusicDirector.js), [dsp.js](../src/audio/dsp.js) | Web Audio mix graph, stem streaming, PLL audio-clock synchronization, section transition cues, and procedural percussion synthesis. |
 | Input | [TouchInput.js](../src/input/TouchInput.js), [GamepadInput.js](../src/input/GamepadInput.js) | Lowest-latency pointer, touch, keyboard, and gamepad gameplay events timestamped on `event.timeStamp`. |
-| Rendering & stage | [Stage.js](../src/render/Stage.js), [PostFX.js](../src/render/PostFX.js), [Themes.js](../src/render/Themes.js), [layout.js](../src/render/layout.js), [geometry.js](../src/render/geometry.js), [shaders.js](../src/render/shaders.js) | WebGLRenderer, camera shake/drift, 4-octave bloom + ACES composite, boi palettes, shared world-space layout, and indexed multi-instance quad geometry baking. |
-| Scene renderables | [Arena.js](../src/render/Arena.js), [ArenaFloor.js](../src/render/ArenaFloor.js), [Ribbons.js](../src/render/Ribbons.js), [Highway.js](../src/render/Highway.js), [Notes.js](../src/render/Notes.js), [CuringaGate.js](../src/render/CuringaGate.js), [Particles.js](../src/render/Particles.js), [ShockRings.js](../src/render/ShockRings.js) | Procedural Bumbódromo stadium, sand apron, scrolling LED ribbons & signage, drum highway, GPU-driven notes/holds/cues, sparks/embers, and impact shockwaves. |
+| Rendering & stage | [Stage.js](../src/render/Stage.js), [PostFX.js](../src/render/PostFX.js), [Themes.js](../src/render/Themes.js), [layout.js](../src/render/layout.js), [geometry.js](../src/render/geometry.js), [shaders.js](../src/render/shaders.js) | WebGLRenderer, camera shake/drift, glow + filmic composite, boi palettes, shared world-space layout, and indexed multi-instance quad geometry baking. |
+| Scene renderables | [Arena.js](../src/render/Arena.js), [ArenaBackdrop.js](../src/render/ArenaBackdrop.js), [ArenaCrowd.js](../src/render/ArenaCrowd.js), [ArenaMasks.js](../src/render/ArenaMasks.js), [ArenaFloor.js](../src/render/ArenaFloor.js), [Ribbons.js](../src/render/Ribbons.js), [Boi.js](../src/render/Boi.js), [Highway.js](../src/render/Highway.js), [Notes.js](../src/render/Notes.js), [CuringaGate.js](../src/render/CuringaGate.js), [Particles.js](../src/render/Particles.js), [ShockRings.js](../src/render/ShockRings.js) | Procedural Bumbódromo stadium, painted arena floor, LED boards & name signs, giant festival boi, drum highway, GPU-driven notes/holds/cues, sparks/embers, and impact shockwaves. |
 | Overlays & calibration | [HUD.js](../src/ui/HUD.js), [LyricBar.js](../src/ui/LyricBar.js), [TimingReport.js](../src/ui/TimingReport.js), [LatencyCalibration.js](../src/ui/LatencyCalibration.js), [ResultShare.js](../src/ui/ResultShare.js) | Gameplay DOM text, 30 Hz Canvas2D gauges, karaoke lyric bar, post-run offset histogram, interactive latency calibration, and result story cards. |
 | Cross-cutting & QA | [Settings.js](../src/core/Settings.js), [I18n.js](../src/core/I18n.js), [PerfMonitor.js](../src/core/PerfMonitor.js), [EventBus.js](../src/core/EventBus.js), [MathUtils.js](../src/core/MathUtils.js), [Analytics.js](../src/core/Analytics.js), [qa.js](../src/dev/qa.js) | Persistent preferences, PT/ES/EN translations, adaptive quality & frame pacing, zero-allocation event bus, math/stats helpers, optional PostHog analytics, and `window.__BM__.qa` instrumentation. |
 
@@ -36,22 +36,22 @@ All 3D objects are added once to `Stage.scene` and updated in place each frame w
 
 | Render order | Component | Draw calls | Description |
 | ---: | --- | ---: | --- |
-| `-10` | `Arena.backdrop` | 1 | Inside-out cylinder: night sky, stars, far bowl seating, central stair pier, exposed steel roof truss, and floodlight shafts. |
-| `-6` | `ArenaFloor.mesh` | 1 | Lit sand apron welded to the bent highway inboard and fixed to the seating foot outboard. |
-| `-5` | `Arena.stands` | 1 | Raked concrete banks on both sides, procedural crowd fill, and pitched sheet-metal roofs. |
-| `-4.6` | `Ribbons.boards` | 1 | Five LED ribbon runs ringing the seating bowl (`CanvasTexture` mask atlas). |
-| `-4.2` | `Arena.crest` | 1 | Handrails, cloth banners, flagpoles, and floodlight masts along the stand crests. |
-| `-4.0` | `Ribbons.signs` | 1 | Freestanding illuminated GARANTIDO / CAPRICHOSO signage above the far stands. |
-| `-4` | `Arena.spots` | 1 | Three volumetric spotlight cones anchored to roof floodlight bays. |
-| `-3` | `Arena.crowd` | 1 | Up to 11,774 billboard spectators in a single indexed `BufferGeometry`, shaded and animated in GLSL with early frustum culling. |
-| `0` | `Highway.mesh` | 1 | Lacquered note highway, milled lane channels, beat grid, side rails, and judgment-line drum heads. |
-| `1` | `Highway.shell` / `CuringaGate.mesh` | 1–2 | BATERIA 3D drum shell (visible in BATERIA mode) and scrolling gold Curinga gates. |
+| `-11` | `Boi.mesh` | 1 | Giant festival ox on its stage at the end of the road: one opaque lofted mesh (2,422 triangles) with baked occlusion, painted and danced to the beat in the shader. Drawn first so depth testing skips the backdrop behind it. |
+| `-6` | `ArenaFloor.mesh` | 1 | Arena floor beside the road: woven painted border, then earth and confetti (Garantido) or a wet floor mirroring the boards (Caprichoso). Welded to the bent highway inboard and to the seating foot outboard; light rolls in on the beat. |
+| `-5` | `Arena.stands` | 1 | Raked terraces, kickboards, parapets, and draped roofs on both sides. |
+| `-4` | `Arena.spots` | 1 | Six soft additive light beams that swing on the beat. |
+| `-3.5` | `Ribbons.mesh` | 1 | LED boards along both stands and the far end, plus the GARANTIDO / CAPRICHOSO name signs either side of the boi, sized for the screen in the shader. One painted atlas holds both bois' art, so changing side only moves uniforms. |
+| `-3` | `Arena.crowd` | 1 | Spectators, seven-person clusters, ridge masts, and big flags, cut from one 512 px mask atlas and packed far to near for the current screen ([ArenaCrowd.js](../src/render/ArenaCrowd.js)). |
+| `0` | `Highway.mesh` | 1 | Lacquered (Garantido) or night-glass (Caprichoso) road in six strips: four lanes with dividers, beat lines and strike light, two inlaid shoulders with beaded rails, and the four painted festival drums. Whatever only varies along the road is computed per vertex. |
+| `0.5` | `Arena.backdrop` | 1 | Sky, treeline, arches, floodlights, and end terrace, painted per boi into a mask texture at boot or when the screen changes shape ([ArenaBackdrop.js](../src/render/ArenaBackdrop.js)). Drawn last of the opaque meshes so early-Z skips what the road and stands cover. |
+| `0.6` | `Highway.shell` | 0–1 | The big BATERIA drum (visible in BATERIA mode): contact shadow, roped shell, COURO skin and ARO hoop in one mesh. |
+| `1` | `CuringaGate.mesh` | 1 | Scrolling gold Curinga gates. |
 | `2` | `AmbientDust.points` | 1 | GPU-integrated rising embers (Garantido) or falling star dust (Caprichoso). |
 | `3` | `Notes.holdMesh` | 1 | Sustained hold/roll cables with flowing energy chevrons. |
 | `4` | `Notes.tileMesh` | 1 | Round note tokens, type glyphs, contact shadows, and hit shockwaves. |
-| `6` | `ShockRings.mesh` | 1 | Domed impact blast waves with chromatic front split. |
-| `8` | `Sparks.points` | 1 | Motion-blurred instanced quad sparks and embers on note hits and Curinga bursts. |
-| Post-FX | `PostFX` | 10 (high) / 1 (med, low) | Scene render target → bright pass + 4-octave separable Gaussian bloom pyramid + combine (high tier) → ACES filmic composite with vignette, highlight desaturation, and 24 Hz grain. |
+| `6` | `ShockRings.mesh` | 0–1 | Impact waves: strips that hug the wavefront, ember tongues (Garantido) or a cut octagon (Caprichoso). Only live rings are submitted. |
+| `8` | `Sparks.points` | 0–1 | Everything that flies: streaks, embers, hearts or stars, confetti, and fireworks, scheduled ahead by spawn time. Only the live stretch of the pool is submitted. |
+| Post-FX | `PostFX` | 6 (high) / 1 (med, low) | Scene render target → glow at 1/4, 1/16, and 1/64 size in five passes (high tier) → composite: glow, vignette, filmic tone curve, split tone, highlight desaturation, and 24 Hz grain. |
 
 ## Timing and audio
 

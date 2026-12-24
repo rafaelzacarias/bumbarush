@@ -46,3 +46,23 @@ float bmSeg(vec2 p, vec2 a, vec2 b){
   return length(pa - ba * h);
 }
 `;
+
+/** The two bois' emblems as signed distances, about one unit across, +y up. */
+export const EMBLEM_CHUNK = /* glsl */ `
+float bmHeart(vec2 p){
+  p.x = abs(p.x);
+  return length(vec2(p.x, p.y + 0.16 - 0.72 * sqrt(p.x))) - 1.0;
+}
+float bmStar(vec2 p){
+  const vec2 k1 = vec2(0.809017, -0.587785);
+  const vec2 k2 = vec2(-0.809017, -0.587785);
+  p.x = abs(p.x);
+  p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+  p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+  p.x = abs(p.x);
+  p.y -= 1.16;
+  const vec2 ba = vec2(0.587785, 0.809017) * 0.52 - vec2(0.0, 1.0);
+  float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, 1.16);
+  return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+`;

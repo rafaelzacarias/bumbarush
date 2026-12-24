@@ -75,7 +75,8 @@ export function buildBakedPlaneGeo({
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   for (const [name, { array, size, dynamic }] of Object.entries(attributes)) {
-    const attr = new THREE.Float32BufferAttribute(array, size);
+    // Not Float32BufferAttribute: that one copies, so later writes to `array` would never upload.
+    const attr = new THREE.BufferAttribute(array, size);
     if (dynamic) attr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute(name, attr);
   }

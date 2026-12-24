@@ -11,10 +11,27 @@ import { shareResultStory } from './ui/ResultShare.js';
 import { drawTimingReport } from './ui/TimingReport.js';
 import { createCalibrationController } from './ui/LatencyCalibration.js';
 import { createScreenNavigator } from './ui/ScreenNav.js';
+import { installBoiArt } from './ui/BoiArt.js';
 import { analytics } from './core/Analytics.js';
 
 const $ = (id) => document.getElementById(id);
 applyTranslations();
+installBoiArt();
+
+/** Browsers without atan2() in CSS need the angle of the title's band worked out for them. */
+function leanTitleBand() {
+  const menu = $('menu');
+  const style = getComputedStyle(menu);
+  const drop = (parseFloat(style.getPropertyValue('--sa')) - parseFloat(style.getPropertyValue('--sb'))) / 100;
+  const { innerWidth: width, innerHeight: height } = window;
+  const columns = style.getPropertyValue('--split').trim() === 'columns';
+  const angle = columns ? Math.atan2(height, drop * width) : Math.atan2(drop * height, width);
+  menu.style.setProperty('--band-lean', `${(-angle).toFixed(4)}rad`);
+}
+if (!globalThis.CSS?.supports?.('rotate', 'atan2(1vh, 1vw)')) {
+  leanTitleBand();
+  window.addEventListener('resize', leanTitleBand);
+}
 $('app-version').textContent = `v${__APP_VERSION__} (${__BUILD_DATE__}) · ${__BUILD_ID__}`;
 const screens = ['loading', 'song-loading', 'menu', 'songs', 'options', 'howto', 'calibrate', 'pause', 'results'];
 
@@ -62,6 +79,7 @@ async function boot() {
   const status = $('load-status');
   const step = (p, text) => {
     fill.style.transform = `scaleX(${clamp(p, 0, 1)})`;
+    $('loading').style.setProperty('--p', p);   // the bois light up as the show gets ready
     if (text) status.textContent = text;
   };
 
@@ -311,23 +329,23 @@ function noteCount(s) {
   return Number.isFinite(n) ? n : s.notes;
 }
 
-/**
- * Paint one card's meta line. Built with textContent + a child element rather
- * than innerHTML: the numbers are ours, but the line is rebuilt on every
- * difficulty change and markup assembly in a hot path is how injection bugs
- * get introduced later.
- */
+/** Fill one card's row of chips. Text only: the icons come from the stylesheet. */
 function fillMeta(el, s) {
   if (!el) return;
-  el.textContent = [`${s.bpm} bpm`, fmtTime(s.duration), t('meta.notes', { count: noteCount(s) })].join(' · ');
+  const chip = (kind, text) => {
+    const c = document.createElement('span');
+    c.className = `chip chip-${kind}`;
+    c.textContent = text;
+    return c;
+  };
+  el.replaceChildren(
+    chip('tempo', `${s.bpm} bpm`),
+    chip('clock', fmtTime(s.duration)),
+    chip('notes', t('meta.notes', { count: noteCount(s) })),
+  );
   if (shownDiff() !== 'hard') return;
-  const hard = diffOf(s) === 'hard';
-  const tag = document.createElement('b');
-  tag.className = hard ? 'meta-hard' : 'meta-nohard';
-  // Saying so on the card is the whole point of the fallback: the player asked
-  // for hard, and this row is the one place we can admit it is not on offer.
-  tag.textContent = t(hard ? 'meta.hard' : 'meta.normalOnly');
-  el.appendChild(tag);
+  // A toada without a hard chart plays its normal one, and its card has to say so.
+  el.append(diffOf(s) === 'hard' ? chip('hard', t('meta.hard')) : chip('nohard', t('meta.normalOnly')));
 }
 
 const diffBtns = [...document.querySelectorAll('#diff-seg [data-diff]')];
@@ -441,13 +459,10 @@ function showSongs(side) {
     const b = document.createElement('button');
     b.className = 'song-card';
     b.dataset.song = s.id;
+    b.style.setProperty('--i', Math.min(i, 7));
     b.innerHTML = `<span class="song-idx">${i + 1}</span>`
-      + '<span class="song-main">'
-      + `<span class="song-name"></span>`
-      + `<span class="song-vocals"></span>`
-      + `<span class="song-sub"></span>`
-      + `<span class="song-meta"></span>`
-      + '</span>';
+      + '<span class="song-main"><span class="song-name"></span><span class="song-vocals"></span>'
+      + '<span class="song-sub"></span><span class="song-meta"></span></span>';
     // Titles and credits come from a manifest a human types into, so they go in
     // as text rather than as markup.
     b.querySelector('.song-name').textContent = s.title;
@@ -460,7 +475,18 @@ function showSongs(side) {
     list.appendChild(b);
   });
   show('songs');
+  list.scrollTop = 0;
+  markListEdges();
 }
+
+/** The list fades at whichever edge still hides toadas. */
+function markListEdges() {
+  const list = $('song-list');
+  list.classList.toggle('more-above', list.scrollTop > 4);
+  list.classList.toggle('more-below', list.scrollHeight - list.clientHeight - list.scrollTop > 4);
+}
+$('song-list').addEventListener('scroll', markListEdges, { passive: true });
+window.addEventListener('resize', markListEdges);
 
 function setSongsNote(text = '', error = false) {
   const note = $('songs-note');
@@ -484,7 +510,6 @@ function updateSongLoading(value, key = null, reset = false) {
 
 function beginSongLoading(song) {
   game.setSide(song.side);
-  $('song-load-emblem').textContent = song.side === 'caprichoso' ? '★' : '♥';
   $('song-load-title').textContent = song.title;
   $('song-load-boi').textContent = song.side === 'caprichoso' ? 'CAPRICHOSO' : 'GARANTIDO';
   $('song-load-diff').textContent = t(diffOf(song) === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
@@ -555,6 +580,7 @@ async function launch(id) {
     });
     await frame();
     hideAll();
+    $('song-list').replaceChildren();   // rebuilt on every visit; no reason to carry it through a run
   } catch (err) {
     // Almost always the song stems failing to fetch. There is no synthesised
     // fallback any more, so say so and stay on the list rather than starting
@@ -743,24 +769,28 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
     playStyle: game.playStyle,
     accuracy: scoring.accuracy * 100,
     maxCombo: scoring.maxCombo,
-    perfect: scoring.counts[0],
-    great: scoring.counts[1],
-    good: scoring.counts[2],
-    miss: scoring.counts[3],
-    galera: scoring.galera,
-    curingas: scoring.curingaHits,
-    strays: scoring.strays ?? 0,
   } : null;
   $('btn-share-result').disabled = !lastShareResult;
   $('share-result-status').textContent = '';
   $('share-result-label').textContent = t('share.button');
   $('res-rank').textContent = failed ? '9.0' : r.rank;
   $('res-title').textContent = failed ? t('results.failed') : r.title;
-  $('res-song').innerHTML = chart
-    ? `<b>${chart.title}</b>`
-      + (chart.vocals ? `<span>${t('songs.voice', { names: chart.vocals })}</span>` : '')
-      + (chart.credits ? `<span>${t('songs.composition', { names: chart.credits })}</span>` : '')
-    : '';
+  const credit = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  $('res-song').replaceChildren();
+  if (chart) $('res-song').append(credit('b', chart.title));
+  if (chart?.vocals) $('res-song').append(credit('span', t('songs.voice', { names: chart.vocals })));
+  if (chart?.credits) $('res-song').append(credit('span', t('songs.composition', { names: chart.credits })));
+  const cold = failed || r.rank === '9.0';
+  $('results').classList.toggle('cold', cold);
+  $('results').classList.toggle('perfect', !cold && r.rank === '10.0');
+  $('res-actions').dataset.cheer = cold ? t('results.cheer') : '';
+  // Where each judgement ends along the bar under the tiles.
+  const judged = Math.max(1, scoring.counts.reduce((sum, count) => sum + count, 0));
+  let end = 0;
+  scoring.counts.slice(0, 3).forEach((count, i) => {
+    end += (count / judged) * 100;
+    $('res-grid').style.setProperty(`--j${i}`, `${end.toFixed(1)}%`);
+  });
   $('res-score').textContent = scoring.score.toLocaleString(locale());
   $('res-perfect').textContent = scoring.counts[0];
   $('res-great').textContent = scoring.counts[1];
@@ -777,8 +807,11 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   // the same difficulty, so the number above never appears without this label.
   $('res-diff').textContent = t(chart?.difficulty === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
   $('res-style').textContent = playStyleLabel(game.playStyle, chart?.side || game.side);
-  drawTimingReport(scoring, settings, game);
-  setTimeout(() => show('results'), failed ? 250 : 900);
+  setTimeout(() => {
+    show('results');
+    $('results').scrollTop = 0;
+    drawTimingReport(scoring, settings, game);   // needs the canvas laid out to draw at its real width
+  }, failed ? 250 : game.finaleMs);
 });
 
 $('btn-share-result').addEventListener('click', async () => {
