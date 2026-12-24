@@ -767,11 +767,11 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   $('share-result-label').textContent = t('share.button');
   $('res-rank').textContent = failed ? '9.0' : r.rank;
   $('res-title').textContent = failed ? t('results.failed') : r.title;
-  $('res-song').innerHTML = chart
-    ? `<b>${chart.title}</b>`
-      + (chart.vocals ? `<span>${t('songs.voice', { names: chart.vocals })}</span>` : '')
-      + (chart.credits ? `<span>${t('songs.composition', { names: chart.credits })}</span>` : '')
-    : '';
+  const credit = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  $('res-song').replaceChildren();
+  if (chart) $('res-song').append(credit('b', chart.title));
+  if (chart?.vocals) $('res-song').append(credit('span', t('songs.voice', { names: chart.vocals })));
+  if (chart?.credits) $('res-song').append(credit('span', t('songs.composition', { names: chart.credits })));
   const cold = failed || r.rank === '9.0';
   $('results').classList.toggle('cold', cold);
   $('results').classList.toggle('perfect', !cold && r.rank === '10.0');

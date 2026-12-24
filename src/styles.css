@@ -136,6 +136,7 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
   /* Don't hand the scroll to the page (or to a pull-to-refresh) at the ends. */
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  --vw: calc((100vw - var(--safe-l) - var(--safe-r)) / 100);   /* 1% of the width a notch leaves free */
   padding: calc(18px + var(--safe-t)) 18px calc(18px + var(--safe-b));
   background: radial-gradient(120% 80% at 50% 10%, #14101f 0%, #05040a 62%, #030208 100%);
   animation: fadeIn .28s ease both;
@@ -286,7 +287,7 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
   .loading .master-title { font-size: min(6.4vw, 13.5vh); }
   .loading .master-title span { display: inline; }
   .song-loading { --head: min(27vw, 52vh); --horizon: 66vh; --cx: 26vw; }
-  .song-load-inner { grid-template-rows: none; justify-items: start; align-content: center; padding: 0 5vw 0 50vw; text-align: left; }
+  .song-load-inner { grid-template-rows: none; justify-items: start; align-content: center; padding: 0 max(5vw, var(--safe-r) + 14px) 0 50vw; text-align: left; }
   .song-loading .load-box { margin-top: 5vh; }
   .song-load-inner .song-load-kicker { position: static; }
   .song-load-inner > * { max-width: 520px; }
@@ -298,8 +299,10 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
 /* ============================ TITLE ============================
    A duel poster cut by one diagonal. --sa and --sb are where the split meets the left and
    right edges (% of the height; % of the width, top and bottom, on wide screens). The tap
-   areas and the woven band both read them, so what looks red is always what taps red. */
+   areas and the woven band both read them, so what looks red is always what taps red.
+   --split tells ScreenNav which way the halves lie. */
 .menu {
+  --split: rows;
   --sa: 67.8; --sb: 40;
   --head: min(58vw, 26.8vh);
   --rise: calc((var(--sa) - var(--sb)) * 1vh); --run: 100vw;
@@ -495,7 +498,7 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 }
 /* Wide: the split stands up and the bois face each other across it. */
 @media (min-aspect-ratio: 7/10) {
-  .menu { --sa: 64; --sb: 36; --head: min(29vw, 58vh); --rise: 100vh; --run: calc((var(--sa) - var(--sb)) * 1vw); }
+  .menu { --split: columns; --sa: 64; --sb: 36; --head: min(29vw, 58vh); --rise: 100vh; --run: calc((var(--sa) - var(--sb)) * 1vw); }
   .side-garantido { --x: 18.5%; --y: 41%; clip-path: polygon(0 0, calc(var(--sa) * 1%) 0, calc(var(--sb) * 1%) 100%, 0 100%); }
   .side-caprichoso { --x: 81.5%; --y: 41%; clip-path: polygon(calc(var(--sa) * 1%) 0, 100% 0, 100% 100%, calc(var(--sb) * 1%) 100%); }
   .side-card-content { --rosette: max(50px, calc(var(--head) * .2)); top: calc(var(--y) + var(--head) * .575); }
@@ -513,7 +516,10 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 @media (max-height: 480px) and (min-aspect-ratio: 7/10) {
   .menu .menu-tag { display: none; }
   .menu .menu-head { top: calc(var(--safe-t) + 7vh); }
-  .menu-dock { bottom: calc(var(--safe-b) + 18px); width: 310px; }
+  .menu-dock { bottom: max(18px, var(--safe-b) + 6px); width: 310px; }
+  .app-version { bottom: max(7px, var(--safe-b) - 5px); }
+  .side-garantido, .side-caprichoso { --y: calc(40% - var(--safe-b) * .5); }
+  .side-card-content { top: calc(var(--y) + var(--head) * .52); }
 }
 
 /* ============================ SONG LIST ============================
@@ -652,19 +658,20 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 @media (min-aspect-ratio: 1/1) {
   .songs {
     --head: min(26vw, 41vh);
-    grid-template: minmax(0, 1fr) auto auto / min(36vw, 420px) min(52vw, 640px);
-    column-gap: 5.5vw; padding: calc(var(--safe-t) + 8px) var(--safe-r) calc(var(--safe-b) + 14px) var(--safe-l);
+    grid-template: minmax(0, 1fr) auto auto / min(var(--vw) * 36, 420px) min(var(--vw) * 52, 640px);
+    column-gap: calc(var(--vw) * 5.5); padding: calc(var(--safe-t) + 8px) var(--safe-r) calc(var(--safe-b) + 14px) var(--safe-l);
     background: linear-gradient(100deg, var(--field-2) 0, var(--night) 58%, #07040a);
   }
-  .songs::before { top: -20vh; bottom: -20vh; left: -30vw; right: auto; width: 74vw; height: auto; transform: rotate(4deg); background:
-    radial-gradient(circle at 66% 38%, var(--side-2), transparent calc(var(--head) * .8)),
-    repeating-conic-gradient(from 3deg at 66% 42%, rgba(255,235,200,.13) 0 6deg, transparent 6deg 12deg),
+  /* The band runs down the gap between the columns, and the lit field ends under it. */
+  .songs::before { grid-column: 1 / 2; top: -20vh; bottom: -20vh; left: auto; right: calc(var(--vw) * -2.75); width: 74vw; height: auto; transform: rotate(4deg); background:
+    radial-gradient(circle at 72% 38%, var(--side-2), transparent calc(var(--head) * .8)),
+    repeating-conic-gradient(from 3deg at 72% 42%, rgba(255,235,200,.13) 0 6deg, transparent 6deg 12deg),
     linear-gradient(90deg, var(--field-2), var(--field) 60%); }
-  .songs::after { grid-column: 2; top: 50vh; left: -2.75vw; right: auto; width: 150vh; margin-left: -75vh; transform: rotate(94deg); }
+  .songs::after { grid-column: 2; top: 50vh; left: calc(var(--vw) * -2.75); right: auto; width: 150vh; margin-left: -75vh; transform: rotate(94deg); }
   .songs-head { justify-items: center; align-content: end; padding-bottom: 6px; text-align: center; clip-path: none; }
   .songs-head::before { right: 50%; margin-right: calc(var(--head) * -.83); bottom: calc(var(--head) * .3); }
   .songs-head::after { right: 50%; margin-right: calc(var(--head) * -.5); bottom: calc(var(--head) * .24); }
-  .song-head-title { font-size: min(5vw, 11vh); }
+  .song-head-title { font-size: min(var(--vw) * 5, 11vh); }
   .run-picks { grid-column: 1; margin-top: 4px; }
   .songs-foot { grid-column: 1; }
   .song-list { grid-column: 2; grid-row: 1 / -1; margin-top: 0; }
@@ -707,7 +714,7 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
    Settings, how to play, calibration and pause: one plaque, with the boi looking over it. */
 .sheet {
   --head: min(37vw, 17.5vh);
-  padding: calc(var(--safe-t) + 10px) 14px calc(var(--safe-b) + 14px); overflow: hidden; overflow: clip;
+  padding: calc(var(--safe-t) + 10px) max(14px, var(--safe-r)) calc(var(--safe-b) + 14px) max(14px, var(--safe-l)); overflow: hidden; overflow: clip;
   background:
     linear-gradient(transparent 16vh, var(--night) 60vh),
     radial-gradient(circle at 50% 13vh, var(--side-2), transparent 62vmin),
@@ -755,7 +762,7 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 #menu-note { margin-top: 8px; }
 
 /* The knob is the boi's rosette; its border-image is the track, lit on the left. */
-input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 38px; background: none; overflow: hidden; }
+input[type=range] { scroll-margin-top: 28px; /* its label comes along */ -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 38px; background: none; overflow: hidden; }
 input[type=range]::-webkit-slider-runnable-track { height: 38px; background: none; }
 input[type=range]::-webkit-slider-thumb {
   -webkit-appearance: none; width: 34px; height: 34px; margin-top: 2px; border: 0;
@@ -1002,13 +1009,29 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
 .cold .res-rank { filter: brightness(.86) saturate(.55); }
 
 @media (min-aspect-ratio: 1/1) {
-  .results { --head: min(23vw, 41vh); grid-template: minmax(100%, auto) / min(38vw, 440px) min(50vw, 560px); gap: 0 4vw; padding: calc(var(--safe-t) + 10px) var(--safe-r) 0 var(--safe-l); }
+  .results { --head: min(23vw, 41vh); grid-template: minmax(100%, auto) / min(var(--vw) * 38, 440px) min(var(--vw) * 50, 560px); gap: 0 calc(var(--vw) * 4); padding: calc(var(--safe-t) + 10px) var(--safe-r) 0 var(--safe-l); }
   .res-hero, .res-actions { grid-column: 1; grid-row: 1; }
-  .res-hero { position: sticky; top: 0; align-self: start; margin-top: max(0px, 9vh - 40px); }
-  .res-hero h3 { font-size: min(3.4vw, 6.4vh); }
+  .results { --drop: max(0px, 9vh - 40px); --bar: calc(var(--safe-b) + 82px); }
+  .results.cold { --bar: calc(var(--safe-b) + 103px); }
+  /* The text keeps its size and the boi takes the height that is left, so long credits
+     never reach the buttons below. */
+  .res-hero {
+    --free: calc(100vh - var(--safe-t) - 10px - var(--drop) - var(--bar));
+    position: sticky; top: 0; align-self: start; margin-top: var(--drop); padding-top: 0;
+    grid-template-rows: minmax(0, calc(var(--head) * .93)); align-content: start; height: var(--free);
+  }
+  .res-rank { grid-row: 2; }
+  .res-hero h3 { grid-row: 3; }
+  .res-song { grid-row: 4; }
+  .res-hero::before, .res-hero::after {
+    grid-area: 1 / 1 / 2 / 2; left: 0; right: 0; top: 0; bottom: calc(var(--head) * -.177);
+    width: auto; aspect-ratio: auto; margin: 0; background-position: 50% 100%;
+  }
+  .res-hero::before { left: -30%; right: -30%; top: calc(var(--head) * .06); bottom: calc(var(--head) * -.2); }
+  .res-hero h3 { font-size: min(var(--vw) * 2.8, 6.4vh); }
   .res-actions { align-self: end; margin: 0; padding: 14px 0 calc(var(--safe-b) + 14px); background: none; }
   .res-card { grid-column: 2; align-content: safe center; padding-bottom: 18px; }
-  .res-score { font-size: min(7vw, 13vh); }
+  .res-score { font-size: min(var(--vw) * 7, 13vh); }
   .results, .results.cold { background:
     linear-gradient(90deg, transparent 0, transparent 22vw, var(--night) 48vw),
     radial-gradient(circle at 25vw calc(var(--head) * .8), var(--side-1), transparent calc(var(--head) * 1.2)),
@@ -1020,6 +1043,16 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
   .res-hero h3 { margin-top: 9px; }
   .res-song { margin-top: 7px; gap: 1px; }
   .res-song span { font-size: 9.5px; line-height: 1.15; }
+}
+@supports (height: 1dvh) {
+  .res-hero { --free: calc(100dvh - var(--safe-t) - 10px - var(--drop) - var(--bar)); }
+}
+@media (min-aspect-ratio: 1/1) and (max-width: 740px) {
+  .res-actions .solid-btn, .res-actions .ghost-btn { min-width: 76px; padding-inline: 8px; font-size: 15px; white-space: nowrap; }
+}
+@media (min-aspect-ratio: 1/1) and (max-width: 640px) {
+  .res-song b { font-size: 13px; }
+  #btn-again::after { display: none; }
 }
 
 /* ============================ HUD ============================ */
