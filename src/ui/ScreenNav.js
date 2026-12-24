@@ -1,7 +1,7 @@
 import { t } from '../core/I18n.js';
 
 const $ = (id) => document.getElementById(id);
-const focusableSelector = 'button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden])';
+const focusableSelector = 'button:enabled, input:enabled, select:enabled, summary';
 
 /** Index of the nearest place in a direction, where straight ahead beats diagonal; -1 if none. */
 export function nearestAhead(from, places, direction) {
@@ -21,22 +21,8 @@ export function nearestAhead(from, places, direction) {
   return best;
 }
 
-/**
- * Both title cards fill the screen and are clipped along the diagonal, so their boxes are
- * identical. Each counts as the half it shows, leaning to the side its boi stands on.
- */
-export function titleCardPlace({ left, top, width, height }, second, columns) {
-  return columns
-    ? { x: left + width * (second ? 0.75 : 0.25), y: top + height / 2 }
-    : { x: left + width * (second ? 0.55 : 0.45), y: top + height * (second ? 0.75 : 0.25) };
-}
-
 /** Where a control counts as being, which is not always the middle of its own box. */
 function placeOf(el) {
-  if (el.matches('.side-card')) {
-    const columns = getComputedStyle(el).getPropertyValue('--split').trim() === 'columns';
-    return titleCardPlace(el.getBoundingClientRect(), el.dataset.side === 'caprichoso', columns);
-  }
   const { left, top, width, height } = (el.closest('.row') || el).getBoundingClientRect();
   // A pinned button floats over content that reads before it, so it belongs past the last of it.
   const pane = el.closest('.sheet-card > .solid-btn:last-child, .res-actions')?.parentElement;

@@ -18,20 +18,6 @@ const $ = (id) => document.getElementById(id);
 applyTranslations();
 installBoiArt();
 
-/** Browsers without atan2() in CSS need the angle of the title's band worked out for them. */
-function leanTitleBand() {
-  const menu = $('menu');
-  const style = getComputedStyle(menu);
-  const drop = (parseFloat(style.getPropertyValue('--sa')) - parseFloat(style.getPropertyValue('--sb'))) / 100;
-  const { innerWidth: width, innerHeight: height } = window;
-  const columns = style.getPropertyValue('--split').trim() === 'columns';
-  const angle = columns ? Math.atan2(height, drop * width) : Math.atan2(drop * height, width);
-  menu.style.setProperty('--band-lean', `${(-angle).toFixed(4)}rad`);
-}
-if (!globalThis.CSS?.supports?.('rotate', 'atan2(1vh, 1vw)')) {
-  leanTitleBand();
-  window.addEventListener('resize', leanTitleBand);
-}
 $('app-version').textContent = `v${__APP_VERSION__} (${__BUILD_DATE__}) · ${__BUILD_ID__}`;
 const screens = ['loading', 'song-loading', 'menu', 'songs', 'options', 'howto', 'calibrate', 'pause', 'results'];
 
@@ -79,7 +65,6 @@ async function boot() {
   const status = $('load-status');
   const step = (p, text) => {
     fill.style.transform = `scaleX(${clamp(p, 0, 1)})`;
-    $('loading').style.setProperty('--p', p);   // the bois light up as the show gets ready
     if (text) status.textContent = text;
   };
 
@@ -329,23 +314,14 @@ function noteCount(s) {
   return Number.isFinite(n) ? n : s.notes;
 }
 
-/** Fill one card's row of chips. Text only: the icons come from the stylesheet. */
 function fillMeta(el, s) {
-  if (!el) return;
-  const chip = (kind, text) => {
-    const c = document.createElement('span');
-    c.className = `chip chip-${kind}`;
-    c.textContent = text;
-    return c;
-  };
-  el.replaceChildren(
-    chip('tempo', `${s.bpm} bpm`),
-    chip('clock', fmtTime(s.duration)),
-    chip('notes', t('meta.notes', { count: noteCount(s) })),
-  );
-  if (shownDiff() !== 'hard') return;
+  el.textContent = [fmtTime(s.duration), `${s.bpm} bpm`, t('meta.notes', { count: noteCount(s) })].join(' · ');
   // A toada without a hard chart plays its normal one, and its card has to say so.
-  el.append(diffOf(s) === 'hard' ? chip('hard', t('meta.hard')) : chip('nohard', t('meta.normalOnly')));
+  if (shownDiff() === 'hard' && !hasHard(s)) {
+    const fallback = document.createElement('b');
+    fallback.textContent = t('meta.normalOnly');
+    el.append(fallback);
+  }
 }
 
 const diffBtns = [...document.querySelectorAll('#diff-seg [data-diff]')];
@@ -438,9 +414,21 @@ async function chartFor(id) {
 /* song list                                                                  */
 /* ========================================================================== */
 
-/** Build the toada list for one boi. */
 const toadaCollator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
 
+function fillCredits(el, song) {
+  const voice = song?.vocals && t('songs.voice', { names: song.vocals });
+  const authors = song?.credits ? t('songs.composition', { names: song.credits }) : song?.subtitle;
+  el.textContent = [voice, authors].filter(Boolean).join('\n');
+}
+
+$('btn-credits').addEventListener('click', (event) => {
+  const visible = $('song-list').classList.toggle('show-credits');
+  event.currentTarget.setAttribute('aria-pressed', String(visible));
+  markListEdges();
+});
+
+/** Build the toada list for one boi. */
 function showSongs(side) {
   const list = $('song-list');
   const mine = songs
@@ -450,26 +438,22 @@ function showSongs(side) {
   $('songs-band').textContent = mine.length
     ? t('songs.choose')
     : t('songs.empty');
+  $('btn-credits').hidden = !mine.some((s) => s.vocals || s.credits || s.subtitle);
   setSongsNote();
   syncDifficulty(side);
   syncPlayStyle();
   list.replaceChildren();
 
-  mine.forEach((s, i) => {
+  mine.forEach((s) => {
     const b = document.createElement('button');
     b.className = 'song-card';
     b.dataset.song = s.id;
-    b.style.setProperty('--i', Math.min(i, 7));
-    b.innerHTML = `<span class="song-idx">${i + 1}</span>`
-      + '<span class="song-main"><span class="song-name"></span><span class="song-vocals"></span>'
-      + '<span class="song-sub"></span><span class="song-meta"></span></span>';
+    b.innerHTML = '<span class="song-main"><span class="song-name"></span>'
+      + '<span class="song-meta"></span><span class="song-credits"></span></span>';
     // Titles and credits come from a manifest a human types into, so they go in
     // as text rather than as markup.
     b.querySelector('.song-name').textContent = s.title;
-    b.querySelector('.song-vocals').textContent = s.vocals ? t('songs.voice', { names: s.vocals }) : '';
-    b.querySelector('.song-sub').textContent = s.credits
-      ? t('songs.composition', { names: s.credits })
-      : s.subtitle || '';
+    fillCredits(b.querySelector('.song-credits'), s);
     fillMeta(b.querySelector('.song-meta'), s);
     b.addEventListener('click', () => launch(s.id));
     list.appendChild(b);
@@ -769,28 +753,17 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
     playStyle: game.playStyle,
     accuracy: scoring.accuracy * 100,
     maxCombo: scoring.maxCombo,
-    perfect: scoring.counts[0],
-    great: scoring.counts[1],
-    good: scoring.counts[2],
-    miss: scoring.counts[3],
-    galera: scoring.galera,
-    curingas: scoring.curingaHits,
-    strays: scoring.strays ?? 0,
   } : null;
   $('btn-share-result').disabled = !lastShareResult;
   $('share-result-status').textContent = '';
   $('share-result-label').textContent = t('share.button');
   $('res-rank').textContent = failed ? '9.0' : r.rank;
   $('res-title').textContent = failed ? t('results.failed') : r.title;
-  const credit = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
-  $('res-song').replaceChildren();
-  if (chart) $('res-song').append(credit('b', chart.title));
-  if (chart?.vocals) $('res-song').append(credit('span', t('songs.voice', { names: chart.vocals })));
-  if (chart?.credits) $('res-song').append(credit('span', t('songs.composition', { names: chart.credits })));
+  $('res-song').textContent = chart?.title || '';
+  fillCredits($('res-credits'), chart);
   const cold = failed || r.rank === '9.0';
   $('results').classList.toggle('cold', cold);
   $('results').classList.toggle('perfect', !cold && r.rank === '10.0');
-  $('res-actions').dataset.cheer = cold ? t('results.cheer') : '';
   // Where each judgement ends along the bar under the tiles.
   const judged = Math.max(1, scoring.counts.reduce((sum, count) => sum + count, 0));
   let end = 0;
@@ -817,7 +790,14 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   setTimeout(() => {
     show('results');
     $('results').scrollTop = 0;
-    drawTimingReport(scoring, settings, game);   // needs the canvas laid out to draw at its real width
+    const details = $('res-details');
+    details.open = false;
+    // Wait for the canvas to have a width. Reopening must not offer an applied offset again.
+    details.ontoggle = () => {
+      if (!details.open) return;
+      drawTimingReport(scoring, settings, game);
+      details.ontoggle = null;
+    };
   }, failed ? 250 : game.finaleMs);
 });
 

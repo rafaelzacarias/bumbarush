@@ -24,25 +24,21 @@ const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
  */
 const targets = [
   { name: 'favicon-32.png', size: 32, head: 1.16, y: 0.50, corner: 0.20 },
-  { name: 'icon-192.png', size: 192, head: 0.94, y: 0.53, corner: 0.22 },
-  { name: 'icon-512.png', size: 512, head: 0.94, y: 0.53, corner: 0.22 },
-  { name: 'icon-maskable-512.png', size: 512, head: 0.70, y: 0.515, corner: 0 },
-  { name: 'apple-touch-icon.png', size: 180, head: 0.94, y: 0.53, corner: 0 },
+  { name: 'icon-192.png', size: 192, head: 0.98, y: 0.51, corner: 0.22 },
+  { name: 'icon-512.png', size: 512, head: 0.98, y: 0.51, corner: 0.22 },
+  { name: 'icon-maskable-512.png', size: 512, head: 0.66, y: 0.51, corner: 0 },
+  { name: 'apple-touch-icon.png', size: 180, head: 0.98, y: 0.51, corner: 0 },
 ];
 
 const page = ({ size, head, y, corner }) => {
   const px = (value) => `${(value * size).toFixed(2)}px`;
-  const rays = size > 64
-    ? `<i style="background:repeating-conic-gradient(from 4deg at 50% 60%, rgba(255,255,255,.13) 0 9deg, transparent 9deg 18deg)"></i>`
-    : '';
   const face = (side, clip) => `<img src="${svgURI(boiHeadSVG(side))}" style="width:${px(head)};left:${px(0.5 - head / 2)};top:${px(y)};clip-path:${clip}">`;
   return `<style>
     html, body { margin: 0; background: none }
     main { position: relative; width: ${size}px; height: ${size}px; overflow: hidden; border-radius: ${px(corner)};
-      background: linear-gradient(90deg, #c2142a 50%, #0f5cb8 50%) }
-    i { position: absolute; inset: 0 }
+      background: linear-gradient(transparent, #080c16ba), linear-gradient(90deg, #cc233b 50%, #1754c0 50%) }
     img { position: absolute; transform: translateY(-50%) }
-  </style><main>${rays}${face('garantido', 'inset(0 50% 0 0)')}${face('caprichoso', 'inset(0 0 0 50%)')}</main>`;
+  </style><main>${face('garantido', 'inset(0 50% 0 0)')}${face('caprichoso', 'inset(0 0 0 50%)')}</main>`;
 };
 
 const browser = await pw.chromium.launch({
@@ -53,10 +49,9 @@ try {
   const tab = await browser.newPage();
   for (const target of targets) {
     const file = join(OUT, target.name);
-    await tab.setViewportSize({ width: target.size, height: target.size });
     await tab.setContent(page(target));
     await tab.evaluate(() => Promise.all([...document.images].map((image) => image.decode())));
-    await tab.screenshot({ path: file, omitBackground: true });
+    await tab.locator('main').screenshot({ path: file, omitBackground: true });
     console.log(`wrote ${target.name}  ${target.size}×${target.size}  ${(statSync(file).size / 1024).toFixed(1)} kB`);
   }
 } finally {
