@@ -83,6 +83,8 @@ export class HUD {
     this._geo = null;
     this._art = null;
     this._still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    // what the mast and the drum show right now; see _draw
+    this._shown = { level: -1, beads: -1, mult: '', moving: false };
 
     this._pool = [];
     this._poolIdx = 0;
@@ -202,7 +204,8 @@ export class HUD {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, -y0 * dpr);
 
     this._geo = {
-      x1, y0, y1, mx, my, r, mastX, mastY, mastH, meterY, meterW,
+      x1, y0, gaugesEnd: Math.ceil(Math.max(mastY + mastH + 12, my + r * 2.2)),
+      mx, my, r, mastX, mastY, mastH, meterY, meterW,
       dash: [0.01, (TAU * r) / BEADS - 0.01],
     };
     this._art = null;
@@ -392,11 +395,24 @@ export class HUD {
   _draw(state) {
     const geo = this._geo;
     if (!geo) return;
-    if (!this._art || this._art.key !== state.color1 || this._art.lang !== locale()) this._buildArt(state.color1, state.color2);
-    const c = this.ctx;
-    c.clearRect(0, geo.y0, geo.x1, geo.y1 - geo.y0);
-    this._drawMast(c, geo, state);
-    this._drawMultiplier(c, geo, state);
+    const { _shown: shown, ctx: c } = this;
+    if (!this._art || this._art.key !== state.color1 || this._art.lang !== locale()) {
+      this._buildArt(state.color1, state.color2);
+      shown.level = -1;
+    }
+
+    // The mast and the drum overlap, so they are repainted together, and only when
+    // one of them would look different: between hits that is almost never.
+    const level = Math.round(clamp(this._galera, 0, 1) * geo.mastH * this.dpr);
+    const beads = Math.round(clamp(state.comboFrac, 0, 1) * BEADS);
+    const moving = this._galera < DANGER_AT || this._multPulse > 0 || this._boost > 0 || this._boostGlow > 0;
+    if (moving || shown.moving || level !== shown.level || beads !== shown.beads || this._multText !== shown.mult) {
+      shown.level = level; shown.beads = beads; shown.mult = this._multText; shown.moving = moving;
+      c.clearRect(0, geo.y0, geo.x1, geo.gaugesEnd - geo.y0);
+      this._drawMast(c, geo, state);
+      this._drawMultiplier(c, geo, state, beads);
+    }
+    c.clearRect(0, geo.meterY - 12, geo.x1, 26);
     this._drawTimingMeter(c, geo, state);
   }
 
@@ -434,11 +450,10 @@ export class HUD {
   }
 
   /** The multiplier: a drum head whose 25 studs light one per hit. */
-  _drawMultiplier(c, geo, state) {
+  _drawMultiplier(c, geo, state, beads) {
     const art = this._art, { r } = geo;
     const boost = this._boost, glow = this._boostGlow;
     const S = art.drumSize;
-    const beads = Math.round(clamp(state.comboFrac, 0, 1) * BEADS);
     // last stretch of the wildcard: the ring and the halo throb together
     const flare = boost > 0 && boost < 0.15 && !this._still.matches ? 0.5 + 0.5 * Math.sin(state.time * 18) : 0;
 
