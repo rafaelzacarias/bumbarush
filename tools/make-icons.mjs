@@ -1,5 +1,5 @@
 /**
- * Icon generator — draws the app icons from the same boi art the menus use.
+ * Icon generator — draws the app icons from the share card's boi portraits.
  *
  * One face, two bois: Garantido's half on red, Caprichoso's on blue. Rasterised by
  * the Chromium the other tools already rely on (npx playwright-core install chromium).

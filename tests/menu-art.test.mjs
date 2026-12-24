@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { boiArtCSS } from '../src/ui/BoiArt.js';
-import { nearestAhead } from '../src/ui/ScreenNav.js';
+import { nearestAhead, titleCardPlace } from '../src/ui/ScreenNav.js';
 
 const css = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-const SET_BY_MAIN = ['--j0', '--j1', '--j2'];
+const SET_BY_MAIN = ['--i', '--j0', '--j1', '--j2'];
 
 // Without a fallback, an unknown property fails silently: a masked icon becomes a solid square.
 test('menu art: every custom property the stylesheet reads is defined or installed', () => {
@@ -15,14 +15,16 @@ test('menu art: every custom property the stylesheet reads is defined or install
   assert.deepEqual([...read].filter((name) => !known.has(name)), []);
 });
 
-test('title focus: one press switches cards, and the dock leads to the nearer card', () => {
-  for (const columns of [false, true]) {
-    const cards = columns ? [{ x: 216, y: 190 }, { x: 628, y: 190 }] : [{ x: 195, y: 271 }, { x: 195, y: 604 }];
-    const dock = columns ? [{ x: 250, y: 352 }, { x: 630, y: 352 }] : [{ x: 70, y: 806 }, { x: 352, y: 806 }];
+// The cards' boxes are the same rectangle, so only the half each one shows can tell them apart.
+test('title focus: one press crosses the split, and the dock leads to the nearer card', () => {
+  for (const [width, height, columns, across, back] of [[390, 844, false, 'down', 'up'], [844, 390, true, 'right', 'left']]) {
+    const box = { left: 0, top: 0, width, height };
+    const cards = [titleCardPlace(box, false, columns), titleCardPlace(box, true, columns)];
+    const dock = [0.18, 0.46, 0.9].map((x) => ({ x: columns ? 267 + 310 * x : width * x, y: height - 50 }));
     const places = [...cards, ...dock];
-    assert.equal(nearestAhead(cards[0], places, columns ? 'right' : 'down'), 1);
-    assert.equal(nearestAhead(cards[1], places, columns ? 'left' : 'up'), 0);
+    assert.equal(nearestAhead(cards[0], places, across), 1);
+    assert.equal(nearestAhead(cards[1], places, back), 0);
     assert.equal(nearestAhead(dock[0], places, 'up'), columns ? 0 : 1);
-    assert.equal(nearestAhead(dock[1], places, 'up'), 1);
+    assert.equal(nearestAhead(dock[2], places, 'up'), 1);
   }
 });
