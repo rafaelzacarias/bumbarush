@@ -116,7 +116,7 @@ html, body {
   z-index: 0;
 }
 
-.hidden { display: none !important; }
+.hidden, [hidden] { display: none !important; }
 
 /* Focus is moved in code on every screen, so the ring waits for a key or a gamepad. */
 :focus-visible { outline: none; }
@@ -882,9 +882,6 @@ input[type=checkbox]:checked::after { transform: translateX(20px); }
   border-radius: 14px;
   display: grid; gap: 8px;
 }
-/* `display: grid` beats the UA stylesheet's [hidden] { display: none }, so the
-   attribute has to be honoured explicitly or the panel never hides. */
-.res-timing[hidden] { display: none; }
 .res-timing-head {
   display: flex; justify-content: space-between; align-items: baseline;
   font-size: 9px; letter-spacing: .22em; opacity: .5;
