@@ -74,6 +74,7 @@ try {
       game.hud.setPad('apito', 1, false, 0, true);
       game.hud.setPad('galera', 0, false, .4, false);
       game.hud.el.banner.classList.remove('go');
+      for (const pad of document.querySelectorAll('.curinga-pad.fired')) pad.classList.remove('fired');   // autoplay may just have hit a cue
       for (const animation of document.getAnimations()) {
         if (animation.effect?.getTiming().iterations !== Infinity) animation.finish();
       }
