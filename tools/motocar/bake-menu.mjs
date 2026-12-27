@@ -253,10 +253,10 @@ await withMotocar(async (page) => {
         console.log(`${name}.png`);
       }
     },
-    /** The logo is Motocar's: painted-boat letters that swell towards both ends, plumes, rider and ribbon. */
+    /** The logo is Motocar's: painted-boat letters that swell towards both ends, plumes and ribbon. */
     async logo() {
       writeImage('logo.webp', await page.evaluate(async () => {
-        const { motocar, plumes, INK } = await import('/src/ui/art.ts');
+        const { plumes, INK } = await import('/src/ui/art.ts');
         const { HEART, starPath } = await import('/src/ui/icons.ts');
         const text = 'BUMBÁ RUSH', size = [214, 192, 176, 166, 162, 60, 166, 176, 192, 214], base = [372, 363, 356, 352, 351, 351, 352, 356, 363, 372];
         const ruler = document.createElement('canvas').getContext('2d');
@@ -274,7 +274,6 @@ await withMotocar(async (page) => {
           <linearGradient id="c" x1="0" x2="1400" gradientUnits="userSpaceOnUse"><stop offset=".5" stop-color="#e01f26"/><stop offset=".5" stop-color="#1463d8"/></linearGradient>
           <g id="t" style="font-family:Bungee">${letters}</g></defs>
           ${plumes(700, 372, 19, 352, 36, 164)}
-          <g transform="translate(540 34) scale(1.06)">${motocar(undefined, 'gas')}</g>
           <g stroke="${INK}" stroke-width="34" stroke-linejoin="round" fill="${INK}"><use href="#t"/><use href="#t" x="14" y="21"/></g>
           <g stroke="url(#b)" stroke-width="15" stroke-linejoin="round" fill="url(#b)">${ext}</g>
           <use href="#t" stroke="#fff3dc" stroke-width="15" stroke-linejoin="round" fill="#fff3dc"/><use href="#t" fill="url(#a)"/>
