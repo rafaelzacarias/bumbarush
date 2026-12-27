@@ -42,6 +42,11 @@ const PAINT = {
 };
 const PAINT_KEYS = Object.keys(PAINT.garantido).filter((k) => k !== 'cold');
 const DRUM_KEYS = ['skin', 'skinLow', 'paint', 'paintLow', 'rope', 'ropeLow', 'trim', 'trimLow', 'flash'];
+/** Three numbers for each repair, the same again after every wrap. */
+const CELLS = Array.from({ length: REPAIRS }, (_, i) => new THREE.Vector3(...[12.99, 78.23, 37.72].map((k) => {
+  const v = Math.sin(i * k + 1.3) * 437.585;
+  return v - Math.floor(v);
+})));
 const uName = (k) => `u${k[0].toUpperCase()}${k.slice(1)}`;
 const vec3s = (keys) => `uniform vec3 ${keys.map(uName).join(', ')};`;
 
@@ -134,6 +139,7 @@ export class Highway {
       uPulse: { value: 0 },
       uJudgeZ: { value: JUDGE_Z },
       uCold: { value: 0 },
+      uCells: { value: CELLS },
       uDrumR: { value: DRUM_R },                            // head radius, lane widths
       uBigR: { value: BIG_DRUM_R },                         // BATERIA drum radius, world units
       uLaneHit: { value: new THREE.Vector4(0, 0, 0, 0) },   // per-lane afterglow
@@ -207,16 +213,12 @@ export class Highway {
         ${drumChunk(SKIN_R, RIM_R)}
         ${vec3s(PAINT_KEYS.filter((k) => !DRUM_KEYS.includes(k)))}
         uniform highp float uBeatUnits;
+        uniform vec3 uCells[${REPAIRS}];
         varying highp vec4 vQ;
         varying highp vec3 vRoad;
         varying vec4 vHit;
         varying vec2 vTone;
 
-        // Three numbers for a cell of the street, the same again after every wrap.
-        vec3 bmCell(highp float i, float count){
-          highp vec3 k = mod(i, count) * vec3(12.99, 78.23, 37.72) + 1.3;
-          return fract(sin(k) * 437.585);
-        }
         float bmWear(highp vec2 p){
           highp vec2 i = floor(p), f = p - i;
           highp vec4 h = fract(sin(i.x * 127.1 + i.y * 31.7 + vec4(0.0, 127.1, 31.7, 158.8)) * 437.585);
@@ -248,7 +250,7 @@ export class Highway {
             const float RUN = ${(WRAP / REPAIRS).toFixed(5)};
             highp float cell = floor(vRoad.y / RUN);
             float t = vRoad.y - cell * RUN;
-            vec3 h = bmCell(cell, ${REPAIRS.toFixed(1)});
+            vec3 h = uCells[int(mod(cell, ${REPAIRS.toFixed(1)}) + 0.5)];
             vec2 skew = (h.zx - 0.5) * vec2(0.30, 0.9);
             vec2 q = vec2(vRoad.x - (h.x - 0.5) * 5.0, t - RUN * 0.5 - (h.y - 0.5) * 4.0);
             vec2 a = abs(q + q.yx * skew) - vec2(1.1 + 1.5 * h.z, 2.4 + 2.6 * h.y);
@@ -268,7 +270,8 @@ export class Highway {
             float beatAt = beat * uBeatUnits;
             if (min(lineAt, beatAt - 0.8) < 0.5) {
               float near = 1.0 - smoothstep(0.03, 0.09, wp.y);
-              float wear = mix(0.5, bmWear(vec2(vRoad.x * 7.0, mod(vRoad.y, 100.0) * 2.3)), near);
+              float wear = 0.5;
+              if (near > 0.0) wear = mix(0.5, bmWear(vec2(vRoad.x * 7.0, mod(vRoad.y, 100.0) * 2.3)), near);
               float chip = COV(0.80 - wear, 0.12);
               float stripe = COV(lineAt - max(0.060 + (wear - 0.5) * 0.045, wp.x * 0.6), wp.x) * (1.0 - chip);
               // a zebra on the downbeat, a stop line on the others, both dim enough to read notes over
@@ -289,9 +292,11 @@ export class Highway {
             col *= mix(vec3(1.0), uLamp / uRoad, light);
 
             // struck: a beam of flat colour runs up the lane from the drum
-            float lead = vRoad.z / 34.0;
-            float beam = COV(abs(vQ.x) - 0.40 * (1.0 - lead), fw.x) * step(-0.02, lead);
-            col = mix(col, uStrike, beam * vHit.x * max(1.0 - lead, 0.0) * 0.62);
+            if (vHit.x > 0.002) {
+              float lead = vRoad.z / 34.0;
+              float beam = COV(abs(vQ.x) - 0.40 * (1.0 - lead), fw.x) * step(-0.02, lead);
+              col = mix(col, uStrike, beam * vHit.x * max(1.0 - lead, 0.0) * 0.62);
+            }
             col *= vTone.x;
 
             // the gutter, where the kerb meets the street
@@ -308,7 +313,8 @@ export class Highway {
               const float R0 = ${(RIM_R - 0.03).toFixed(3)}, R1 = 0.90, DR = R0 - R1;
               float r = length(p);
               float edge = max(fw.w, 0.01) * 1.4;
-
+              // a circle round the drum, its outline and its shadow: outside it there is only street
+              if (length(p - s * 0.5 - vec2(0.10, 0.065)) < 1.66 + edge) {
               col *= 1.0 - 0.52 * COV(bmSwept(p - vec2(0.20, 0.13), s, R0, R1), edge);
               float shell = bmSwept(p, s, R0, R1);
               col = mix(col, INK, COV(shell - ${(INK_R - RIM_R + 0.03).toFixed(3)}, edge));
@@ -325,6 +331,7 @@ export class Highway {
 
               float disc = COV(r - ${INK_R.toFixed(3)}, max(dot(abs(p), fw.zw) / max(r, 0.1), 0.004));
               if (disc > 0.0) col = mix(col, bmDrumHead(p, fw.zw, r, vHit.zz), disc);
+              }
             }
         #endif
           } else {

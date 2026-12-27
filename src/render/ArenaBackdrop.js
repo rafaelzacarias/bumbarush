@@ -65,7 +65,8 @@ function skyMesh() {
       uniform highp float uTime;
       uniform float uDrive, uMySide;
       varying highp vec2 vQ;
-      ${TOON_CHUNK}
+      // An edge of slope k, about a pixel wide: the sheet faces the camera, so a pixel is the same size all over it.
+      #define EDGE(x, k) smoothstep(-px * (k), px * (k), x)
       float hash(vec2 p){
         vec3 q = fract(vec3(p.xyx) * 0.1031);
         q += dot(q, q.yzx + 33.33);
@@ -79,31 +80,40 @@ function skyMesh() {
       }
       void main(){
         vec2 q = vQ;
-        float right = toonStep(q.x);
+        float px = max(fwidth(vQ.y), 1e-5);
         vec3 col = ${glsl(0x0a1230)};
         float r = length((q - vec2(0.0, 0.10)) * vec2(0.80, 1.0));
-        col = mix(col, ${glsl(0x0e1a44)}, toonStep(0.44 + uDrive * 0.02 - r));
-        col = mix(col, ${glsl(0x13255c)}, toonStep(0.31 + uDrive * 0.02 - r));
+        col = mix(col, ${glsl(0x0e1a44)}, EDGE(0.44 + uDrive * 0.02 - r, 1.27));
+        col = mix(col, ${glsl(0x13255c)}, EDGE(0.31 + uDrive * 0.02 - r, 1.27));
 
-        vec2 cell = q * 26.0, id = floor(cell);
-        float h = hash(id);
-        vec2 at = cell - id - 0.5 - (vec2(fract(h * 17.0), fract(h * 53.0)) - 0.5) * 0.7;
-        float big = step(0.93, h);
-        float size = 0.030 + 0.030 * fract(h * 91.0) + big * 0.075 * (0.8 + 0.2 * sin(uTime * 2.0 + h * 60.0));
-        vec2 s = abs(at);
-        float star = big > 0.5 ? size - (s.x + s.y + 3.2 * min(s.x, s.y)) : size - length(at);
-        col = mix(col, mix(${glsl(0x6f86c8)}, ${glsl(0xe9e2cf)}, big), toonStep(star) * step(0.50, h) * step(0.13, q.y));
-
+        // Stars, forest and floor each keep to their own band of the sheet.
+        if (q.y > 0.13) {
+          vec2 cell = q * 26.0, id = floor(cell);
+          float h = hash(id);
+          if (h > 0.50) {
+            vec2 at = cell - id - 0.5 - (vec2(fract(h * 17.0), fract(h * 53.0)) - 0.5) * 0.7;
+            if (h > 0.93) {
+              vec2 s = abs(at);
+              float size = 0.030 + 0.030 * fract(h * 91.0) + 0.075 * (0.8 + 0.2 * sin(uTime * 2.0 + h * 60.0));
+              col = mix(col, ${glsl(0xe9e2cf)}, EDGE(size - (s.x + s.y + 3.2 * min(s.x, s.y)), 26.0 * 4.0));
+            } else {
+              col = mix(col, ${glsl(0x6f86c8)}, EDGE(0.030 + 0.030 * fract(h * 91.0) - length(at), 26.0 * 1.27));
+            }
+          }
+        }
         float hills = 0.052 + 0.03 * q.x * q.x;
-        col = mix(col, ${glsl(0x0d2b3a)}, toonStep(hills + 0.022 + crowns(q.x, 0.040, 3.0) - q.y));
-        col = mix(col, ${glsl(0x0a1d28)}, toonStep(hills + crowns(q.x + 0.013, 0.027, 9.0) - q.y));
-
+        if (q.y < hills + 0.09) {
+          col = mix(col, ${glsl(0x0d2b3a)}, EDGE(hills + 0.022 + crowns(q.x, 0.040, 3.0) - q.y, 1.5));
+          col = mix(col, ${glsl(0x0a1d28)}, EDGE(hills + crowns(q.x + 0.013, 0.027, 9.0) - q.y, 1.5));
+        }
         // The floor between the end of the stands and the stage.
-        float home = step(0.0, q.x * uMySide);
-        vec3 paint = mix(${glsl(0xa8141b)}, ${glsl(0x0f46a6)}, right) * mix(0.62, 0.92, home);
-        paint = mix(paint, ${glsl(HUE.gold)} * 0.9, toonStep(0.0016 - abs(q.y - 0.006)));
-        paint = mix(paint, ${glsl(INK)}, toonStep(0.0022 - abs(q.y - 0.011)));
-        col = mix(col, paint, toonStep(0.013 - q.y));
+        if (q.y < 0.016) {
+          float home = step(0.0, q.x * uMySide);
+          vec3 paint = mix(${glsl(0xa8141b)}, ${glsl(0x0f46a6)}, EDGE(q.x, 1.0)) * mix(0.62, 0.92, home);
+          paint = mix(paint, ${glsl(HUE.gold)} * 0.9, EDGE(0.0016 - abs(q.y - 0.006), 1.0));
+          paint = mix(paint, ${glsl(INK)}, EDGE(0.0022 - abs(q.y - 0.011), 1.0));
+          col = mix(col, paint, EDGE(0.013 - q.y, 1.0));
+        }
         gl_FragColor = vec4(col, 1.0);
       }
     `,

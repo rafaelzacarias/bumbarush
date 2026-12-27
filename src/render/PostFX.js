@@ -34,9 +34,22 @@ const rtOpts = {
   stencilBuffer: false,
 };
 
-function screenMaterial(uniforms, fragmentShader) {
+/** The composite's four ink taps, worked out here so that phones can fetch them ahead of the shader. */
+const INK_VERT = /* glsl */ `
+  uniform highp vec2 uInk;
+  varying highp vec2 vUv;
+  varying highp vec4 vInkA, vInkB;
+  void main(){
+    vUv = uv;
+    vInkA = vec4(uv + uInk, uv - uInk);
+    vInkB = vec4(uv + vec2(uInk.x, -uInk.y), uv - vec2(uInk.x, -uInk.y));
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+function screenMaterial(uniforms, fragmentShader, vertexShader = VERT) {
   return new THREE.ShaderMaterial({
-    uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+    uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
   });
 }
 
@@ -147,12 +160,13 @@ export class PostFX {
         uniform highp float uGrainSeed;
         uniform highp vec2 uRes;
         varying highp vec2 vUv;
+        varying highp vec4 vInkA, vInkB;
 
         const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
         ${TOON_CHUNK}
 
         // Proportional to 1 / distance, which is linear across any flat surface.
-        highp float near(highp vec2 uv){ return 1.0 - texture2D(tDepth, uv).r + uLens.x; }
+        highp float near(highp vec2 uv){ return 1.0 - textureLod(tDepth, uv, 0.0).r + uLens.x; }
 
         void main(){
           // canvas and scene target are the same size: read the texel, skip the filter
@@ -172,26 +186,32 @@ export class PostFX {
 
           // The second difference of 1 / distance vanishes inside a face and jumps where
           // something stands in front of something else.
-          highp vec2 q = vec2(uInk.x, -uInk.y);
-          highp float c = near(vUv);
-          highp vec4 n = vec4(near(vUv + uInk), near(vUv - uInk), near(vUv + q), near(vUv - q));
-          highp float k = 1.0 / c;
-          float line = max(
-            smoothstep(0.02, 0.07, (max(n.x + n.y, n.z + n.w) - 2.0 * c) * k),
-            smoothstep(0.30, 0.55, (2.0 * c - min(n.x + n.y, n.z + n.w)) * k));
-          line *= smoothstep(240.0, 150.0, uLens.y * k);
-          highp vec2 at = n.x > max(n.y, max(n.z, n.w)) ? uInk : n.y > max(n.z, n.w) ? -uInk : n.z > n.w ? q : -q;
-          line *= min(seen.a, texture2D(tScene, vUv + at).a);
-          src = mix(src, min(TOON_INK, src * 0.6), line);
+          float line = 0.0;
+          // Whatever takes no ink, like the crowd, needs no search for it.
+          if (seen.a > 0.004) {
+            highp float c = near(vUv);
+            highp vec4 n = vec4(near(vInkA.xy), near(vInkA.zw), near(vInkB.xy), near(vInkB.zw));
+            highp float k = 1.0 / c;
+            line = max(
+              smoothstep(0.02, 0.07, (max(n.x + n.y, n.z + n.w) - 2.0 * c) * k),
+              smoothstep(0.30, 0.55, (2.0 * c - min(n.x + n.y, n.z + n.w)) * k));
+            if (line > 0.0) {
+              line *= smoothstep(240.0, 150.0, uLens.y * k);
+              highp vec2 at = n.x > max(n.y, max(n.z, n.w)) ? vInkA.xy : n.y > max(n.z, n.w) ? vInkA.zw : n.z > n.w ? vInkB.xy : vInkB.zw;
+              line *= min(seen.a, textureLod(tScene, at, 0.0).a);
+              src = mix(src, min(TOON_INK, src * 0.6), line);
+            }
+          }
 
-          // light is summed in linear light; flat colours come out exactly as they were painted
-          vec3 col = toonLinear(src);
+          // Light is summed in squares, close to linear light and a single root to undo: flat colours
+          // come out exactly as they were painted.
+          vec3 col = src * src;
           if (uBloomGate > 0.5) col += texture2D(tBloom, vUv).rgb * uBloom * (1.0 - line * 0.7);
           float r2 = min(dot(d, d) * 2.0, 1.0);
-          col *= 1.0 - r2 * (0.06 + 0.20 * r2);
+          col *= 1.0 - r2 * (0.055 + 0.183 * r2);
           // only what the glow pushes past white is rolled off
-          col = mix(col, 1.0 - 0.18 * exp(-(col - 0.82) / 0.18), step(0.82, col));
-          vec3 disp = toonDisplay(col);
+          if (max(col.r, max(col.g, col.b)) > 0.838) col = mix(col, 1.0 - 0.162 * exp(-(col - 0.838) / 0.162), step(0.838, col));
+          vec3 disp = sqrt(col);
           float l = dot(disp, LUMA);
           disp = mix(vec3(l), disp, 1.0 - uDesat);
 
@@ -202,7 +222,7 @@ export class PostFX {
 
           gl_FragColor = vec4(disp, 1.0);
         }
-    `);
+    `, INK_VERT);
 
     // one oversized triangle: no diagonal seam, and nothing off screen is shaded
     const geometry = new THREE.BufferGeometry();

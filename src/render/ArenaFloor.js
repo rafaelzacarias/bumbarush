@@ -85,9 +85,10 @@ export class ArenaFloor {
           vec2 size = r.zw - r.xy;
           vec2 raw = vec2((side < 0.0 ? -z - 6.0 : z + 6.0) / ${NAME_LEN.toFixed(1)}, up) * size;
           vec2 dx = dFdx(raw), dy = dFdy(raw);
-          float ink = textureGrad(tMap, r.xy + clamp(vec2(along, up), 0.004, 0.996) * size, dx, dy).r;
-          ink *= step(along, 1.0) * step(abs(up - 0.5), 0.5);
-          col = mix(col, CREAM * 0.94, ink * 0.94);
+          if (along < 1.0 && abs(up - 0.5) < 0.5) {
+            float ink = textureGrad(tMap, r.xy + clamp(vec2(along, up), 0.004, 0.996) * size, dx, dy).r;
+            col = mix(col, CREAM * 0.94, ink * 0.94);
+          }
 
           // stepped border on black between two gold lines
           float b = edge - 0.10;
