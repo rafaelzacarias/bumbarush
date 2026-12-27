@@ -1,13 +1,9 @@
 import * as THREE from 'three';
 
 /**
- * Two arenas, two identities.
- *
- *  GARANTIDO — heat. Crimson, orange embers, thick bass rings, heavy fog, a
- *  track that glows like it is lit from underneath by fire.
- *
- *  CAPRICHOSO — cold precision. Electric blue, silver star dust, laser rails,
- *  hard geometric wave cuts, a track that looks cut from glass.
+ * Two bois, two identities: Garantido is red, warm streets, round waves, hearts and
+ * paper that climbs; Caprichoso is blue, cool streets, cut waves, stars and paper
+ * that falls. Gold and cream belong to both.
  */
 
 const c = (hex) => new THREE.Color(hex);
@@ -17,9 +13,9 @@ export const THEMES = {
     key: 'garantido',
     name: 'GARANTIDO',
     band: 'BATUCADA',
-    primary: c(0xff2637),
+    primary: c(0xe8262b),
     secondary: c(0xff7a2a),
-    accent: c(0xffd06a),
+    accent: c(0xffc21c),
     rail: c(0xff4455),
     deep: c(0x2a0209),
     fog: c(0x14020a),
@@ -27,8 +23,8 @@ export const THEMES = {
     crowdA: c(0xff3344),
     crowdB: c(0x2f7bd6),
     laneGlow: c(0xff3b2a),
-    particle: c(0xff8a3d),
-    dust: c(0xff5a2a),
+    particle: c(0xff8a14),
+    dust: c(0xff9a12),
     /* The arena's own lighting rig, which is a separate thing from the boi's
        colours. Garantido's Bumbódromo is a warm tungsten room: the floods are
        yellow, the concrete under them goes warm grey, and the distance
@@ -52,7 +48,7 @@ export const THEMES = {
     roof: c(0xb8a496),
     floor: c(0xcbb9a6),
     led: c(0xff3a2c),
-    ringShape: 0.0,       // 0 = soft bass ring, 1 = geometric blade
+    ringShape: 0.0,       // 0 = round, 1 = octagon
     dustSpeed: 1.0,
     dustSize: 1.35,
     hazeStrength: 0.55,
@@ -63,9 +59,9 @@ export const THEMES = {
     key: 'caprichoso',
     name: 'CAPRICHOSO',
     band: 'MARUJADA DE GUERRA',
-    primary: c(0x2ea8ff),
+    primary: c(0x2478ee),
     secondary: c(0x8ef1ff),
-    accent: c(0xdfe9ff),
+    accent: c(0xffd667),
     rail: c(0x66d0ff),
     deep: c(0x02132e),
     fog: c(0x020a1c),
@@ -73,8 +69,8 @@ export const THEMES = {
     crowdA: c(0x2f9bff),
     crowdB: c(0xd63a4a),
     laneGlow: c(0x3fd0ff),
-    particle: c(0xa9e8ff),
-    dust: c(0xcfeaff),
+    particle: c(0x4fc0f5),
+    dust: c(0xbfe0ff),
     /* Caprichoso's rig is metal halide: bluish-white floods, cold concrete, a
        night-blue haze. Same three levers as Garantido — swapping them is what
        makes the two arenas feel like different buildings rather than the same

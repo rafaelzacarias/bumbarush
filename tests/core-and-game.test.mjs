@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
 
 import { clamp, lerp, damp, median, rng } from '../src/core/MathUtils.js';
 import { EventBus } from '../src/core/EventBus.js';
@@ -12,6 +14,7 @@ import { buildBakedPlaneGeo } from '../src/render/geometry.js';
 import { Sparks } from '../src/render/Particles.js';
 import { ShockRings } from '../src/render/ShockRings.js';
 import { Boi } from '../src/render/Boi.js';
+import { MODELS, unpackModel } from '../src/render/toon.js';
 import { themeFor } from '../src/render/Themes.js';
 
 test('MathUtils: clamp, lerp, damp, median, and deterministic rng', () => {
@@ -252,11 +255,23 @@ test('ShockRings: live rings stay packed and a full pool recycles the one closes
   assert.equal(rings.geo.instanceCount, 0);
 });
 
-// The body is ray-cast out of a distance field: one bad root or power is a hole nobody reports.
+// Quantised by the bake and moved by the vertex shader: one bad normal or rig weight is a hole nobody reports.
 test('Boi: every vertex is a real point with a unit normal', () => {
-  const { position, normal } = new Boi(themeFor('garantido')).mesh.geometry.attributes;
-  assert.ok(position.array.every(Number.isFinite));
-  for (let i = 0; i < normal.count; i++) {
-    assert.ok(Math.abs(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) - 1) < 1e-3, `vertex ${i}`);
+  for (const side of ['garantido', 'caprichoso']) {
+    const file = zlib.gunzipSync(fs.readFileSync(new URL(`../public/models/boi-${side}.bin`, import.meta.url)));
+    MODELS[`boi-${side}`] = unpackModel(new Uint8Array(file).buffer);
+  }
+  const boi = new Boi(themeFor('garantido'));
+  for (const side of ['garantido', 'caprichoso']) {
+    boi.setTheme(themeFor(side));
+    const { geometry } = boi.mesh, { position, normal } = geometry.attributes;
+    assert.equal(geometry, MODELS[`boi-${side}`]);
+    assert.ok(position.count > 0 && geometry.index.array.every((i) => i < position.count));
+    assert.ok(position.array.every(Number.isFinite));
+    assert.ok(position.array.every((v) => Math.abs(v) < 32767), 'a vertex was clamped to the edge of the i16 range');
+    // each of the three i8 components is off by at most half a step of 1/127
+    for (let i = 0; i < normal.count; i++) {
+      assert.ok(Math.abs(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) - 1) < 7e-3, `${side} vertex ${i}`);
+    }
   }
 });

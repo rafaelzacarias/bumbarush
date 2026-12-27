@@ -109,7 +109,7 @@ try {
       assert.equal(report.scoreFits, true, `${scenario.name}: score clipped`);
       assert.ok(report.title.right <= report.pause.left, `${scenario.name}: title overlaps pause`);
       assert.ok(report.pause.bottom <= report.rail.top, `${scenario.name}: pause overlaps rail`);
-      assert.equal(report.padBackground, 'rgb(255, 206, 77)');
+      assert.equal(report.padBackground, 'rgb(255, 194, 28)');
       assert.equal(report.padAnimation, 'none');
     }
     await page.screenshot({ path: path.join(output, `${scenario.name}.png`) });

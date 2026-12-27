@@ -1,8 +1,13 @@
 import * as THREE from 'three';
+import { TOON_CHUNK } from './toon.js';
 
 /**
- * POST — glow, tone curve and grade. The composite runs on every tier, so the
- * game looks like the same game on every phone; only the glow is optional.
+ * POST — ink, glow and grade. The composite runs on every tier, so the game looks
+ * like the same game on every phone; only the glow is optional.
+ *
+ * The ink is Motocar's: outlines found in the depth buffer alone, so they cost the
+ * same whatever is on screen. The alpha of the scene says how much ink a surface
+ * takes: 1 unless its shader writes less, or a VEIL (toon.js) is drawn over it.
  *
  * Glow in five small passes: bright parts at 1/4 size, spread to 1/16 and 1/64,
  * then folded back up. Phones pay for each switch of render target, so there are
@@ -44,6 +49,7 @@ export class PostFX {
 
     this.sceneRT = new THREE.WebGLRenderTarget(2, 2, { ...rtOpts, depthBuffer: true });
     this.sceneRT.texture.colorSpace = THREE.SRGBColorSpace;
+    this.sceneRT.depthTexture = new THREE.DepthTexture(2, 2, THREE.UnsignedIntType);
     const target = () => new THREE.WebGLRenderTarget(2, 2, rtOpts);
     this.bright = target();
     this.middle = target();
@@ -122,26 +128,36 @@ export class PostFX {
     this.compMat = screenMaterial({
       tScene: { value: this.sceneRT.texture },
       tBloom: { value: this.glow.texture },
-      uBloom: { value: 0.45 },
+      tDepth: { value: this.sceneRT.depthTexture },
+      uInk: { value: new THREE.Vector2() },
+      uLens: { value: new THREE.Vector2(0.001, 1) },
+      uBloom: { value: 0.3 },
       uBloomGate: { value: 1 },
       uChroma: { value: 0 },
       uDesat: { value: 0 },
-      uGrain: { value: 0.016 },
+      uGrain: { value: 0.008 },
       uGrainSeed: { value: 0 },
       uRes: { value: new THREE.Vector2(2, 2) },
     }, /* glsl */ `
         precision mediump float;
         uniform sampler2D tScene, tBloom;
+        uniform highp sampler2D tDepth;
+        uniform highp vec2 uInk, uLens;
         uniform float uBloom, uBloomGate, uChroma, uDesat, uGrain;
         uniform highp float uGrainSeed;
         uniform highp vec2 uRes;
         varying highp vec2 vUv;
 
         const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+        ${TOON_CHUNK}
+
+        // Proportional to 1 / distance, which is linear across any flat surface.
+        highp float near(highp vec2 uv){ return 1.0 - texture2D(tDepth, uv).r + uLens.x; }
 
         void main(){
           // canvas and scene target are the same size: read the texel, skip the filter
-          vec3 src = texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).rgb;
+          vec4 seen = texelFetch(tScene, ivec2(gl_FragCoord.xy), 0);
+          vec3 src = seen.rgb;
           highp vec2 d = vUv - 0.5;
 
           if (uChroma > 0.002) {
@@ -154,33 +170,30 @@ export class PostFX {
             src.b = texture2D(tScene, vUv - off).b;
           }
 
-          // light is summed, and the lens falls off, in linear light and before the curve
-          vec3 col = src * (src * (src * 0.305306011 + 0.682171111) + 0.012522878);
-          if (uBloomGate > 0.5) col += texture2D(tBloom, vUv).rgb * uBloom;
+          // The second difference of 1 / distance vanishes inside a face and jumps where
+          // something stands in front of something else.
+          highp vec2 q = vec2(uInk.x, -uInk.y);
+          highp float c = near(vUv);
+          highp vec4 n = vec4(near(vUv + uInk), near(vUv - uInk), near(vUv + q), near(vUv - q));
+          highp float k = 1.0 / c;
+          float line = max(
+            smoothstep(0.02, 0.07, (max(n.x + n.y, n.z + n.w) - 2.0 * c) * k),
+            smoothstep(0.30, 0.55, (2.0 * c - min(n.x + n.y, n.z + n.w)) * k));
+          line *= smoothstep(240.0, 150.0, uLens.y * k);
+          highp vec2 at = n.x > max(n.y, max(n.z, n.w)) ? uInk : n.y > max(n.z, n.w) ? -uInk : n.z > n.w ? q : -q;
+          line *= min(seen.a, texture2D(tScene, vUv + at).a);
+          src = mix(src, min(TOON_INK, src * 0.6), line);
+
+          // light is summed in linear light; flat colours come out exactly as they were painted
+          vec3 col = toonLinear(src);
+          if (uBloomGate > 0.5) col += texture2D(tBloom, vUv).rgb * uBloom * (1.0 - line * 0.7);
           float r2 = min(dot(d, d) * 2.0, 1.0);
-          col *= 1.0 - r2 * (0.175 + 0.325 * r2);
-
-          vec3 s = sqrt(col);
-          vec3 disp = clamp((-0.0472 + s * (0.47319 + s * (2.281 + s * 0.18086)))
-                          / (1.0 + s * (-0.70804 + s * 3.02488)), 0.0, 1.0);
-
-          // violet in the shadows, tungsten in the lights
+          col *= 1.0 - r2 * (0.06 + 0.20 * r2);
+          // only what the glow pushes past white is rolled off
+          col = mix(col, 1.0 - 0.18 * exp(-(col - 0.82) / 0.18), step(0.82, col));
+          vec3 disp = toonDisplay(col);
           float l = dot(disp, LUMA);
-          float t = smoothstep(0.05, 0.62, l);
-          disp *= mix(vec3(0.985, 0.995, 1.015), vec3(1.015, 1.005, 0.985), t);
-          l *= mix(0.9943, 1.0057, t);
-
-          // Saturation the curve took out, as far as neither end of a pure red or blue gets pinned.
-          float hi = max(disp.r, max(disp.g, disp.b)), lo = min(disp.r, min(disp.g, disp.b));
-          float push = min(0.08, min(0.75 * lo / max(l - lo, 0.001), (1.0 - hi) / max(hi - l, 0.001)));
-          float sat = (1.0 + max(push, 0.0)) * (1.0 - uDesat);
-          disp = mix(vec3(l), disp, sat);
-
-          // Film's path to white: past the knee, a bright pixel may carry less and less chroma.
-          hi = l + (hi - l) * sat;
-          lo = l + (lo - l) * sat;
-          float cap = 1.0 - 0.92 * smoothstep(0.62, 1.02, hi);
-          disp = mix(disp, vec3(hi), max(1.0 - cap * hi / max(hi - lo, 0.001), 0.0));
+          disp = mix(vec3(l), disp, 1.0 - uDesat);
 
           // grain in the low mids, doubling as the dither for the glow's long gradients
           highp vec2 g = gl_FragCoord.xy + uGrainSeed * 521.0;
@@ -215,6 +228,9 @@ export class PostFX {
     this.gatherMat.uniforms.uNear.value.set(1 / this.bright.width, 1 / this.bright.height);
     this.gatherMat.uniforms.uFar.value.set(1 / this.middle.width, 1 / this.middle.height);
     this.compMat.uniforms.uRes.value.set(W, H);
+    // Lines keep their weight at any resolution: two texels on a phone, more on a large monitor.
+    const texels = Math.max(1.1, Math.min(W, H) / 620);
+    this.compMat.uniforms.uInk.value.set(texels / W, texels / H);
   }
 
   _draw(material, target) {
@@ -250,6 +266,8 @@ export class PostFX {
     if (this.enabled) this._renderBloom();
 
     const u = this.compMat.uniforms;
+    const { near, far } = camera;
+    u.uLens.value.set(near / (far - near), near * far / (far - near));
     u.uBloomGate.value = this.enabled ? 1 : 0;
     // New grain 24 times a second; the golden ratio keeps neighbours apart. Wrapped
     // here because song time is too large a float to be split finely in the shader.

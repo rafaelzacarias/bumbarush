@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BEND_CHUNK, EMBLEM_CHUNK } from './shaders.js';
+import { HUE, INK, VEIL, glsl, rgb } from './toon.js';
 import { buildBakedPlaneGeo } from './geometry.js';
 import {
   LANE_W, JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, laneX,
@@ -7,7 +8,7 @@ import {
 } from './layout.js';
 
 /**
- * NOTES — lacquered drum tokens, two draw calls for the whole chart.
+ * NOTES — thick painted wooden discs, two draw calls for the whole chart.
  *
  * Every position is derived on the GPU from (noteTime − songTime) × speed, off
  * the same clock the judge reads. JS touches the buffers only when a note
@@ -27,37 +28,38 @@ const NOTE_W_MAX = LANE_W * 0.9;
  */
 const TOKEN_R = 0.455 * 1.08;
 
-/** The hold quad is wider than the ribbon, so its glow has road to die out over. */
-const HOLD_PAD = 1.3;
+/** Token thickness, in radii: how much of the side the player sees. */
+const THICK = 0.26;
+/** The hold quad is wider than the ribbon: its outline and shadow are drawn outside it. */
+const HOLD_PAD = 1.35;
 
 /* state ids shared with the gameplay layer */
 export const NS = { PENDING: 0, HIT: 1, MISS: 2, HOLDING: 3, DROPPED: 4 };
 
-/**
- * Two materials, not one material in two hues: ruby lacquer under gold leaf, and
- * sapphire enamel under polished silver. These are the values the shader WRITES
- * (what the composite then grades), so they are deliberately not THREE.Colors.
- * hot / body are indexed by face: 0 tap, 1 hold, 2 swipe, 3 hoop (aro).
- */
-const LACQUER = {
+/** Paint, as displayed. top / side are indexed by face: 0 tap, 1 hold, 2 swipe, 3 hoop (aro). */
+const PAINT = {
   garantido: {
     cold: 0,
-    hot: [[0.80, 0.23, 0.11], [0.98, 0.66, 0.20], [0.96, 0.47, 0.12], [0.94, 0.47, 0.13]],
-    body: [[0.58, 0.07, 0.12], [0.70, 0.31, 0.05], [0.72, 0.20, 0.06], [0.68, 0.19, 0.06]],
-    rimHi: [1.0, 0.97, 0.88],
-    rimLo: [0.80, 0.50, 0.20],
-    ink: [0.09, 0.012, 0.03],
+    top: [0xee2a2c, HUE.gold, 0xf8681c, 0xf08414],
+    side: [0x8f0c14, 0xb86a08, 0xa8300c, 0xa8440a],
   },
   caprichoso: {
     cold: 1,
-    hot: [[0.17, 0.54, 0.84], [0.62, 0.92, 0.98], [0.24, 0.80, 0.94], [0.24, 0.82, 0.94]],
-    body: [[0.06, 0.24, 0.68], [0.20, 0.52, 0.76], [0.05, 0.40, 0.74], [0.05, 0.42, 0.74]],
-    rimHi: [0.94, 0.99, 1.0],
-    rimLo: [0.42, 0.58, 0.78],
-    ink: [0.012, 0.03, 0.09],
+    top: [0x1f74ee, HUE.gold, 0x27b9ea, 0x35b4f2],
+    side: [0x0a2c78, 0xb86a08, 0x0b5a90, 0x0e4f92],
   },
 };
-const vec = (a) => new THREE.Vector3(...a);
+const four = () => [0, 1, 2, 3].map(() => new THREE.Vector3());
+
+const PAINT_CHUNK = /* glsl */ `
+  const vec3 INK = ${glsl(INK)};
+  const vec3 CREAM = ${glsl(0xf9ecd2)};
+  const vec3 CREAM_LOW = vec3(0.800, 0.690, 0.530);
+  const vec3 GOLD = ${glsl(0xf7bc1e)};
+  const vec3 GOLD_LOW = vec3(0.780, 0.460, 0.060);
+  // coverage of a signed distance, d < 0 inside, over a footprint of a
+  #define COV(d, a) clamp(0.5 - (d) / (a), 0.0, 1.0)
+`;
 
 export class Notes {
   constructor(theme) {
@@ -77,13 +79,9 @@ export class Notes {
       uJudgeZ: { value: JUDGE_Z },
       uFarZ: { value: FAR_Z - 6 },
       uNearZ: { value: NEAR_Z },
-      uPulse: { value: 0 },
       uCold: { value: 0 },
-      uHot: { value: LACQUER.garantido.hot.map(vec) },
-      uBody: { value: LACQUER.garantido.body.map(vec) },
-      uRimHi: { value: vec(LACQUER.garantido.rimHi) },
-      uRimLo: { value: vec(LACQUER.garantido.rimLo) },
-      uInk: { value: vec(LACQUER.garantido.ink) },
+      uTop: { value: four() },
+      uSide: { value: four() },
     };
     this.uniforms = common;
 
@@ -96,12 +94,8 @@ export class Notes {
     this._holdDirtyHi = -1;
 
     this.tileMat = new THREE.ShaderMaterial({
-      defines: { BM_BATERIA: 0 },
-      uniforms: { ...common, uNoteW: { value: NOTE_W }, uNoteL: { value: NOTE_L } },
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.NormalBlending,
+      uniforms: { ...common, uBateria: { value: 0 }, uNoteW: { value: NOTE_W }, uNoteL: { value: NOTE_L } },
+      ...VEIL,
       vertexShader: /* glsl */ `
         ${BEND_CHUNK}
         attribute float aTime;
@@ -111,14 +105,15 @@ export class Notes {
         attribute float aDir;
         attribute float aZone;
         attribute vec2  aState;
-        uniform float uSpeed, uJudgeZ, uFarZ, uNearZ, uNoteW, uNoteL;
-        uniform vec3 uHot[4], uBody[4];
+        uniform float uSpeed, uJudgeZ, uFarZ, uNearZ, uNoteW, uNoteL, uBateria;
+        uniform vec3 uTop[4], uSide[4];
         varying highp vec2 vQ;
         varying vec4 vKind;      // type, big, dir, zone
         varying vec4 vFx;        // hit progress, drained, token scale, fade
-        varying vec3 vHot, vBody;
+        varying vec3 vTop, vSide;
         void main(){
-          vKind = vec4(aType, aBig, aDir, aZone);
+          float zone = aZone * uBateria;
+          vKind = vec4(aType, aBig, aDir, zone);
           float z = uJudgeZ - (aTime - uSongTime) * uSpeed;
 
           float st = aState.x;
@@ -136,48 +131,38 @@ export class Notes {
           }
           alive *= step(uFarZ, z) * step(z, uNearZ);
           if (alive < 0.5) {
-            vQ = vec2(0.0); vFx = vec4(0.0); vHot = vec3(0.0); vBody = vec3(0.0);
+            vQ = vec2(0.0); vFx = vec4(0.0); vTop = vec3(0.0); vSide = vec3(0.0);
             gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
             return;
           }
 
           float punch = 1.0 - pow(1.0 - pop, 4.0);
           float hit = step(0.0005, pop);
-          float scale = 1.0 + 0.10 * punch - 0.22 * sink;
+          float scale = 1.0 + 0.12 * punch - 0.22 * sink;
 
           int face = int(aType + 0.5);
-      #if BM_BATERIA
-          if (aZone > 0.5) face = 3;
-      #endif
-          vHot = uHot[face];
-          vBody = uBody[face];
+          if (zone > 0.5) face = 3;
+          vTop = uTop[face];
+          vSide = uSide[face];
 
           /* Token space: 1.0 is the token's edge and +y faces the player. The
-             quad hugs the art — side wall and shadow both fall toward the
-             player, so it is offset that way — and opens only for a strike. */
+             quad hugs the art — side and shadow both fall toward the player, so
+             it is offset that way — and opens only for a strike. */
           vec2 corner = position.xz * 2.0;
-          vec2 q = corner * vec2(1.20, 1.21) + vec2(0.0, 0.11);
-          q = mix(q, corner * (1.32 + punch * 0.46), hit);
+          vec2 q = corner * vec2(1.24, 1.31) + vec2(0.05, 0.19);
+          q = mix(q, corner * (1.36 + punch * 0.46), hit);
           vQ = q;
 
           vec2 size = vec2(uNoteW, uNoteL) * ${TOKEN_R.toFixed(4)};
-      #if BM_BATERIA
-          // every note must fit the one target it asks for: no outline changes here
-          size *= vec2(${BATERIA_NOTE_SCALE_X.toFixed(3)}, ${BATERIA_NOTE_SCALE_Z.toFixed(3)})
-                * (1.0 + aZone * ${(BATERIA_ZONE_SCALE - 1).toFixed(2)});
-      #else
-          size *= 1.0 + aBig * vec2(0.12, 0.20);
-      #endif
+          // BATERIA: every note must fit the one target it asks for, so nothing else changes its outline
+          size *= mix(1.0 + aBig * vec2(0.12, 0.20),
+            vec2(${BATERIA_NOTE_SCALE_X.toFixed(3)}, ${BATERIA_NOTE_SCALE_Z.toFixed(3)}) * (1.0 + zone * ${(BATERIA_ZONE_SCALE - 1).toFixed(2)}), uBateria);
 
           float dist = clamp(-z / 82.0, 0.0, 1.0);
-      #if !BM_BATERIA
           // the far road is almost edge-on: hold the token a few pixels tall there
-          size.y *= 1.0 + 0.45 * dist * dist;
-      #endif
+          size *= 1.0 + vec2(0.16, 0.80) * dist * dist * (1.0 - uBateria);
           vec3 p = vec3(aX + q.x * size.x, 0.075, z + q.y * size.y);
-      #if !BM_BATERIA
-          p.y += aBig * 0.025;
-      #endif
+          p.y += aBig * 0.025 * (1.0 - uBateria);
 
           vFx = vec4(pop, drain, scale, smoothstep(0.0, 0.05, 1.0 - dist) * (1.0 - sink * sink));
           gl_Position = projectionMatrix * modelViewMatrix * vec4(bmBend(p), 1.0);
@@ -185,17 +170,20 @@ export class Notes {
       `,
       fragmentShader: /* glsl */ `
         precision mediump float;
-        uniform vec3 uRimHi, uRimLo, uInk;
-        uniform float uPulse, uCold;
+        uniform float uCold;
         varying highp vec2 vQ;
         varying vec4 vKind;
         varying vec4 vFx;
-        varying vec3 vHot, vBody;
-
-        // coverage of a signed distance, d < 0 inside, over a footprint of a
-        #define COV(d, a) clamp(0.5 - (d) / (a), 0.0, 1.0)
-
+        varying vec3 vTop, vSide;
+        ${PAINT_CHUNK}
         ${EMBLEM_CHUNK}
+
+        // the outline of a disc and of the thickness hanging under it
+        float bmPuck(vec2 q, float r){
+          q.y -= clamp(q.y, 0.0, ${THICK.toFixed(2)});
+          return length(q) - r;
+        }
+
         void main(){
           /* One pixel in token units, per axis. Far notes are a few pixels tall,
              so every edge and every minimum line width is measured in it. */
@@ -204,96 +192,73 @@ export class Notes {
           float r = length(q);
           vec2 rd = q / max(r, 1e-3);
           float aa = max(dot(abs(rd), px), 0.004);
-          float det = 1.0 - smoothstep(0.07, 0.20, px.y);
+          float det = 1.0 - smoothstep(0.09, 0.22, px.y);
+          // far away the ink inside the token gives way to a broad cream ring
+          float line = clamp(aa * 0.7, 0.035, 0.10) * det;   // half an ink line inside it
+          float edge = clamp(aa * 0.9, 0.095, 0.16);         // the outline round it
           float big = vKind.y;
-          float key = dot(rd, vec2(-0.628, -0.778));   // +1 faces the shared lamp
 
           bool arrow = vKind.x > 1.5;
-          bool hoop = false;
-      #if BM_BATERIA
-          hoop = vKind.w > 0.5;
-      #endif
+          bool hoop = vKind.w > 0.5;
 
-          // cos(16θ) by angle doubling: feather cells without an atan
-          float c16 = 1.0;
-          if (big > 0.5 || hoop || vFx.x > 0.0) {
-            c16 = rd.x * rd.x - rd.y * rd.y;
-            c16 = 2.0 * c16 * c16 - 1.0;
-            c16 = 2.0 * c16 * c16 - 1.0;
-            c16 = 2.0 * c16 * c16 - 1.0;
-          }
+          // cos 8θ and cos 16θ by angle doubling: blocks and petals without an atan
+          float c8 = rd.x * rd.x - rd.y * rd.y;
+          c8 = 2.0 * c8 * c8 - 1.0;
+          c8 = 2.0 * c8 * c8 - 1.0;
+          float c16 = 2.0 * c8 * c8 - 1.0;
 
-          vec3 col = uInk;
-          float a;
-
+          // the lamp is up and to the left: one crescent of shade on the far side
+          float lit = COV(length(q + vec2(0.13, 0.17)) - 0.80, aa);
+          vec3 col = INK;
           float body = 0.0;
-          if (!arrow || hoop) {
-            float d = r - 1.0;
-            float wall = length(q - vec2(0.0, 0.15)) - 1.0;
-            float rimW = max(0.13 + big * 0.02, aa * 0.9);
 
-            // side wall, then the dark keyline that separates stacked tokens
-            col = mix(col, vBody * 0.62, COV(wall + 0.03, aa) * det);
-            col = mix(col, uRimLo, COV(abs(wall + 0.045) - 0.016, aa) * det * 0.75);
-            body = COV(min(d, wall) - 0.055, aa);
+          if (!arrow || hoop) {
+            float puck = bmPuck(q, 1.0);
+            body = COV(puck - edge, aa);
+            vec3 side = mix(vSide, mix(vSide, vTop, 0.45), COV(q.x + 0.25, px.x));
+            col = mix(INK, side, COV(puck, aa));
 
             if (hoop) {
-              float band = abs(r - 0.80);
-              float inner = COV(0.55 - r, aa);
-              vec3 ring = mix(vHot, vBody, smoothstep(0.05, 0.19, band));
-              // rope lacing over the outer shoulder
-              ring *= 1.0 - 0.42 * smoothstep(-0.35, -0.75, c16) * smoothstep(0.84, 0.88, r) * det;
-              ring *= 1.0 + 0.30 * key * smoothstep(0.02, 0.12, band);
-              if (big > 0.5) {
-                float plume = smoothstep(-0.92, -0.55, c16);
-                ring = mix(uRimLo * 0.5, uRimHi, mix(1.0, plume, det) * (0.60 + 0.40 * smoothstep(0.66, 0.84, r)));
-                ring = mix(ring, vHot, smoothstep(0.085, 0.05, abs(r - 0.80)) * smoothstep(-0.1, 0.5, c16) * det);
-                ring = mix(ring, vHot, COV(r - 0.655, aa));
-              } else {
-                ring = mix(ring, uRimHi, COV(band - max(0.040, aa * 0.45), aa));
-              }
-              col = mix(col, ring, COV(band - 0.175, aa));
-              // open centre: just enough veil to keep the road out of the ring
-              body *= mix(0.42, 1.0, inner);
+              // a ring of painted blocks; a big one is all gold and cream, cut finer
+              float cut = big > 0.5 ? COV(-c16, aa * 13.0) : COV(-c8, aa * 7.0);
+              vec3 ring = mix(big > 0.5 ? GOLD : vTop, CREAM, mix(0.4, cut, det));
+              ring = mix(ring, big > 0.5 ? GOLD_LOW : vSide, COV(abs(r - 0.655) - 0.050, aa) * det);
+              col = mix(col, INK, COV(r - 1.0 - line, aa));
+              col = mix(col, ring, COV(r - 1.0 + line, aa));
+              col = mix(col, INK, COV(r - 0.60 - line, aa));
+              // open centre, with the far wall of the hole showing
+              float hole = r - 0.60 + line;
+              float floor_ = length(q - vec2(0.0, ${THICK.toFixed(2)})) - 0.60;
+              col = mix(col, vSide, COV(hole, aa));
+              col = mix(col, INK, COV(max(hole, floor_ - line * 1.4), aa));
+              body *= 1.0 - COV(max(hole, floor_ + line * 0.6), aa);
             } else {
-              float f = r / (1.0 - rimW);
-              vec3 face = mix(vHot, vBody, smoothstep(0.05, 0.80, f));
-              face *= 1.0 - 0.50 * smoothstep(0.55, 1.0, f);
-              // light pools on the side away from the lamp, as it does in a jewel
-              face = mix(face, vHot, smoothstep(0.50, 0.86, f) * smoothstep(0.1, 1.0, -key) * 0.9);
-
+              float rim = mix(0.62, 0.79 - big * 0.19, det);
+              vec3 face = mix(vSide, vTop, mix(1.0, lit, 0.62));
+              face = mix(face, vTop, lit);
+              vec3 band = CREAM;
               if (big > 0.5) {
-                // a crown of feathers between two rims
-                float plume = smoothstep(-0.92, -0.55, c16);
-                vec3 crown = mix(uRimLo * 0.55, uRimHi, plume * (0.55 + 0.45 * smoothstep(0.58, 0.80, r)));
-                crown = mix(crown, vHot, smoothstep(0.075, 0.04, abs(r - 0.70)) * smoothstep(0.0, 0.5, c16) * det);
-                face = mix(face, crown, COV(0.56 - r, aa));
-                face = mix(face, uInk, COV(abs(r - 0.545) - 0.022, aa) * det);
+                // a crown of gold petals over cream
+                float petal = r - 0.865 - c16 * 0.085;
+                band = mix(GOLD, INK, COV(petal - line * 0.8, aa * 1.5) * det);
+                band = mix(band, CREAM, COV(petal + line * 0.8, aa * 1.5) * det);
               }
+              col = mix(col, INK, COV(r - 1.0 - line, aa));
+              col = mix(col, band, COV(r - 1.0 + line, aa));
+              col = mix(col, INK, COV(r - rim - line, aa));
+              col = mix(col, face, COV(r - rim + line, aa));
 
               if (vKind.x > 0.5) {
-                // hold: a pearl in a groove, where the ribbon is pinned
-                face = mix(face, uInk, COV(abs(r - 0.50) - 0.055, aa) * det * 0.9);
-                face = mix(face, uRimHi, COV(r - 0.30, aa));
+                // hold: a cream peg, where the ribbon is pinned
+                col = mix(col, INK, COV(r - 0.40, aa));
+                col = mix(col, CREAM, COV(r - 0.32, aa));
               } else {
-                float s = 0.36 - big * 0.06;
+                float s = 0.40 - big * 0.07;
                 vec2 m = vec2(q.x, -q.y * 0.86) / s;
                 float md = (uCold > 0.5 ? bmStar(m) : bmHeart(m)) * s;
-                float mark = mix(smoothstep(0.62, 0.20, r), COV(md, px.x), det);
-                face = mix(face, uInk, COV(md - 0.05, px.x) * det * 0.55);
-                face = mix(face, uRimHi, mark);
+                col = mix(col, INK, COV(md - 0.065, px.x) * det);
+                col = mix(col, CREAM, COV(md, px.x) * det);
               }
-
-              // the one crisp reflection, up-key, inside the rim
-              float glint = COV(abs(r - 0.70) - 0.032, aa) * smoothstep(0.74, 0.93, key);
-              face = mix(face, vec3(1.0), glint * det * (1.0 - big) * 0.85);
-
-              // bevelled metal: the outer slope takes the lamp, the inner one opposes it
-              float t = -d / rimW;
-              float slope = t < 0.5 ? key : -key;
-              vec3 metal = mix(uRimLo, uRimHi, clamp(0.62 + 0.62 * slope + (1.0 - det) * 0.5, 0.0, 1.0));
-              col = mix(col, face, COV(d + rimW + 0.03, aa));
-              col = mix(col, metal, COV(d, aa) * COV(-d - rimW, aa));
             }
           }
 
@@ -303,57 +268,47 @@ export class Notes {
             g *= fit;
             float ga = max((px.x + px.y * 0.62) * 0.85 * fit, 0.004);
             float s = g.x + 0.62 * abs(g.y);
-            float side = abs(g.y) - 0.92;
-            float d = max(max(s - 1.0, -0.44 - s) * 0.85, side);
-            float s2 = g.x + 0.62 * abs(g.y - 0.13);
-            float wall = max(max(s2 - 1.0, -0.44 - s2) * 0.85, abs(g.y - 0.13) - 0.92);
-            float hull = COV(min(d, wall) - 0.06, ga);
+            float d = max(max(s - 1.0, -0.44 - s) * 0.85, abs(g.y) - 0.92);
+            // the same plate again, dropped by its thickness
+            vec2 low = g - (abs(vKind.z) > 0.5 ? vec2(0.0, ${THICK.toFixed(2)}) : vec2(-${THICK.toFixed(2)}, 0.0));
+            float s2 = low.x + 0.62 * abs(low.y);
+            float wall = max(max(s2 - 1.0, -0.44 - s2) * 0.85, abs(low.y) - 0.92);
+            float ink = clamp(ga * 0.8, 0.085, 0.16);
+            float hull = COV(min(d, wall) - ink, ga);
 
-            // a white blade leading, a coloured one chasing it
-            float gap = max(0.05, ga * 0.4);
-            float facet = COV(-q.y, px.y);          // folded metal: the near half is in shade
-            vec3 blade = mix(vBody * 0.8, vHot, smoothstep(-0.44, 0.05, s)) * (1.12 - 0.34 * facet);
-            blade = mix(blade, uInk, COV(abs(s - 0.16) - gap, ga));
-            blade = mix(blade, mix(uRimHi, uRimLo, facet * 0.30 * det), COV(0.16 + gap - s, ga));
-            vec3 arrowCol = mix(uInk, vBody * 0.42, COV(wall + 0.035, ga) * det);
+            // a cream blade leading, a coloured one chasing it, each with its near half in shade
+            float shade = COV(-q.y, px.y);
+            vec3 arrowCol = mix(INK, vSide, COV(wall, ga));
+            arrowCol = mix(arrowCol, INK, COV(d - ink * 0.6, ga));
+            vec3 blade = mix(vTop, mix(vTop, vSide, 0.55), shade);
+            blade = mix(blade, INK, COV(0.16 - ink * 0.6 - s, ga));
+            blade = mix(blade, mix(CREAM, CREAM_LOW, shade), COV(0.16 + ink * 0.6 - s, ga));
             arrowCol = mix(arrowCol, blade, COV(d, ga));
             col = mix(col, arrowCol, hull);
             body = max(body, hull);
           }
 
-          col *= 0.95 + uPulse * 0.10;
-
-          // contact shadow, thrown away from the lamp
-          float sh = length(vQ - vec2(0.05, 0.16));
-          float shade = smoothstep(1.16, 0.80, sh) * 0.62;
-          a = body + shade * (1.0 - body);
-          col = mix(vec3(0.0), col, body / max(a, 1e-3));
-
-          col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * 0.42, vFx.y);
+          // contact shadow: flat, and thrown away from the lamp
+          float shade = COV(bmPuck(q - vec2(0.13, 0.14), 1.0), aa) * 0.42;
+          if (hoop) shade *= COV(0.56 - length(q - vec2(0.10, 0.36)), aa);
+          col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * 0.55, vFx.y);
 
           if (vFx.x > 0.0) {
-            // struck: flash white, let go of the rim, gone in 170 ms
+            // struck: it opens into a cut gold star, all tips, and is gone in 170 ms
             float pop = vFx.x;
-            float b = 1.0 - pop; b = 1.0 - b * b * b * b;
-            float flash = 1.0 - smoothstep(0.0, 0.55, pop);
-            col = mix(col, vec3(1.0), flash * mix(0.85, 0.45, smoothstep(0.2, 0.9, r)));
-            a = body * (1.0 - smoothstep(0.05, 0.38, pop));
-            float rr = length(vQ);
-            float R = 1.0 + b * 0.56;
-            // the ring opens into plumes: long and soft outside, crisp inside
-            float plume = 0.5 + 0.5 * c16;
-            float out1 = mix(0.16, 0.05 + 0.15 * plume, b);
-            float ring = smoothstep(-0.05, 0.0, rr - R) * smoothstep(out1, 0.0, rr - R);
-            ring *= mix(1.0, 0.45 + 0.55 * plume, b);
-            float fx = clamp(ring * 1.3 * (1.0 - pop * pop) + smoothstep(1.1, 0.0, rr) * flash * 0.7, 0.0, 1.0);
-            float o = fx + a * (1.0 - fx);
-            col = mix(col, mix(vHot, vec3(1.0), clamp(1.15 - pop, 0.0, 1.0)), fx / max(o, 1e-3));
-            a = o;
+            float open = 1.0 - pow(1.0 - pop, 3.0);
+            float star = length(vQ) - (0.92 + 0.72 * open + c16 * mix(0.03, 0.13, open));
+            float sa = aa * 2.2;
+            float hole = length(vQ) - mix(0.10, 1.64, open);
+            float out_ = max(star, -hole);
+            col = mix(INK, GOLD, COV(out_ + 0.055, sa));
+            body = COV(out_, sa);
+            shade = 0.0;
           }
 
-          a *= vFx.w;
+          float a = (body + shade * (1.0 - body)) * vFx.w;
           if (a < 0.004) discard;
-          gl_FragColor = vec4(col, a);
+          gl_FragColor = vec4(mix(INK * shade, col, body) * vFx.w, a);
         }
       `,
     });
@@ -369,10 +324,7 @@ export class Notes {
 
     this.holdMat = new THREE.ShaderMaterial({
       uniforms: { ...common, uNoteW: { value: NOTE_W * 0.62 } },
-      transparent: true,
-      depthWrite: false,
-      premultipliedAlpha: true,
-      blending: THREE.NormalBlending,
+      ...VEIL,
       vertexShader: /* glsl */ `
         ${BEND_CHUNK}
         attribute float aTime;
@@ -381,11 +333,9 @@ export class Notes {
         attribute float aBig;
         attribute vec2  aState;
         uniform float uSpeed, uJudgeZ, uFarZ, uNearZ, uNoteW;
-        uniform vec3 uHot[4], uBody[4];
         varying highp float vU;
         varying highp float vLeft;   // world units to the tail
         varying vec4 vFx;        // fade, held, dead, distance to the drum
-        varying vec3 vHot, vBody;
         void main(){
           float st = aState.x;
           float age = uSongTime - aState.y;
@@ -398,8 +348,6 @@ export class Notes {
           float along = mix(clamp((uSongTime - aTime) / aDur, 0.0, 1.0), 1.0, uv.y);
           float ahead = (aTime + along * aDur - uSongTime) * uSpeed;
           float z = uJudgeZ - ahead;
-          vHot = uHot[1];
-          vBody = uBody[0];
           if (life <= 0.0 || z < uFarZ || uSongTime > aTime + aDur + 0.45) {
             vU = 0.0; vLeft = 0.0; vFx = vec4(0.0);
             gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
@@ -408,7 +356,7 @@ export class Notes {
 
           vU = position.x * ${(HOLD_PAD * 2).toFixed(2)};
           vLeft = (1.0 - along) * aDur * uSpeed;
-          float w = uNoteW * (1.0 + aBig * 0.25) * (1.0 + held * 0.30) * mix(1.0, life, dead);
+          float w = uNoteW * (1.0 + aBig * 0.25) * (1.0 + held * 0.24) * mix(1.0, life, dead);
           vec3 p = vec3(aX + position.x * w * ${HOLD_PAD.toFixed(2)}, 0.05, z);
 
           float dist = clamp(-z / 82.0, 0.0, 1.0);
@@ -418,35 +366,33 @@ export class Notes {
       `,
       fragmentShader: /* glsl */ `
         precision mediump float;
-        uniform vec3 uRimHi;
         uniform highp float uSongTime;
-        uniform float uPulse;
+        uniform vec3 uTop[4], uSide[4];
         varying highp float vU;
         varying highp float vLeft;
         varying vec4 vFx;
-        varying vec3 vHot, vBody;
+        ${PAINT_CHUNK}
         void main(){
-          // one satin ribbon with a rounded end: a body, a hem on each side, nothing else
-          float au = length(vec2(vU, max(0.0, 1.0 - vLeft * 1.5)));
-          float aa = max(fwidth(vU), 0.03);
+          // one flat ribbon with a rounded end: ink, a cream hem, gold, and its shaded side
+          float end = max(0.0, 1.0 - vLeft * 1.5);
+          float au = length(vec2(vU, end));
+          float aa = max(fwidth(vU), 0.02);
           float held = vFx.y;
-          float body = smoothstep(1.0 + aa, 1.0 - aa, au);
-          float hem = smoothstep(0.80 - aa, 0.80 + aa, au) * body;
+          float body = COV(au - 1.0, aa);
 
-          float fold = 1.0 - min(au * au, 1.0);
-          vec3 satin = mix(vBody * 0.62, mix(vBody, vHot, 0.30), fold);
-          // held, it fills with light, and one long sheen runs down into the drum
-          float sheen = 0.5 + 0.5 * cos(vFx.w * 0.55 + uSongTime * 9.0);
-          satin = mix(satin, mix(vHot * 0.74, uRimHi, fold * fold * (0.10 + 0.34 * sheen)), held);
-          vec3 col = mix(satin, mix(vHot, uRimHi, held * 0.6), hem) * (0.94 + uPulse * 0.10);
-          col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11)) * 0.42), vFx.z);
+          vec3 col = mix(uTop[1], uSide[1], COV(0.34 - vU, aa) * 0.55);
+          // held, bands of light run down it into the drum
+          float run = abs(fract(vFx.w * 0.16 + fract(uSongTime * 1.6) + abs(vU) * 0.16) - 0.5);
+          col = mix(col, CREAM, held * COV(run - 0.14, 0.05));
+          float ink = max(0.13, aa * 0.9);
+          col = mix(col, INK, COV(0.70 - ink * 0.35 - au, aa) * step(aa, 0.4));
+          col = mix(col, CREAM, COV(0.70 + ink * 0.15 - au, aa));
+          col = mix(col, INK, COV(1.0 - ink - au, aa));
+          col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))) * 0.5, vFx.z);
 
-          float a = body * mix(0.86, 0.96, max(hem, held));
-          float halo = smoothstep(1.30, 0.95, au) * (1.0 - body);
-          vec3 light = vHot * vHot * halo * held * 0.45;
-          a = max(a, halo * 0.30);          // a soft shadow, so the hem never touches a lane line
-          float melt = smoothstep(0.0, 0.7, vFx.w);
-          gl_FragColor = vec4(col * body + light, a) * (vFx.x * melt);
+          float shade = COV(length(vec2(vU - 0.20, end)) - 1.0, aa) * 0.42;
+          float melt = smoothstep(0.0, 0.7, vFx.w) * vFx.x;
+          gl_FragColor = vec4(mix(INK * shade, col, body), body + shade * (1.0 - body)) * melt;
         }
       `,
     });
@@ -482,10 +428,7 @@ export class Notes {
     this.style = style === 'bateria' ? 'bateria' : 'classic';
     const value = this.style === 'bateria' ? 1 : 0;
     this.uniforms.uJudgeZ.value = value === 1 ? BATERIA_JUDGE_Z : JUDGE_Z;
-    if (this.tileMat.defines.BM_BATERIA !== value) {
-      this.tileMat.defines.BM_BATERIA = value;
-      this.tileMat.needsUpdate = true;
-    }
+    this.tileMat.uniforms.uBateria.value = value;
     this.setKeyScale(this._keyScale);
   }
 
@@ -664,27 +607,21 @@ export class Notes {
 
   setTheme(theme) {
     this.theme = theme;
-    const m = LACQUER[theme.key] || LACQUER.garantido;
-    const u = this.uniforms;
-    u.uCold.value = m.cold;
-    m.hot.forEach((c, i) => u.uHot.value[i].fromArray(c));
-    m.body.forEach((c, i) => u.uBody.value[i].fromArray(c));
-    u.uRimHi.value.fromArray(m.rimHi);
-    u.uRimLo.value.fromArray(m.rimLo);
-    u.uInk.value.fromArray(m.ink);
+    const paint = PAINT[theme.key] || PAINT.garantido;
+    this.uniforms.uCold.value = paint.cold;
+    paint.top.forEach((hex, i) => this.uniforms.uTop.value[i].copy(rgb(hex)));
+    paint.side.forEach((hex, i) => this.uniforms.uSide.value[i].copy(rgb(hex)));
   }
 
-  update(songTime, speed, pulse, curveAmp, curveTwist) {
+  update(songTime, speed, _pulse, curveAmp, curveTwist) {
     const tu = this.tileMat.uniforms;
     tu.uSongTime.value = songTime;
     tu.uSpeed.value = speed;
-    tu.uPulse.value = pulse;
     tu.uCurveAmp.value = curveAmp;
     tu.uCurveTwist.value = curveTwist;
     const hu = this.holdMat.uniforms;
     hu.uSongTime.value = songTime;
     hu.uSpeed.value = speed;
-    hu.uPulse.value = pulse;
     hu.uCurveAmp.value = curveAmp;
     hu.uCurveTwist.value = curveTwist;
     if (this._dirty) {

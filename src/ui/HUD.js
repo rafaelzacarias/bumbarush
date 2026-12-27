@@ -19,12 +19,12 @@ const POPUP_MS = 460;
 const TAU = Math.PI * 2;
 const TOP = -Math.PI / 2;
 
-const GOLD = '#ffce4d';
+const GOLD = '#ffc21c';
 const GOLD_HI = '#fff4cc';
-const INK = '#07060b';
+const INK = '#0b1511';
 const PAPER = '#f6f2ea';
 const ALARM = '#ff3046';
-const FACE = '"Permanent Marker", system-ui, sans-serif';
+const FACE = '"Bungee", system-ui, sans-serif';
 const PCT_FONT = `16px ${FACE}`;
 
 /** Crowd level where fever unlocks (Scoring) and where the meter raises the alarm. */
@@ -564,8 +564,8 @@ export class HUD {
     const { r, mastH } = this._geo;
     const side = document.body.dataset.side === 'caprichoso' ? 'caprichoso' : 'garantido';
     const ice = side === 'caprichoso';
-    const trim = ice ? ['#f4f9ff', '#9dbdea', '#4d6fa6'] : ['#ffe9ae', '#e2a23a', '#8a5317'];
-    const deep = ice ? '#06204d' : '#5c0612';
+    const trim = ['#ffe169', '#ffc21c', '#ff9a12'];
+    const deep = '#17382a';
     const emblem = EMBLEMS[side];
     const { w: W, cx, pole, crest, top, foot } = MAST;
     const bottom = mastH - foot;
@@ -603,10 +603,10 @@ export class HUD {
       g.fillRect(cx - pole / 2 - 2, top - 4, pole + 4, bottom - top + 6);
       g.fillStyle = metal(g, top, bottom);
       g.fillRect(cx - pole / 2 - 0.5, top - 3, pole + 1, bottom - top + 5);
-      g.fillStyle = ice ? '#050d1f' : '#14040a';
+      g.fillStyle = '#0f2219';
       g.fillRect(cx - pole / 2 + 1, top - 1.5, pole - 2, bottom - top + 2);
       g.save(); inPole(g); chevrons(g);
-      g.fillStyle = ice ? 'rgba(150,190,255,.20)' : 'rgba(255,170,150,.19)';
+      g.fillStyle = 'rgba(255,243,220,.16)';
       g.fill(); g.restore();
       // the fever mark
       const fy = top + (bottom - top) * (1 - FEVER_AT);

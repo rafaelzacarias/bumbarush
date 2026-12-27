@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { boiArtCSS, boiHeadSVG, boiSceneSVG, ICONS } from '../src/ui/BoiArt.js';
+import { bandSVG, boiArtCSS, emblemSVG, ICONS } from '../src/ui/BoiArt.js';
 import { nearestAhead, titleCardPlace } from '../src/ui/ScreenNav.js';
 
 const css = fs.readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -15,10 +15,10 @@ test('menu art: every custom property the stylesheet reads is defined or install
   assert.deepEqual([...read].filter((name) => !known.has(name)), []);
 });
 
-// A dangling reference paints nothing and says nothing, and the scene shares one id space with the boi.
-test('boi art: every gradient, clip and shape it refers to exists exactly once', () => {
+// A dangling reference paints nothing and says nothing.
+test('menu ornaments: every gradient, clip and shape it refers to exists exactly once', () => {
   for (const side of ['garantido', 'caprichoso']) {
-    for (const svg of [boiHeadSVG(side), boiSceneSVG(side)]) {
+    for (const svg of [emblemSVG(side), bandSVG(side)]) {
       const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
       const used = [...svg.matchAll(/(?:url\(|href=")#([^")]+)/g)].map((match) => match[1]);
       assert.equal(new Set(ids).size, ids.length, `${side}: an id is defined twice`);
@@ -26,6 +26,13 @@ test('boi art: every gradient, clip and shape it refers to exists exactly once',
       assert.doesNotMatch(svg, /undefined|NaN/);
     }
   }
+});
+
+test('menu pictures: every file the stylesheet and the page ask for is shipped', () => {
+  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const files = [...`${css}${page}`.matchAll(/\/models\/([\w-]+\.webp)/g)].map((match) => match[1]);
+  assert.ok(files.length > 8);
+  for (const file of files) assert.ok(fs.existsSync(new URL(`../public/models/${file}`, import.meta.url)), file);
 });
 
 // The road draws the wildcards from ICONS, the pads from the stylesheet: they have to be the same drawing.

@@ -20,7 +20,7 @@
  *  list at all.
  */
 
-const VERSION = 'bm-v64';
+const VERSION = 'bm-v65';
 const SHELL = `${VERSION}-shell`;
 // Deliberately NOT versioned. The stems are 16 MB across both bois and their
 // contents are immutable, so tying them to the shell version would throw them
@@ -36,11 +36,14 @@ const SHELL_URLS = [
   './songs.json',
   // The display face is part of the game's identity, not a nicety: precache it
   // so a cold offline start never renders the whole UI in a fallback.
-  './fonts/permanent-marker.woff2',
+  './fonts/bungee.woff2',
+  './fonts/baloo-2.woff2',
   // The GALERA chant. Small, always needed, and uncompressed so its attack sits
   // exactly where it was cut — a codec's priming delay would drag every HEI off
   // the beat.
   './audio/hei.wav',
+  // The scene cannot be built without its models. Filled in by vite.config.js.
+  /* MODELS */
 ];
 
 /**

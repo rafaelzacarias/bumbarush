@@ -10,6 +10,7 @@ import { Arena } from '../render/Arena.js';
 import { ArenaFloor } from '../render/ArenaFloor.js';
 import { Ribbons } from '../render/Ribbons.js';
 import { Boi } from '../render/Boi.js';
+import { Motocars } from '../render/Motocars.js';
 import { themeFor } from '../render/Themes.js';
 import {
   laneX, JUDGE_Z, BATERIA_JUDGE_Z, BASE_SCROLL, DRUM_ASPECT,
@@ -177,6 +178,7 @@ export class Game {
     this.arenaFloor = new ArenaFloor(this.theme);
     this.ribbons = new Ribbons(this.theme);
     this.boi = new Boi(this.theme);
+    this.motocars = new Motocars(this.theme);
     this.highway = new Highway(this.theme, 4);
     this.notes = new Notes(this.theme);
     this.curingaGate = new CuringaGate(this.theme, 4);
@@ -189,6 +191,7 @@ export class Game {
       this.arenaFloor.mesh,
       this.ribbons.group,
       this.boi.mesh,
+      this.motocars.mesh,
       this.highway.mesh,
       this.dust.points,
       this.curingaGate.mesh,
@@ -332,6 +335,7 @@ export class Game {
     this.arenaFloor.setQuality(tier);
     this.ribbons.setQuality(tier);
     this.boi.setQuality(tier);
+    this.motocars.setQuality(tier);
     this._stale = true;
     this._applyPace();
   }
@@ -391,6 +395,7 @@ export class Game {
     this.arena.setTheme(t);
     this.arenaFloor.setTheme(t);
     this.ribbons.setTheme(t);
+    this.motocars.setTheme(t);
     this.boi.setTheme(t);
     this.highway.setTheme(t);
     this.notes.setTheme(t);
@@ -1428,11 +1433,12 @@ export class Game {
     this.arenaFloor.update(st, this.hype, beatPulse, this.curveAmp, this.curveTwist);
     this.ribbons.update(st, this.hype, beatPulse, beat, this.unison);
     this.boi.update(st, this.hype, beatPulse, beat, this.unison, this.curveAmp, this.curveTwist);
+    this.motocars.update(st, this.hype, beatPulse, beat, this.unison, this.curveAmp, this.curveTwist);
 
     const comp = this.stage.post.compMat.uniforms;
     comp.uDesat.value = this.desat;
     comp.uChroma.value = this.chroma;
-    comp.uBloom.value = 0.34 + this.hype * 0.22 + this.pulse * 0.16;
+    comp.uBloom.value = 0.2 + this.hype * 0.12 + this.pulse * 0.1;
 
     /* ---------------- HUD ---------------- */
     const hudStart = performance.now();

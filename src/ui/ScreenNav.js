@@ -1,7 +1,7 @@
 import { t } from '../core/I18n.js';
 
 const $ = (id) => document.getElementById(id);
-const focusableSelector = 'button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden])';
+const focusableSelector = 'a[href], button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden])';
 
 /** Index of the nearest place in a direction, where straight ahead beats diagonal; -1 if none. */
 export function nearestAhead(from, places, direction) {

@@ -76,7 +76,7 @@ export function drawTimingReport(scoring, settings, game) {
   c.fill();
 
   c.fillStyle = 'rgba(246,242,234,.8)';
-  c.font = '10px "Permanent Marker", system-ui, sans-serif';
+  c.font = '10px "Bungee", system-ui, sans-serif';
   c.textBaseline = 'alphabetic';
   c.textAlign = 'left';
   c.fillText(t('timing.early'), 1, H - 3);

@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { iconSVG, loadSVG } from '../ui/BoiArt.js';
 import { BEND_CHUNK } from './shaders.js';
+import { HUE, INK, VEIL, glsl } from './toon.js';
 import { buildBakedPlaneGeo } from './geometry.js';
 import { JUDGE_Z, BATERIA_JUDGE_Z, FAR_Z, NEAR_Z, DRUM_ASPECT, highwayWidth } from './layout.js';
 
 /**
- * CURINGA GATE — the wildcard cue, drawn on the road.
+ * CURINGA GATE — the wildcard cue, a street sign laid on the road.
  *
  * The pads sit in peripheral vision, so the cue also comes down the highway: the
  * pad itself, laid on a line across the road, with the same icon and the same two
- * states. A dark plate with a gold glyph while it approaches, solid gold while a
+ * states. A green plate with a gold glyph while it approaches, solid gold while a
  * tap would score. Both are centred on the cue, so they cross the judgment line
  * as the window opens. Position comes from (cueTime − songTime) × speed on the
  * GPU, like the notes.
@@ -20,10 +21,9 @@ const PLATE = 1.02, REACH = 1.45;
 /** BATERIA notes all come down the middle, so there the plate stands on both sides of them. */
 const BATERIA_X = 2.5;
 const GLYPH_PX = 256;
-const PLATES = { garantido: [0.150, 0.022, 0.045], caprichoso: [0.020, 0.075, 0.190] };
 
 export class CuringaGate {
-  constructor(theme, lanes = 4) {
+  constructor(_theme, lanes = 4) {
     this.count = 0;
     this._dirty = false;
     this.width = highwayWidth(lanes);
@@ -40,17 +40,12 @@ export class CuringaGate {
       uNearZ: { value: NEAR_Z },
       uWidth: { value: this.width },
       uAside: { value: 0 },
-      uPlate: { value: new THREE.Vector3() },
       tGlyph: { value: this.glyphs },
     };
-    this.setTheme(theme);
 
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.NormalBlending,
+      ...VEIL,
       vertexShader: /* glsl */ `
         ${BEND_CHUNK}
         attribute float aTime;
@@ -105,47 +100,59 @@ export class CuringaGate {
         precision mediump float;
         uniform sampler2D tGlyph;
         uniform highp float uWidth;
-        uniform vec3 uPlate;
         uniform float uAside;
         varying highp vec2 vG;
         varying float vFx, vFade, vPop, vHot;
 
         #define COV(d, a) clamp(0.5 - (d) / (a), 0.0, 1.0)
 
-        const vec3 CREAM = vec3(1.00, 0.95, 0.80);
-        const vec3 GOLD  = vec3(0.80, 0.54, 0.08);
-        const vec3 INK   = vec3(0.045, 0.025, 0.030);
+        const vec3 INK = ${glsl(INK)};
+        const vec3 CREAM = ${glsl(HUE.cream)};
+        const vec3 GOLD = ${glsl(HUE.gold)};
+        const vec3 GOLD_LOW = vec3(0.66, 0.37, 0.04);
+        const vec3 GREEN = ${glsl(HUE.green)};
+        const float THICK = 0.17;
+
+        float bmPlate(vec2 m){
+          m = abs(m);
+          return max(max(m.x, m.y) - ${PLATE.toFixed(2)}, (m.x + m.y - ${(PLATE * 2 - 0.36).toFixed(2)}) * 0.7071);
+        }
 
         void main(){
           vec2 px = max(fwidth(vG), 0.002);
           highp vec2 m = vec2(vG.x - uAside * (vG.x < 0.0 ? -1.0 : 1.0), vG.y);
           m /= 1.0 + vPop * 0.30;            // stays inside the quad
 
-          // the line: when to hit it
-          float ends = COV(abs(vG.x) - uWidth * 0.5 + 0.30, px.x);
-          float line = COV(abs(vG.y) - max(0.060, px.y * 0.6), px.y) * ends;
-          float edge = COV(abs(vG.y) - max(0.125, px.y * 1.3), px.y) * ends;
-          vec3 col = mix(INK, mix(GOLD, CREAM, vHot * 0.6), line);
-          float a = max(edge * 0.75, line);
+          // the line: when to hit it. A gold beam across the street, with its own thickness.
+          float ends = abs(vG.x) - uWidth * 0.5 + 0.60;
+          float y = vG.y, tall = max(0.085, px.y * 0.7), rim = max(0.055, px.y * 1.1);
+          float beam = COV(abs(y) - tall, px.y) * COV(ends, px.x);
+          float edge = COV(max(y - tall, -y - tall - 0.07) - rim, px.y) * COV(ends - 0.06, px.x);
+          vec3 col = mix(INK, mix(GOLD, CREAM, vHot), beam);
 
-          // the plate: what to hit. The pad's own outline, corners cut.
-          vec2 q = abs(m);
-          float d = max(max(q.x, q.y) - ${PLATE.toFixed(2)}, (q.x + q.y - ${(PLATE * 2 - 0.36).toFixed(2)}) * 0.7071);
-          float aa = max(px.x, px.y) * 0.9;
-          vec3 face = mix(uPlate, GOLD * (1.0 + 0.10 * m.y), vHot);
+          // the plate: what to hit. The pad's own outline, corners cut, standing off the road.
+          float aa = max(px.x, px.y) * 0.9, ink = max(0.085, aa);
+          float d = bmPlate(m);
+          float low = bmPlate(vec2(m.x, min(m.y + THICK, max(m.y, -0.5))));
+          float hull = COV(min(d, low) - ink, aa);
+          vec3 sign_ = mix(INK, GOLD_LOW, COV(low, aa));
+          sign_ = mix(sign_, INK, COV(d - 0.03, aa));
+          sign_ = mix(sign_, mix(GOLD, CREAM, vHot), COV(d + 0.03, aa));
+          sign_ = mix(sign_, INK, COV(d + 0.13, aa));
+          vec3 face = mix(GREEN, GOLD, vHot);
           vec2 t = texture2D(tGlyph, m / 1.62 + 0.5).rg;
-          float glyph = smoothstep(0.30, 0.70, mix(t.r, t.g, step(0.5, vFx)));
-          glyph *= step(max(q.x, q.y), 0.80);
-          face = mix(face, mix(mix(GOLD, CREAM, 0.30), INK, vHot), glyph);
-          face = mix(face, mix(GOLD, CREAM, vHot * 0.8), COV(-0.105 - d, aa));
-          float plate = COV(d - 0.09, aa);
-          col = mix(col, mix(INK, face, COV(d, aa)), plate);
-          a = max(a, plate);
+          float glyph = smoothstep(0.35, 0.65, mix(t.r, t.g, step(0.5, vFx)));
+          glyph *= step(max(abs(m.x), abs(m.y)), 0.80);
+          face = mix(face, mix(GOLD, INK, vHot), glyph);
+          sign_ = mix(sign_, face, COV(d + 0.18, aa));
 
-          col = mix(col, CREAM, vPop * 0.6);
-          a *= vFade;
-          if (a < 0.004) discard;
-          gl_FragColor = vec4(col, a);
+          float a = max(edge, hull);
+          col = mix(col, sign_, hull);
+          float shade = COV(bmPlate(m - vec2(0.12, -0.22)), aa) * 0.42;
+          col = mix(INK * shade, col, a);
+          a = a + shade * (1.0 - a);
+          if (a * vFade < 0.004) discard;
+          gl_FragColor = vec4(col, a) * vFade;
         }
       `,
     });
@@ -177,9 +184,8 @@ export class CuringaGate {
     return tex;
   }
 
-  setTheme(theme) {
-    this.uniforms.uPlate.value.fromArray(PLATES[theme.key] || PLATES.garantido);
-  }
+  /** The sign is the same on both sides. */
+  setTheme() {}
 
   setChart(chart) {
     const cues = chart.curinga || [];

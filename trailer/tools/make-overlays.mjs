@@ -9,7 +9,7 @@ const toolsDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(toolsDir, '../..');
 const workDir = path.resolve(process.env.TRAILER_WORK_DIR || path.join(toolsDir, 'work'));
 const outputDir = path.join(workDir, 'overlays');
-const font = fs.readFileSync(path.join(repoRoot, 'public/fonts/permanent-marker.woff2')).toString('base64');
+const font = fs.readFileSync(path.join(repoRoot, 'public/fonts/bungee.woff2')).toString('base64');
 fs.mkdirSync(outputDir, { recursive: true });
 
 function findChromium() {

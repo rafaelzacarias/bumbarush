@@ -12,6 +12,8 @@ import { drawTimingReport } from './ui/TimingReport.js';
 import { createCalibrationController } from './ui/LatencyCalibration.js';
 import { createScreenNavigator } from './ui/ScreenNav.js';
 import { installBoiArt } from './ui/BoiArt.js';
+import { loadModels } from './render/toon.js';
+import { MODEL_FILES, TEXTURE_FILES } from './render/manifest.js';
 import { analytics } from './core/Analytics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -85,6 +87,7 @@ async function boot() {
 
   try {
     step(0.04, t('loading.arena'));
+    await loadModels(MODEL_FILES, TEXTURE_FILES);
     game = new Game();
     nav.bindGamepad(game);
     game.applySettings();

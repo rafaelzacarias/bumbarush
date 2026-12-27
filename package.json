@@ -13,7 +13,8 @@
     "perf:baseline": "npm run build && node tools/perf/mobile-benchmark.mjs --update-baseline",
     "check": "npm test && npm run test:perf",
     "preview": "vite preview --host",
-    "icons": "node tools/make-icons.mjs",
+    "icons": "node tools/motocar/bake-menu.mjs icons",
+    "models": "node tools/motocar/bake-all.mjs",
     "songs": "node tools/build-songs.mjs",
     "songs:force": "node tools/build-songs.mjs --force-stems --force-midi"
   },

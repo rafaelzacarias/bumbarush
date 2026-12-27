@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<meta name="theme-color" content="#07060b" />
+<meta name="theme-color" content="#0b1511" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -73,13 +73,14 @@
   <!-- ============ LOADING ============ -->
   <div id="loading" class="screen loading">
     <div class="load-inner">
-      <div class="load-brand master-title"><span>Bumbá</span> <span>Rush</span></div>
+      <img class="logo" src="/models/logo.webp" width="1100" height="440" alt="Bumbá Rush" />
       <div class="load-sub"><span class="brand-red">BATUCADA</span> × <span class="brand-blue">MARUJADA</span></div>
       <div class="load-box">
         <div class="load-status" id="load-status" data-i18n="loading.wakingDrums">acordando os surdos…</div>
         <div class="load-bar"><i id="load-fill"></i></div>
       </div>
     </div>
+    <div class="load-road" aria-hidden="true"><i></i></div>
   </div>
 
   <!-- ============ SONG LAUNCH ============ -->
@@ -133,7 +134,7 @@
   <!-- ============ TITLE / SIDE SELECT ============ -->
   <div id="menu" class="screen menu hidden">
     <header class="menu-head">
-      <h1 class="master-title"><span>Bumbá</span> <span>Rush</span></h1>
+      <h1><img class="logo" src="/models/logo.webp" width="1100" height="440" alt="Bumbá Rush" /></h1>
       <p class="menu-tag" data-i18n="menu.prompt">O DUELO DE PARINTINS</p>
     </header>
 
@@ -167,6 +168,10 @@
         <span class="lang-label" data-i18n="language.label">IDIOMA</span>
       </div>
     </div>
+    <a class="sister-game" href="https://motocar.bumbarush.com" target="_blank" rel="noopener" data-i18n-aria="menu.motocarLink" aria-label="Jogue também Motocar Parintins (abre em outra aba)">
+      <span data-i18n="menu.motocar">Jogue também</span>
+      <b>MOTOCAR</b>
+    </a>
     <div class="app-version" id="app-version" aria-label="Versão do aplicativo">v1.0.0 · dev</div>
   </div>
 

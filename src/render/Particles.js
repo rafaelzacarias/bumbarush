@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { BEND_CHUNK, EMBLEM_CHUNK } from './shaders.js';
+import { GLARE, HUE, INK, VEIL, glsl, rgb } from './toon.js';
 
 /**
- * SPARKS — everything that flies: streaks, embers, hearts and stars, paper and
- * fireworks, in one draw.
+ * SPARKS — everything that flies, cut out of paper and inked: starbursts, darts,
+ * puffs, hearts and stars, little flags, and the lights of the fireworks. One draw.
  *
  * A particle is a closed-form function of its spawn data, so JS writes 16 floats
  * once and the vertex shader does the rest. A spawn time in the future is a
@@ -11,25 +12,31 @@ import { BEND_CHUNK, EMBLEM_CHUNK } from './shaders.js';
  * out in a ring and only the stretch that still holds live ones is submitted.
  */
 
-/** Shader branches rely on this order: light first, then the solid kinds. */
-const STREAK = 0, EMBER = 1, STAR = 2, EMBLEM = 3, PAPER = 4;
+/** Shader branches rely on this order. */
+const DART = 0, PUFF = 1, STAR = 2, EMBLEM = 3, PAPER = 4, BANG = 5;
 
-/** What each boi throws. Values the shader writes, not THREE.Colors. */
+/** What each boi throws, as displayed. */
+const paints = (...list) => list.map((hex) => rgb(hex).toArray());
 const PALETTE = {
   garantido: {
-    emblem: [[0.88, 0.08, 0.12], [0.96, 0.28, 0.10], [0.92, 0.62, 0.14]],
-    paper: [[0.93, 0.13, 0.17], [1.0, 0.95, 0.86], [1.0, 0.72, 0.22], [0.98, 0.40, 0.16]],
-    shell: [[1.0, 0.10, 0.08], [1.0, 0.36, 0.06], [1.0, 0.62, 0.16]],
+    emblem: paints(0xe8262b, 0xe8262b, HUE.gold),
+    paper: paints(HUE.red, HUE.cream, HUE.gold, HUE.red, HUE.amber),
+    shell: paints(0xff4438, 0xff8a2a, HUE.gold),
   },
   caprichoso: {
-    emblem: [[0.10, 0.36, 0.92], [0.12, 0.62, 0.92], [0.62, 0.86, 0.98]],
-    paper: [[0.12, 0.42, 0.95], [0.94, 0.98, 1.0], [0.44, 0.88, 1.0], [0.72, 0.80, 0.96]],
-    shell: [[0.05, 0.26, 1.0], [0.08, 0.60, 1.0], [0.46, 0.80, 1.0]],
+    emblem: paints(0x2478ee, 0x2478ee, HUE.gold),
+    paper: paints(HUE.blue, HUE.cream, HUE.blueHot, HUE.blue, HUE.gold),
+    shell: paints(0x3f8cff, 0x58c4ff, HUE.cream),
   },
 };
-const GOLD = [1.0, 0.76, 0.26];
+const GOLD = rgb(HUE.gold).toArray();
+const PUFF_TINT = rgb(0xf2e3c6).toArray();
+const tint = new THREE.Color();
 
 const TAU = Math.PI * 2;
+/** Just outside the kerb, and which kerb is nearer: the middle takes turns. */
+const KERB = 3.4;
+const outward = (x, i) => Math.abs(x) > 0.1 ? Math.sign(x) : i % 2 ? 1 : -1;
 const pick = (list) => list[(Math.random() * list.length) | 0];
 
 /** Outlines a shell can open into: points on a unit-sized heart or star. */
@@ -67,8 +74,8 @@ export class Sparks {
 
     this.aFrom = new Float32Array(max * 16);   // origin, spawn time
     this.aGo = new Float32Array(max * 16);     // velocity, life
-    this.aTint = new Float32Array(max * 16);   // colour, size
-    this.aKind = new Float32Array(max * 16);   // seed, spin (light: how white-hot it starts), kind, gravity
+    this.aTint = new Float32Array(max * 16);   // display colour, size
+    this.aKind = new Float32Array(max * 16);   // seed, spin, kind, gravity
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(corners, 3));
@@ -91,17 +98,14 @@ export class Sparks {
         uCurveTwist: { value: 0 },
         uCold: { value: 0 },
       },
-      transparent: true,
-      depthWrite: false,
+      ...VEIL,
       side: THREE.DoubleSide,
-      // premultiplied: light writes alpha 0 and adds, paper writes its coverage and covers
-      blending: THREE.NormalBlending,
-      premultipliedAlpha: true,
       vertexShader: /* glsl */ `
         ${BEND_CHUNK}
         attribute vec4 aFrom, aGo, aTint, aKind;
-        varying vec4 vTint;    // colour, opacity
-        varying vec4 vShape;   // quad x, y, stretch (light) or facing (solid), kind
+        varying vec4 vTint;    // colour, how far through its life
+        varying vec4 vShape;   // quad x, y, stretch (dart, light) or side shown (solid), kind
+        varying float vSeed;
 
         // dv/dt = -k v - g, solved: it launches hard, stalls, and falls at g / k
         vec3 path(float t, float k){
@@ -112,12 +116,13 @@ export class Sparks {
           sway *= min(t, 1.0);
           p.x += sin(t * 5.1 + aKind.x * 37.0) * sway;
           p.z += cos(t * 4.3 + aKind.x * 29.0) * sway;
-          p.y = max(p.y, 0.02);   // hot debris lands on the road, it does not tunnel through
+          p.y = max(p.y, 0.02);   // debris lands on the road, it does not tunnel through
           return p;
         }
 
         void main(){
           float age = uSongTime - aFrom.w, life = aGo.w;
+          vSeed = aKind.x;
           if (age < 0.0 || age >= life) {
             vTint = vec4(0.0); vShape = vec4(0.0);
             gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
@@ -125,44 +130,55 @@ export class Sparks {
           }
           float n = age / life, kind = aKind.z, seed = aKind.x;
           float k = kind < 0.5 ? 2.6 : kind < 1.5 ? 4.2 : kind < 2.5 ? 1.9 : kind < 3.5 ? 3.2 : 2.0;
-          vec3 eye = (modelViewMatrix * vec4(bmBend(path(age, k)), 1.0)).xyz;
+          vec3 at = path(age, k);
+          vec3 eye = (modelViewMatrix * vec4(bmBend(at), 1.0)).xyz;
           float r = aTint.w * 0.0125;
+          if (kind < 1.5 || (kind > 2.5 && kind < 4.5)) {
+            // The lanes ahead of the drums belong to the notes: whatever would cover
+            // that stretch of road, seen from here, shrinks away before it gets there.
+            float down = max(cameraPosition.y - at.y, 0.05);
+            vec3 seen = mix(cameraPosition, at, cameraPosition.y / down);
+            float line = aFrom.z < -4.5 ? -4.0 : aFrom.z;
+            r *= max(smoothstep(-2.2, -1.2, seen.z - line), smoothstep(3.2, 4.0, abs(seen.x)));
+            r *= step(1e-4, r);
+          }
           vec2 c = position.xy, off;
           vShape = vec4(c, 1.0, kind);
+          vTint = vec4(aTint.rgb, n);
 
-          if (kind < 2.5) {
-            // light: a capsule laid along the stretch it has just covered
-            float shutter = kind < 0.5 ? 0.060 : kind < 1.5 ? 0.022 : 0.10;
+          if (kind < 0.5 || (kind > 1.5 && kind < 2.5)) {
+            // laid along the stretch it has just covered
+            float shutter = kind < 0.5 ? 0.050 : 0.09;
             vec3 was = (modelViewMatrix * vec4(bmBend(path(max(age - shutter, 0.0), k)), 1.0)).xyz;
             vec2 d = eye.xy - was.xy;
             float len = length(d);
             vec2 dir = len > 1e-4 ? d / len : vec2(0.0, 1.0);
-            r *= 1.0 - n * (kind < 0.5 ? 0.35 : 0.60);
-            float reach = r + min(len * (kind < 0.5 ? 1.1 : 0.62), r * 9.0);
+            // nothing fades: it is there, then it is thinner, then it is gone
+            r *= sqrt(max(1.0 - n, 0.0));
+            // shells crackle out instead of dimming together
+            if (kind > 1.5) r *= mix(1.0, step(0.45, fract(sin(seed * 91.7 + floor(age * 17.0)) * 437.58)), step(0.55, n));
+            float reach = r + min(len * 0.9, r * 4.0);
             off = dir * (c.y * reach) + vec2(dir.y, -dir.x) * (c.x * r);
             vShape.z = reach / max(r, 1e-4);
-
-            // white-hot off the head, then the boi's colour, then a dim coal
-            float heat = exp(-n * (kind < 0.5 ? 4.5 : 3.0));
-            vec3 col = mix(aTint.rgb * aTint.rgb * 0.6, aTint.rgb, smoothstep(0.0, 0.45, heat));
-            col = mix(col, vec3(1.0, 0.97, 0.92), smoothstep(0.55, 1.0, heat) * aKind.y);
-            float fade = pow(1.0 - n, 1.25);
-            // shells crackle out instead of dimming together
-            float crackle = step(0.45, fract(sin(seed * 91.7 + floor(age * 17.0)) * 437.58));
-            if (kind > 1.5) fade = smoothstep(1.0, 0.72, n) * mix(1.0, crackle, smoothstep(0.45, 0.70, n));
-            // the same energy over a longer streak is a dimmer streak
-            vTint = vec4(col, fade * (kind < 1.5 ? 1.35 : 1.7) / sqrt(vShape.z));
-          } else {
+          } else if (kind < 1.5) {
+            // swells, then shrinks to nothing
+            r *= (0.55 + 0.75 * sqrt(n)) * sqrt(max(1.0 - n * n * n, 0.0));
+            off = vec2(seed > 0.5 ? c.x : -c.x, c.y) * r;
+          } else if (kind < 4.5) {
             float roll = seed * 6.2831853 + aKind.y * age;
             float turn = cos(roll);
             float tilt = kind < 3.5 ? (seed - 0.5) * 0.9 + sin(roll * 0.5) * 0.25 : seed * 40.0 + aKind.y * 0.23 * age;
             // hearts and stars pop out and flip like a coin; paper tumbles edge over edge
             float grow = kind < 3.5 ? smoothstep(0.0, 0.10, n) * (1.0 + 0.35 * smoothstep(0.18, 0.06, n)) : 1.0;
+            grow *= smoothstep(1.0, 0.80, n);
             vec2 q = c * r * grow * (kind < 3.5 ? vec2(turn, 1.0) : vec2(1.0, 0.62 * turn));
             float cs = cos(tilt), sn = sin(tilt);
             off = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);
-            vShape.z = turn > 0.0 ? 0.62 + 0.42 * turn : 0.34 - 0.26 * turn;
-            vTint = vec4(aTint.rgb, smoothstep(1.0, kind < 3.5 ? 0.55 : 0.78, n));
+            vShape.z = step(0.0, turn);
+          } else {
+            r *= 1.0 - 0.45 * pow(1.0 - n, 5.0);
+            off = c * r;
+            eye *= 1.0 - 1.3 * r / length(eye);     // in front of the drum it comes from
           }
           gl_Position = projectionMatrix * vec4(eye.xy + off, eye.z, 1.0);
         }
@@ -172,28 +188,66 @@ export class Sparks {
         uniform float uCold;
         varying vec4 vTint;
         varying vec4 vShape;
+        varying float vSeed;
+        const vec3 INK = ${glsl(INK)};
+        const vec3 CREAM = ${glsl(HUE.cream)};
+        #define COV(d, a) clamp(0.5 - (d) / (a), 0.0, 1.0)
         ${EMBLEM_CHUNK}
+
         void main(){
           vec2 p = vShape.xy;
-          if (vShape.w < 2.5) {
-            float over = max(abs(p.y) * vShape.z - (vShape.z - 1.0), 0.0);
-            float glow = max(1.0 - length(vec2(p.x, over)), 0.0);
-            float core = glow * glow * glow;
-            core *= core;
-            float lead = 0.40 + 0.60 * smoothstep(-1.0, 1.0, p.y);
-            gl_FragColor = vec4(mix(vTint.rgb, vec3(1.0), core * 0.5) * (core * 1.5 + glow * glow * 0.32) * lead * vTint.a, 0.0);
+          vec2 px = max(fwidth(p), 0.004);
+          float n = vTint.a, d, aa = max(px.x, px.y), ink = max(0.11, aa);
+          vec3 col = vTint.rgb;
+
+          if (vShape.w < 0.5) {
+            // a dart: round at the head, drawn out to a point behind
+            float s = vShape.z, y = p.y * s;
+            float half_ = mix(0.06, 0.66, clamp((y + s) / (2.0 * s - 1.0), 0.0, 1.0));
+            d = y > s - 1.0 ? length(vec2(p.x, y - s + 1.0)) - 0.66 : abs(p.x) - half_;
+            aa = px.x; ink = max(0.24, aa * 1.1);
+            col = mix(col, CREAM, COV(d + 0.34, aa) * step(n, 0.5));
+          } else if (vShape.w < 1.5) {
+            // a puff: four lobes and one hard shade
+            d = min(min(length(p - vec2(0.30, 0.12)) - 0.44, length(p - vec2(-0.30, 0.20)) - 0.40),
+                    min(length(p - vec2(-0.08, -0.32)) - 0.42, length(p) - 0.46));
+            col = mix(col * vec3(0.74, 0.66, 0.62), col, COV(length(p - vec2(-0.12, 0.16)) - 0.56, aa));
+          } else if (vShape.w < 2.5) {
+            // a light in the sky: flat, no ink
+            float s = vShape.z;
+            d = length(vec2(p.x, max(abs(p.y) * s - s + 1.0, 0.0))) - 0.72;
+            float lit = COV(d, px.x);
+            gl_FragColor = vec4(mix(col, CREAM, COV(d + 0.42, px.x) * step(n, 0.6)) * lit, lit);
+            return;
           } else if (vShape.w < 3.5) {
-            float d = uCold > 0.5 ? bmStar(p * 1.18) : bmHeart(p * 1.22);
-            float aa = max(fwidth(d), 0.02);
-            float body = clamp(0.5 - d / aa, 0.0, 1.0);
-            float rim = clamp(0.5 - (-d - 0.17) / aa, 0.0, 1.0);
-            vec3 col = vTint.rgb * vShape.z * (0.82 + 0.22 * p.y);
-            col = mix(col, vec3(1.0, 0.97, 0.90), rim * 0.85);
-            gl_FragColor = vec4(col, 1.0) * body * vTint.a;
+            d = uCold > 0.5 ? bmStar(p * 1.34) : bmHeart(p * 1.38);
+            aa = max(fwidth(d), 0.02);
+            ink = max(0.17, aa * 1.1);
+            col *= mix(0.62, 1.0, max(vShape.z * COV(p.x * 0.8 - p.y * 0.5 - 0.14, aa), 0.0));
+          } else if (vShape.w < 4.5) {
+            // little flags with a cut tail, and plain slips of paper
+            vec2 q = abs(p);
+            float tail = vSeed > 0.45 ? 0.80 - max(0.46 - q.x, 0.0) * 1.3 : 0.80;
+            float dy = p.y > 0.0 ? p.y - 0.80 : -p.y - tail;
+            float inside = min(COV(q.x - 0.80, px.x), COV(dy, px.y));
+            float edge = min(COV(q.x - 0.98, px.x), COV(dy - 0.18, px.y));
+            col *= mix(0.62, 1.0, vShape.z);
+            gl_FragColor = vec4(mix(INK, col, inside) * edge, edge);
+            return;
           } else {
-            vec2 edge = clamp((1.0 - abs(p)) / max(fwidth(p), 0.02), 0.0, 1.0);
-            gl_FragColor = vec4(vTint.rgb * vShape.z, 1.0) * edge.x * edge.y * vTint.a;
+            // the bang: twelve cut points that burst open and leave only their tips
+            float r = length(p);
+            float a = atan(p.y, p.x) * 1.90986 + vSeed * 7.0;
+            float spike = abs(fract(a) - 0.5) * 2.0;
+            float tall = 0.80 + 0.18 * step(0.5, fract(floor(a) * 0.5));
+            float open = 1.0 - (1.0 - n) * (1.0 - n);
+            d = (r - mix(0.54, tall, spike) + 0.04) * 0.62;
+            d = max(d, (open * 1.02 - 0.16 - r + spike * 0.10) * 0.8);
+            aa *= 1.2; ink = max(0.045, aa * 1.1);
+            col = mix(col, CREAM, COV((r - mix(0.40, 0.70, spike)) * 0.62, aa));
           }
+          float edge = COV(d - ink, aa);
+          gl_FragColor = vec4(mix(INK, col, COV(d, aa)) * edge, edge);
         }
       `,
     });
@@ -214,7 +268,7 @@ export class Sparks {
 
   _count(n, floor = 1) { return Math.max(floor, Math.round(n * this.budget)); }
 
-  _put(kind, x, y, z, vx, vy, vz, rgb, tint, spawn, life, size, gravity, spin) {
+  _put(kind, x, y, z, vx, vy, vz, colour, spawn, life, size, gravity, spin) {
     const i = this.head;
     this.head = (i + 1) % this.max;
     if (this.used < this.max) this.used++;
@@ -225,48 +279,50 @@ export class Sparks {
     for (let v = i * 16; v < i * 16 + 16; v += 4) {
       this.aFrom[v] = x; this.aFrom[v + 1] = y; this.aFrom[v + 2] = z; this.aFrom[v + 3] = spawn;
       this.aGo[v] = vx; this.aGo[v + 1] = vy; this.aGo[v + 2] = vz; this.aGo[v + 3] = life;
-      this.aTint[v] = rgb[0] * tint; this.aTint[v + 1] = rgb[1] * tint; this.aTint[v + 2] = rgb[2] * tint; this.aTint[v + 3] = size;
+      this.aTint[v] = colour[0]; this.aTint[v + 1] = colour[1]; this.aTint[v + 2] = colour[2]; this.aTint[v + 3] = size;
       this.aKind[v] = seed; this.aKind[v + 1] = spin; this.aKind[v + 2] = kind; this.aKind[v + 3] = gravity;
     }
   }
 
   /**
-   * A crown of streaks with slower embers lofting out of the middle of it.
+   * A starburst, a crown of darts, and puffs lofting out of the middle of it.
    * @param {object} o { speed, spread, life, size, grav, color:THREE.Color, up, lean }
    */
   burst(x, y, z, count, songTime, o = {}) {
     const n = this._count(count);
-    const c = o.color || this.theme.particle;
-    const rgb = this._rgb ||= [0, 0, 0];
-    rgb[0] = c.r; rgb[1] = c.g; rgb[2] = c.b;
+    tint.copy(o.color || this.theme.particle).convertLinearToSRGB();
+    const paint = this._paint ||= [0, 0, 0];
+    paint[0] = tint.r; paint[1] = tint.g; paint[2] = tint.b;
     const speed = o.speed ?? 6, spread = o.spread ?? 1, life = o.life ?? 0.72;
     const size = o.size ?? 12, grav = o.grav ?? 9, up = o.up ?? 1, lean = o.lean ?? 0;
     const turn = Math.random() * TAU;
-    for (let i = 0; i < n; i++) {
-      const ember = i % 3 === 2;
+    this._put(BANG, x, y, z, 0, 0, 0, paint, songTime, 0.16 + life * 0.08, size * 6, 0, 0);
+    for (let i = 1; i < n; i++) {
+      const puff = i % 9 === 8;
       const a = turn + ((i + Math.random() * 0.7) / n) * TAU;
-      const sp = speed * (ember ? 0.35 + Math.random() * 0.5 : 0.75 + Math.random() * Math.random() * 1.1);
-      const lift = ember ? 0.9 + Math.random() * 0.9 : 0.35 + Math.random() * 0.75;
-      this._put(ember ? EMBER : STREAK,
+      const sp = speed * (puff ? 0.35 + Math.random() * 0.4 : 0.75 + Math.random() * Math.random() * 1.1);
+      const lift = puff ? 0.3 + Math.random() * 0.4 : 0.25 + Math.random() * 0.45;
+      this._put(puff ? PUFF : DART,
         x + Math.cos(a) * 0.30, y, z + Math.sin(a) * 0.30,
-        (Math.cos(a) * spread + lean) * sp, lift * sp * up, Math.sin(a) * sp * spread * 0.8,
-        rgb, 0.8 + Math.random() * 0.4, songTime,
-        life * (ember ? 0.8 + Math.random() * 0.6 : 0.34 + Math.random() * 0.34),
-        size * (ember ? 0.55 + Math.random() * 0.6 : 0.34 + Math.random() * 0.24), grav, 0.9);
+        (Math.cos(a) * spread + lean) * sp, lift * sp * up, Math.abs(Math.sin(a)) * sp * spread * 0.8,
+        puff ? PUFF_TINT : paint, songTime,
+        life * (puff ? 0.28 + Math.random() * 0.16 : 0.28 + Math.random() * 0.30),
+        size * (puff ? 1.1 + Math.random() * 0.7 : 0.40 + Math.random() * 0.24), puff ? -1 : grav, 0);
     }
   }
 
   /** Alias, so either verb works at a call site. */
   emit(x, y, z, count, songTime, o) { this.burst(x, y, z, count, songTime, o); }
 
-  /** Hearts or stars popping off a drum. */
+  /** Hearts or stars popping off a drum and over the nearer kerb, or the way a swipe went. */
   emblems(x, y, z, count, songTime, { speed = 5, size = 15, life = 0.7, lean = 0 } = {}) {
     const n = this._count(count);
     for (let i = 0; i < n; i++) {
-      const side = n > 1 ? (i / (n - 1)) * 2 - 1 : Math.random() - 0.5;
+      const side = Math.sign(lean) || outward(x, i);
+      const reach = (side * (KERB + 0.5 + Math.random() * 1.6) - x) * (0.6 + speed * 0.08);
       this._put(EMBLEM, x + side * 0.35, y, z,
-        (side * 0.75 + (Math.random() - 0.5) * 0.4 + lean) * speed, (1.15 + Math.random() * 0.5) * speed, -Math.random() * speed * 0.5,
-        pick(this.palette.emblem), 1, songTime + i * 0.012,
+        reach * 3.4, (0.45 + Math.random() * 0.35) * speed, Math.random() * speed * 0.6,
+        pick(this.palette.emblem), songTime + i * 0.012,
         life * (0.8 + Math.random() * 0.4), size * (0.75 + Math.random() * 0.5), 9, (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 5));
     }
   }
@@ -275,9 +331,11 @@ export class Sparks {
   confetti(x, y, z, count, songTime, { vx = 0, vy = 9, vz = 0, scatter = 3, life = 1.6, size = 13, grav = 6, stagger = 0, gold = false } = {}) {
     const n = this._count(count);
     const jitter = () => (Math.random() - 0.5) * 2 * scatter;
+    const inLanes = Math.abs(x) < KERB && z > -5;     // thrown from a drum: over the kerb with it
     for (let i = 0; i < n; i++) {
-      this._put(PAPER, x, y, z, vx + jitter(), vy + jitter() * 0.8, vz + jitter(),
-        gold && i % 3 ? GOLD : pick(this.palette.paper), 1, songTime + Math.random() * stagger,
+      this._put(PAPER, x, y, z,
+        inLanes ? (outward(x, i) * (KERB + 0.8 + Math.random() * 2) - x) * 2.4 : vx + jitter(), vy + jitter() * 0.8, vz + jitter(),
+        gold && i % 3 ? GOLD : pick(this.palette.paper), songTime + Math.random() * stagger,
         life * (0.75 + Math.random() * 0.5), size * (0.7 + Math.random() * 0.6), grav, (Math.random() < 0.5 ? -1 : 1) * (7 + Math.random() * 9));
     }
   }
@@ -286,9 +344,9 @@ export class Sparks {
   firework(x, y, z, songTime, { size = 1, emblem = false, gold = false } = {}) {
     const cold = this.theme.key === 'caprichoso';
     const main = gold ? GOLD : pick(this.palette.shell), second = pick(this.palette.shell);
-    this._put(STAR, x * 0.86, y - 17, z, x * 0.42, 52, 0, second, 1, songTime, 0.52, 60, 9, 0.6);
+    this._put(STAR, x * 0.86, y - 17, z, x * 0.42, 52, 0, second, songTime, 0.52, 60, 9, 0);
     const at = songTime + 0.48;
-    this._put(EMBER, x, y, z, 0, 0, 0, main, 0.55, at, 0.38, 900 * size, 0, 0.15);
+    this._put(BANG, x, y, z, 0, 0, 0, main, at, 0.22, 380 * size, 0, 0);
     const n = this._count(emblem ? 46 : 58, 20);
     for (let i = 0; i < n; i++) {
       let vx, vy, vz;
@@ -303,7 +361,7 @@ export class Sparks {
       }
       const sp = 20 * size;
       this._put(STAR, x, y, z, vx * sp, vy * sp, vz * sp,
-        !emblem && i % 4 === 0 ? second : main, 1, at, 1.2 + Math.random() * 0.5, (emblem ? 54 : 46) + Math.random() * 18, 3.2, 0.35);
+        !emblem && i % 4 === 0 ? second : main, at, 1.2 + Math.random() * 0.5, (emblem ? 40 : 34) + Math.random() * 12, 3.2, 0);
     }
   }
 
@@ -344,19 +402,11 @@ export class Sparks {
   dispose() { this.geo.dispose(); this.mat.dispose(); }
 }
 
-/* ========================================================================== */
-/*  AMBIENT DUST — embers (Garantido) / star dust (Caprichoso)                 */
-/*  Zero CPU cost, ever: position is a pure function of time and a seed.       */
-/*                                                                            */
-/*  The job here is depth, not decoration. The old field was a 52-unit-wide    */
-/*  slab of identical specks all drifting at the same rate, which the eye      */
-/*  reads as a texture stuck to the lens rather than as air. Four things fix   */
-/*  it and none of them cost a draw call: shape the field like the frustum     */
-/*  instead of like a box, bias its density toward the horizon, give the motes */
-/*  a heavy-tailed speed so they cannot move as one sheet, and let them lose   */
-/*  saturation into the fog with distance.                                    */
-/* ========================================================================== */
-
+/**
+ * AMBIENT DUST — paper and glitter hanging in the arena's air. No CPU cost: position
+ * is a pure function of time and a seed. The field is shaped like the frustum, denser
+ * toward the horizon, and its speeds are heavy-tailed so it never moves as one sheet.
+ */
 export class AmbientDust {
   constructor(theme, count = 900) {
     this.maxCount = count;
@@ -364,25 +414,12 @@ export class AmbientDust {
     const pos = new Float32Array(count * 3);
     const seed = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) {
-      // Depth biased with a power curve. Uniform depth puts as many motes in
-      // the ten units nearest the eye as in the ten nearest the horizon, and
-      // the horizon is the only place the air is supposed to look thick.
       const depth = Math.pow(Math.random(), 0.62);
-      // Keep the ember field ahead of the camera (which sits near z = +12), so
-      // nothing ever drifts between the eye and the judgment line.
-      pos[i * 3 + 2] = -4 - 86 * depth;
-      // The frustum widens with distance. A constant-width slab is a corridor:
-      // packed edge to edge up close, and a narrow column of specks in the
-      // middle of the screen at the far end, which is exactly backwards.
       pos[i * 3] = (Math.random() - 0.5) * (22 + depth * 52);
       pos[i * 3 + 1] = Math.random() * 30;
-      seed[i * 4] = Math.random();
-      seed[i * 4 + 1] = Math.random();
-      seed[i * 4 + 2] = Math.random();
-      // Class, drawn per index rather than assigned by index range on purpose.
-      // setBudget renders a prefix of this buffer, so anything laid out in
-      // blocks would lose a whole class at the lowest quality tier.
-      seed[i * 4 + 3] = Math.random();
+      // ahead of the camera (z = +12): nothing drifts between the eye and the judgment line
+      pos[i * 3 + 2] = -4 - 86 * depth;
+      for (let k = 0; k < 4; k++) seed[i * 4 + k] = Math.random();
     }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
@@ -394,113 +431,53 @@ export class AmbientDust {
       uniforms: {
         uTime: { value: 0 },
         uPixelRatio: { value: 1 },
-        uColor: { value: theme.dust.clone() },
-        uColor2: { value: theme.accent.clone() },
-        uFog: { value: theme.fog.clone() },
-        uRise: { value: theme.key === 'garantido' ? 1 : -1 },
+        uColor: { value: new THREE.Vector3() },
+        uColor2: { value: new THREE.Vector3() },
+        uRise: { value: 1 },
         uSpeed: { value: theme.dustSpeed },
         uSize: { value: theme.dustSize },
-        uGlint: { value: theme.key === 'caprichoso' ? 1 : 0.3 },
         uHype: { value: 0.5 },
       },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      ...GLARE,
       vertexShader: /* glsl */ `
         attribute vec4 aSeed;
-        // uTime is song time and reaches 240 s. It is highp here (the vertex
-        // stage default) and is deliberately never referenced in the fragment
-        // stage: a mediump copy over there would quantise 240 s into visible
-        // steps and would also fail to link against this declaration.
-        uniform highp float uTime;
-        uniform float uPixelRatio, uRise, uSpeed, uSize, uHype, uGlint;
-        uniform vec3 uColor, uColor2, uFog;
+        uniform float uTime, uPixelRatio, uRise, uSpeed, uSize, uHype;
+        uniform vec3 uColor, uColor2;
         varying vec3 vTint;
-        varying float vAlpha, vNarrow, vGlintAmt, vSoft;
+        varying vec2 vTurn;
         void main(){
-          // The top eighth of the class range is haze: big, dim, nearly static
-          // puffs. They are what actually gives the arena air. Motes alone can
-          // only ever say "there are specks in front of the camera", never
-          // "the space between me and the horizon is full of something".
-          float puff = step(0.88, aSeed.w);
           vec3 p = position;
           float t = uTime * uSpeed;
-
-          // Squaring the speed seed gives a long tail: most motes barely move
-          // and a few streak past. A uniform rate is what made the old field
-          // drift as one rigid sheet.
-          float vy = mix(0.55 + aSeed.y * aSeed.y * 3.8, 0.22, puff);
+          float vy = 0.55 + aSeed.y * aSeed.y * 3.8;
           float rise = mod(p.y + t * vy * uRise + 60.0, 30.0);
           p.y = rise;
-
           float ph = aSeed.x * 6.2831;
-          // Two octaves that do not share a period. One sine is a pendulum and
-          // the whole field visibly swings together; the second costs four ALU
-          // and reads as turbulence.
-          p.x += sin(t * (0.34 + aSeed.y * 0.6) + ph) * (0.9 + aSeed.y * 2.4)
-               + sin(t * 1.55 + ph * 3.3) * 0.42;
+          p.x += sin(t * (0.34 + aSeed.y * 0.6) + ph) * (0.9 + aSeed.y * 2.4) + sin(t * 1.55 + ph * 3.3) * 0.42;
           p.z += cos(t * 0.29 + ph * 1.9) * 1.6;
 
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           float dist = max(-mv.z, 1.0);
-          float far = smoothstep(12.0, 78.0, dist);
-
-          // Aerial perspective: a distant mote is seen through more air, so it
-          // loses saturation toward the fog before it loses brightness.
-          // Without it every mote sits on the same visual plane no matter how
-          // small it happens to be drawn.
-          vTint = mix(mix(uColor, uColor2, aSeed.z), uFog, far * 0.55);
-
-          // Fade at BOTH ends of the 30-unit cycle. The old field only faded
-          // at the top, so every mote popped into existence at the wrap.
-          float band = smoothstep(0.0, 3.5, rise) * smoothstep(30.0, 9.0, rise);
-          // Embers that drift within ~14 units of the eye turn into screen-wide
-          // blurry discs and bury the track. Fade them out instead of clamping,
-          // and start the haze puffs fading much further out since they are up
-          // to seven times the size.
-          float nearCull = smoothstep(mix(9.0, 20.0, puff), mix(22.0, 44.0, puff), dist);
-          float tw = mix(0.58 + 0.42 * sin(uTime * (3.0 + aSeed.y * 7.0) + aSeed.z * 20.0), 1.0, puff);
-          // Density has to climb toward the horizon or the arena reads as an
-          // empty box with a lit floor, then roll off before the far plane so
-          // there is never a hard edge of dust hanging in the sky.
-          float depthGain = (0.6 + far) * (1.0 - smoothstep(88.0, 118.0, dist));
-
-          vAlpha = tw * band * nearCull * depthGain * mix(0.16 + uHype * 0.30, 0.055, puff);
-          // A mote moving fast should smear. Narrowing the across-axis of the
-          // sprite is the only way a point sprite gets a direction at all.
-          vNarrow = mix(clamp(1.0 - vy * 0.11, 0.42, 1.0), 1.0, puff);
-          vGlintAmt = uGlint * (1.0 - puff) * step(0.72, aSeed.y);
-          vSoft = puff;
-          gl_PointSize = clamp(uSize * (0.85 + aSeed.y * 1.25) * mix(1.0, 7.0, puff)
-                               * uPixelRatio * (90.0 / dist), 1.0, mix(13.0, 26.0, puff));
+          // shrinks away at both ends of its climb and close to the lens, never fades
+          float grow = smoothstep(0.0, 3.5, rise) * smoothstep(30.0, 18.0, rise)
+                     * smoothstep(9.0, 22.0, dist) * (1.0 - smoothstep(88.0, 118.0, dist));
+          float flip = 0.35 + 0.65 * abs(sin(uTime * (1.4 + aSeed.y * 2.6) + aSeed.z * 20.0));
+          vTint = mix(uColor, uColor2, step(0.5, aSeed.z)) * (0.22 + 0.34 * uHype) * flip * step(0.2, grow);
+          float a = ph + uTime * (aSeed.w - 0.5) * 2.0;
+          vTurn = vec2(cos(a), sin(a));
+          gl_PointSize = clamp(uSize * (0.7 + aSeed.y * 0.9) * grow * uPixelRatio * (90.0 / dist), 1.0, 11.0);
           gl_Position = projectionMatrix * mv;
         }
       `,
       fragmentShader: /* glsl */ `
         precision mediump float;
         varying vec3 vTint;
-        varying float vAlpha, vNarrow, vGlintAmt, vSoft;
+        varying vec2 vTurn;
         void main(){
-          vec2 c0 = gl_PointCoord - 0.5;
-          // Narrow the across-axis instead of stretching the along-axis. The
-          // sprite is a fixed square, so scaling the long axis would push the
-          // ellipse off the edge and clip it into a flat-topped capsule.
-          vec2 c = vec2(c0.x / vNarrow, c0.y);
-          float d = length(c) * 2.0;
-          // The star arms below reach past the inscribed circle, so only the
-          // motes that have no arms can take the cheap early out.
-          if (d > 1.0 && vGlintAmt < 0.01) discard;
-          float g = max(0.0, 1.0 - d);
-          // A haze puff is all falloff and no core; a mote is the opposite.
-          // That one contrast is the whole difference between smoke and spark
-          // when both are four pixels across.
-          float core = mix(pow(g, 2.6), g * g * 0.55, vSoft);
-          float glint = pow(max(0.0, 1.0 - abs(c0.x) * 7.0), 3.0) * max(0.0, 1.0 - abs(c0.y) * 1.6)
-                      + pow(max(0.0, 1.0 - abs(c0.y) * 7.0), 3.0) * max(0.0, 1.0 - abs(c0.x) * 1.6);
-          float m = core + glint * vGlintAmt * 0.45;
-          float a = m * vAlpha;
-          if (a < 0.002) discard;
-          gl_FragColor = vec4(vTint * (0.6 + core * 0.9), a);
+          // a slip of paper turned on its own axis
+          vec2 c = gl_PointCoord - 0.5;
+          c = abs(vec2(c.x * vTurn.x - c.y * vTurn.y, c.x * vTurn.y + c.y * vTurn.x));
+          if (max(c.x, c.y * 1.7) > 0.38) discard;
+          gl_FragColor = vec4(vTint, 0.0);
         }
       `,
     });
@@ -508,19 +485,16 @@ export class AmbientDust {
     this.points = new THREE.Points(geo, this.mat);
     this.points.frustumCulled = false;
     this.points.renderOrder = 2;
+    this.setTheme(theme);
   }
 
   setTheme(theme) {
     const u = this.mat.uniforms;
-    u.uColor.value.copy(theme.dust);
-    u.uColor2.value.copy(theme.accent);
-    u.uFog.value.copy(theme.fog);
+    u.uColor.value.copy(rgb(theme.dust.getHex()));
+    u.uColor2.value.copy(rgb(theme.accent.getHex()));
     u.uRise.value = theme.key === 'garantido' ? 1 : -1;
     u.uSpeed.value = theme.dustSpeed;
     u.uSize.value = theme.dustSize;
-    // Caprichoso's field is star dust and wants the four-point glint;
-    // Garantido's is burning debris, which does not diffract.
-    u.uGlint.value = theme.key === 'caprichoso' ? 1 : 0.3;
   }
 
   setBudget(scale) {

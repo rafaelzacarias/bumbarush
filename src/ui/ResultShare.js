@@ -1,14 +1,13 @@
 import { locale, playStyleLabel, t } from '../core/I18n.js';
-import { boiSceneSVG, loadSVG } from './BoiArt.js';
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
-const MARKER = '"Permanent Marker", sans-serif';
-const UI = 'system-ui, sans-serif';
-const INK = '#080c16';
-const PAPER = '#fffaf0';
-const MUTED = '#b9c2d5';
-const GOLD = '#ffda80';
+const SIGN = '"Bungee", sans-serif';
+const UI = '"Baloo 2", system-ui, sans-serif';
+const INK = '#0d1f16';
+const PAPER = '#fff3dc';
+const MUTED = '#c3d3c4';
+const GOLD = '#ffc21c';
 const MARGIN = 84;
 const ROOM = WIDTH - MARGIN * 2;
 
@@ -22,7 +21,7 @@ function line(ctx, text, y, size, { x = WIDTH / 2, width = ROOM, color = PAPER, 
 
 function drawScore(ctx, result, accent) {
   const rank = result.failed ? '9.0' : result.rank;
-  line(ctx, result.title || '', 663, 62, { family: MARKER, weight: 400, color: rank === '10.0' ? GOLD : accent });
+  line(ctx, result.title || '', 663, 62, { family: SIGN, weight: 400, color: rank === '10.0' ? GOLD : accent });
   line(ctx, Number(result.score || 0).toLocaleString(locale()), 824, 184, { weight: 800 });
   line(ctx, t('share.cardScore'), 946, 32, { color: MUTED });
 
@@ -32,7 +31,7 @@ function drawScore(ctx, result, accent) {
     [t('results.maxCombo'), String(result.maxCombo || 0)],
   ];
   const cell = ROOM / stats.length;
-  ctx.fillStyle = '#313747';
+  ctx.fillStyle = '#fff3dc40';
   ctx.fillRect(MARGIN, 1034, ROOM, 2);
   ctx.fillRect(MARGIN, 1240, ROOM, 2);
   stats.forEach(([label, value], i) => {
@@ -70,7 +69,7 @@ function drawSong(ctx, result, accent) {
 
 function drawFooter(ctx) {
   ctx.textAlign = 'left';
-  const brand = { family: MARKER, weight: 400, x: MARGIN };
+  const brand = { family: SIGN, weight: 400, x: MARGIN };
   line(ctx, 'BUMBÁ', 1720, 54, brand);
   line(ctx, 'RUSH', 1720, 54, { ...brand, x: MARGIN + ctx.measureText('BUMBÁ ').width, color: GOLD });
   ctx.textAlign = 'right';
@@ -79,12 +78,35 @@ function drawFooter(ctx) {
   line(ctx, 'bumbarush.com', 1740, 36, link);
 }
 
+async function picture(name) {
+  const image = new Image();
+  image.src = new URL(`models/${name}.webp`, document.baseURI).href;
+  await image.decode();
+  return image;
+}
+
+/** The boi rides past his galera, and the picture fades into the board below. */
+function drawScene(ctx, stand, hero, blue) {
+  const width = 1290, height = width / stand.width * stand.height;
+  ctx.drawImage(stand, (WIDTH - width) / 2, -270, width, height);
+  const shade = ctx.createLinearGradient(0, 480, 0, 790);
+  shade.addColorStop(0, '#0d1f1600');
+  shade.addColorStop(1, INK);
+  ctx.fillStyle = '#0b151130';
+  ctx.fillRect(0, 0, WIDTH, 800);
+  ctx.drawImage(hero, WIDTH / 2 - 320 + (blue ? -10 : 10), -14, 640, 640);
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 480, WIDTH, HEIGHT - 480);
+}
+
 export async function createResultStory(result) {
   const blue = result.side === 'caprichoso';
   const accent = blue ? '#83d9ff' : '#ff9789';
+  const side = blue ? 'c' : 'g';
   const [scene] = await Promise.all([
-    loadSVG(boiSceneSVG(result.side), WIDTH, 780),
-    document.fonts.load(`400 64px ${MARKER}`),
+    Promise.all([picture(`menu-stand-${side}`), picture(`menu-hero-${side}`)]).catch(() => null),
+    document.fonts.load(`400 64px ${SIGN}`),
+    document.fonts.load(`700 32px ${UI}`),
   ]);
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
@@ -96,7 +118,7 @@ export async function createResultStory(result) {
   ctx.textBaseline = 'middle';
   if (scene) {
     ctx.globalAlpha = result.failed ? 0.55 : 1;
-    ctx.drawImage(scene, 0, 0);
+    drawScene(ctx, ...scene, blue);
     ctx.globalAlpha = 1;
   } else {
     line(ctx, blue ? '★' : '♥', 350, 320, { color: accent });
