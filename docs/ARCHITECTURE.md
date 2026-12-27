@@ -92,6 +92,20 @@ so folding down to one speaker preserves the direct sound. The crowd bed is
 a crossfaded loop of voices and noise. `audio/hei.wav` replaces the synthesized
 chant only if it decodes successfully.
 
+## Records and challenges
+
+[Records.js](../src/core/Records.js) keeps the best score and the best mark of
+every chart on the device, separately for each difficulty and mode, because
+those scores do not compare. Failed and autoplayed runs are not recorded.
+
+[Challenge.js](../src/core/Challenge.js) puts a run in a link,
+`?desafio=<song id>.<difficulty>.<mode>.<score>`. Opening one shows an
+invitation before the title; accepting it selects the same chart and mode, and
+the results say whether the score was beaten. Nothing verifies the score, so a
+link must never feed a public ranking. Song ids are part of links already
+shared: do not rename them. Chats preview the link with `public/share.jpg`,
+baked by `tools/motocar/bake-menu.mjs card`.
+
 ## Rendering and UI contracts
 
 - One game loop coordinates updates. PerfMonitor manages quality and frame

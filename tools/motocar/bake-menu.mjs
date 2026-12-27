@@ -2,7 +2,7 @@
  * The menus' artwork, rendered from Motocar Parintins' own models and materials:
  * both bois, the motocar with its rider, and each galera's side of the arena.
  *
- *   node tools/motocar/bake-menu.mjs [bois hero stands motocar logo icons]
+ *   node tools/motocar/bake-menu.mjs [bois hero stands motocar logo card icons]
  */
 import { withMotocar } from './host.mjs';
 import fs from 'node:fs';
@@ -301,6 +301,30 @@ await withMotocar(async (page) => {
         cv.getContext('2d').drawImage(img, 0, 0, 1100, 440);
         return cv.toDataURL('image/webp', 0.9);
       }));
+    },
+    /** The picture chats show beside a shared link (og:image): both bois, face to face, and the logo. */
+    async card() {
+      const files = ['menu-stand-g', 'menu-stand-c', 'menu-hero-g', 'menu-hero-c', 'logo'];
+      const urls = files.map((name) => `data:image/webp;base64,${fs.readFileSync(path.join(MODELS_DIR, `${name}.webp`)).toString('base64')}`);
+      const url = await page.evaluate(async (urls) => {
+        const [standG, standC, heroG, heroC, logo] = await Promise.all(urls.map(async (src) => { const img = new Image(); img.src = src; await img.decode(); return img; }));
+        const cv = document.createElement('canvas');
+        cv.width = 1200; cv.height = 630;
+        const c = cv.getContext('2d');
+        c.imageSmoothingQuality = 'high';
+        for (const [stand, hero, x, veil] of [[standG, heroG, 0, '#4a060a70'], [standC, heroC, 600, '#0b2c7470']]) {
+          c.save();
+          c.beginPath(); c.rect(x, 0, 600, 630); c.clip();
+          c.drawImage(stand, x - 90, 0, 780, 650);
+          c.fillStyle = veil; c.fillRect(x, 0, 600, 630);
+          c.drawImage(hero, x + 40, 140, 520, 520);
+          c.restore();
+        }
+        c.drawImage(logo, 325, 8, 550, 220);
+        return cv.toDataURL('image/jpeg', 0.86);
+      }, urls);
+      fs.writeFileSync(path.join(MODELS_DIR, '..', 'share.jpg'), Buffer.from(url.split(',')[1], 'base64'));
+      console.log('share.jpg');
     },
   };
   for (const [name, job] of Object.entries(jobs)) if (!only.length || only.includes(name)) await job();

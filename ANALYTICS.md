@@ -42,6 +42,10 @@ is stored locally and prevents PostHog from initializing on later loads.
 | `share_requested` | Result share button pressed | song/side/difficulty/rank |
 | `share_completed` | Native share or download resolved | `action` |
 | `share_failed` | Story generation/share failed | song/side |
+| `challenge_opened` | A challenge link was opened | `song_id`, `difficulty`, `play_style` |
+| `challenge_accepted` | The invitation was accepted | `song_id`, `difficulty`, `play_style` |
+| `challenge_finished` | A run of the challenged chart ended | `won`, `song_id`, `difficulty`, `play_style` |
+| `challenge_shared` | "Challenge a friend" resolved | `action`, `song_id`, `play_style` |
 | `calibration_completed` | Calibration applied | sample count and measured/applied offsets |
 | `chart_load_failed` | Hard chart could not load | song/side/difficulty |
 | `audio_unlock_failed` | Browser refused audio activation | song/side |

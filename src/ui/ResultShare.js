@@ -149,7 +149,8 @@ export async function shareResultStory(result) {
   const file = new File([blob], filename, { type: 'image/png' });
   const shareData = {
     title: t('share.nativeTitle'),
-    text: t('share.nativeText', { score: Number(result.score || 0).toLocaleString(locale()) }),
+    // Inside the text, not as `url`: with a picture attached, some phones keep only one of the two.
+    text: [t('share.nativeText', { score: Number(result.score || 0).toLocaleString(locale()) }), result.link].filter(Boolean).join(' '),
     files: [file],
   };
 
@@ -171,6 +172,21 @@ export async function shareResultStory(result) {
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return { action: 'downloaded', blob, filename };
+}
+
+/** The dare on its own: a link, which chats show with a preview. */
+export async function shareChallenge(result) {
+  const text = t('challenge.text', { score: Number(result.score).toLocaleString(locale()), song: result.songTitle });
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: t('share.nativeTitle'), text, url: result.link });
+      return 'shared';
+    } catch (error) {
+      if (error?.name === 'AbortError') return 'cancelled';
+    }
+  }
+  await navigator.clipboard.writeText(`${text} ${result.link}`);
+  return 'copied';
 }
 
 export const RESULT_STORY_SIZE = Object.freeze({ width: WIDTH, height: HEIGHT });

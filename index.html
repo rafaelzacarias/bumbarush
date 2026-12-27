@@ -8,6 +8,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="description" content="Bumbá Rush: O Duelo de Parintins — jogo de ritmo 3D com Batucada e Marujada de Guerra." />
+<meta property="og:title" content="Bumbá Rush: O Duelo de Parintins" />
+<meta property="og:description" content="Garantido ou Caprichoso? Toque os tambores das toadas e levante a galera." />
+<meta property="og:image" content="https://bumbarush.com/share.jpg" />
+<meta name="twitter:card" content="summary_large_image" />
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
 <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
@@ -278,6 +282,9 @@
     </div>
   </div>
 
+  <!-- ============ CHALLENGE ============ filled in by main.js when a link brings one -->
+  <div id="challenge" class="screen sheet hidden"></div>
+
   <!-- ============ RESULTS ============ -->
   <div id="results" class="screen results hidden">
     <div class="res-hero">
@@ -287,6 +294,7 @@
     </div>
     <div class="res-card">
       <div class="res-score" id="res-score" role="group" aria-label="PONTOS" data-i18n-aria="hud.points">0</div>
+      <div class="res-marks" id="res-marks"></div>
       <div class="res-grid" id="res-grid">
         <div><b id="res-perfect">0</b><span data-i18n="results.perfect">PERFEITO</span></div>
         <div><b id="res-great">0</b><span data-i18n="results.great">BOM</span></div>
@@ -303,6 +311,7 @@
           <span class="share-icon" aria-hidden="true"></span>
           <span id="share-result-label" data-i18n="share.button">COMPARTILHAR RESULTADO</span>
         </button>
+        <button class="ghost-btn" id="btn-challenge" data-i18n="challenge.send">DESAFIAR UM AMIGO</button>
         <div class="res-share-status" id="share-result-status" aria-live="polite"></div>
       </div>
       <div class="res-rows">

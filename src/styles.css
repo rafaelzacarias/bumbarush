@@ -227,6 +227,7 @@ body.gamepad-active :focus { outline: 3px solid var(--gold); outline-offset: 3px
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
 }
 .song-load-meta span:first-child { background: var(--enamel); }
+.song-load-meta .song-load-goal { color: #2b1600; background: var(--gold); }
 .song-loading .load-box { align-self: end; }
 
 @media (max-height: 480px) {
@@ -588,6 +589,10 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 .chip-hard, .chip-nohard { padding: 0 7px; }
 .chip-hard { color: #2b1600; background: var(--gold); }
 .chip-hard::before, .chip-nohard::before { display: none; }
+/* The player's own best: the judges' mark, then the score. */
+.song-best { display: flex; align-items: center; gap: 7px; margin-top: 4px; font-size: 15px; line-height: 1; color: var(--gold); }
+.song-best b { padding: 4px 7px 3px; font-size: 13px; font-weight: 400; color: #2b1600; background: var(--gold); border-radius: 3px 8px 3px 8px; }
+.song-best small { font: 700 12px/1 var(--ui-font); color: var(--trim); }
 .song-card::after {
   content: ""; position: absolute; right: 12px; top: 50%; width: 17px; height: 17px; margin-top: -16px; background: var(--trim);
   -webkit-mask: var(--ic-play) center / contain no-repeat; mask: var(--ic-play) center / contain no-repeat;
@@ -637,7 +642,7 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 .solid-btn { color: #2b1600; background: var(--sun); box-shadow: var(--button); }
 :is(.solid-btn, .ghost-btn):active { transform: scale(.955); }
 :is(.solid-btn, .ghost-btn):disabled { opacity: .42; }
-:is(#btn-songs-back, #btn-again, #btn-calibrate, #btn-perf-report, #pause button)::after {
+:is(#btn-songs-back, #btn-again, #btn-calibrate, #btn-perf-report, #btn-challenge, #btn-accept, #pause button)::after {
   content: ""; order: -1; flex: none; width: 19px; height: 19px; background: currentColor;
   -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat;
 }
@@ -647,6 +652,8 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 #btn-quit { --ic: var(--ic-exit); }
 #btn-calibrate { --ic: var(--ic-drum); }
 #btn-perf-report { --ic: var(--ic-share); }
+#btn-challenge { --ic: var(--ic-drum); }
+#btn-accept { --ic: var(--ic-play); }
 
 /* ============================ SHEETS ============================
    Settings, how to play, calibration and pause: one plaque, with the boi looking over it. */
@@ -786,9 +793,19 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
   --head: min(56vw, 27vh);
   background: #0b1511b8;
 }
-#pause .sheet-card { width: min(360px, 100%); padding-bottom: 12px; }
+:is(#pause, #challenge) .sheet-card { width: min(360px, 100%); padding-bottom: 12px; }
 #pause .sheet-card button { margin-top: 11px; min-height: 54px; }
-#pause .solid-btn { font-size: 20px; }
+:is(#pause, #challenge) .solid-btn { font-size: 20px; }
+
+/* A friend's dare: whose toada, how it was played, and the number to beat. */
+#challenge { --head: min(56vw, 27vh); }
+#challenge .sheet-card { justify-items: center; padding-bottom: 12px; text-align: center; }
+#challenge h3, #challenge button { justify-self: stretch; }
+#challenge button { margin-top: 10px; min-height: 52px; }
+.dare-line { margin-top: 14px; }
+.dare-score { margin-top: 8px; font: 400 min(12vw, 50px)/1 var(--hud-font); color: var(--gold); text-shadow: 0 3px 0 #0b1511; }
+.dare-song { margin-top: 12px; font: 400 18px/1.1 var(--hud-font); text-transform: uppercase; }
+#challenge .song-load-meta { margin-block: 12px 8px; }
 
 @media (min-aspect-ratio: 1/1) {
   .howto-grid { grid-template-columns: 1fr 1fr; column-gap: 24px; }
@@ -800,7 +817,7 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
   .sheet::before, #pause::before { margin: 0 calc(var(--head) * -.2) 0 calc(var(--head) * -.3); }
   .sheet .sheet-card { max-height: 100%; }
   #howto { --head: min(17vw, 40vh); }
-  #pause { --head: min(23vw, 50vh); }
+  #pause, #challenge { --head: min(23vw, 50vh); }
   .cal-dot { width: 96px; height: 96px; margin-block: 10px; }
   .cal-help { margin-top: 10px; }
   .cal-actions { margin-block: 12px 8px; }
@@ -859,6 +876,13 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
 .res-score { font-size: min(12.5vw, 6vh); line-height: .95; color: #fff; text-shadow: 0 3px 0 rgba(11,21,17,.8); }
 .res-score::after { content: attr(aria-label); margin-left: .6em; font-size: 12px; color: var(--trim); text-shadow: none; }
 
+/* What the score means: a record, a dare answered. */
+.res-marks { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.res-marks:empty { display: none; }
+.res-marks > * { padding: 7px 12px 6px; font: 700 13px/1 var(--ui-font); text-transform: none; color: var(--paper); background: rgba(255,255,255,.1); clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+.res-marks > b { font: 400 16px/1 var(--hud-font); color: #2b1600; background: var(--gold); animation: cardSlam .4s cubic-bezier(.2,1.5,.4,1) .7s both; }
+.res-marks > b:not(:only-child) { padding-inline: 9px; font-size: 13px; }
+
 /* Judgement tiles in the colours the notes pop in, and how much of the song each one was. */
 .res-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .res-grid > div {
@@ -885,10 +909,12 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
 .res-stats b { font-size: 25px; line-height: .9; font-weight: 400; color: #fff; text-shadow: 0 2px 0 rgba(11,21,17,.8); }
 .res-stats span { font-size: 9.5px; line-height: 1; color: var(--trim); }
 
-.res-share { display: grid; gap: 5px; }
-.res-share-btn { color: #2b1600; background: var(--sun); box-shadow: var(--button); font-size: min(15px, 4.1vw); }
-.share-icon { width: 21px; height: 21px; background: currentColor; -webkit-mask: var(--ic-share) center / contain no-repeat; mask: var(--ic-share) center / contain no-repeat; }
-.res-share-status { font-size: 11px; color: var(--gold); }
+.res-share { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; }
+.res-share button { padding-inline: 10px; }
+.res-share .ghost-btn { font-size: min(14px, 3.5vw); }
+.res-share-btn { color: #2b1600; background: var(--sun); box-shadow: var(--button); font-size: min(14px, 3.5vw); }
+.share-icon { flex: none; width: 21px; height: 21px; background: currentColor; -webkit-mask: var(--ic-share) center / contain no-repeat; mask: var(--ic-share) center / contain no-repeat; }
+.res-share-status { grid-column: 1 / -1; font-size: 11px; overflow-wrap: anywhere; color: var(--gold); }
 .res-share-status:empty { display: none; }
 
 .res-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
@@ -1055,15 +1081,17 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
   .song-title { font-size: 9.5px; }
 }
 
-/* Combo. HUD._layout() sets --combo-y (its foot, just clear of the boi's horns)
-   and --combo-size. */
+/* Combo. HUD._layout() places it: --combo-x, --combo-y (its foot) and --combo-size. Upright it
+   stands beside the multiplier, off the stage; wide, it hangs over the boi in the gap of the bar. */
 .combo-stack {
-  position: absolute; left: 50%; top: var(--combo-y, 154px);
-  transform: translate(-50%, -100%);
+  --shift: -50%;
+  position: absolute; left: var(--combo-x, 50%); top: var(--combo-y, 154px);
+  transform: translate(var(--shift), -100%);
   transform-origin: 50% 80%;
   text-align: center; will-change: transform, opacity;
   opacity: 0; transition: opacity .14s linear;
 }
+.combo-stack.corner { --shift: 0%; transform-origin: 0 80%; text-align: left; }
 .combo-stack.on { opacity: 1; transition: none; }
 .combo-number {
   position: relative;
@@ -1098,12 +1126,12 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
 .combo-stack.pop-a { animation: comboPopA .2s cubic-bezier(.2,1.5,.4,1); }
 .combo-stack.pop-b { animation: comboPopB .2s cubic-bezier(.2,1.5,.4,1); }
 @keyframes comboPopA {
-  0% { transform: translate(-50%,-100%) scale(1.15) }
-  100% { transform: translate(-50%,-100%) scale(1) }
+  0% { transform: translate(var(--shift),-100%) scale(1.15) }
+  100% { transform: translate(var(--shift),-100%) scale(1) }
 }
 @keyframes comboPopB {
-  0% { transform: translate(-50%,-100%) scale(1.15) }
-  100% { transform: translate(-50%,-100%) scale(1) }
+  0% { transform: translate(var(--shift),-100%) scale(1.15) }
+  100% { transform: translate(var(--shift),-100%) scale(1) }
 }
 
 /* Judgement flash: a glow behind the drums. */

@@ -7,7 +7,9 @@ import { bus } from './core/EventBus.js';
 import { clamp, median } from './core/MathUtils.js';
 import { installQA } from './dev/qa.js';
 import { applyTranslations, language, locale, playStyleLabel, setLanguage, t } from './core/I18n.js';
-import { shareResultStory } from './ui/ResultShare.js';
+import { records } from './core/Records.js';
+import { challengeLink, readChallenge, sameRun } from './core/Challenge.js';
+import { shareChallenge, shareResultStory } from './ui/ResultShare.js';
 import { drawTimingReport } from './ui/TimingReport.js';
 import { createCalibrationController } from './ui/LatencyCalibration.js';
 import { createScreenNavigator } from './ui/ScreenNav.js';
@@ -35,7 +37,7 @@ if (!globalThis.CSS?.supports?.('rotate', 'atan2(1vh, 1vw)')) {
   window.addEventListener('resize', leanTitleBand);
 }
 $('app-version').textContent = `v${__APP_VERSION__} (${__BUILD_DATE__}) · ${__BUILD_ID__}`;
-const screens = ['loading', 'song-loading', 'menu', 'songs', 'options', 'howto', 'calibrate', 'pause', 'results'];
+const screens = ['loading', 'song-loading', 'menu', 'songs', 'options', 'howto', 'calibrate', 'pause', 'challenge', 'results'];
 
 /* ========================================================================== */
 /* boot                                                                       */
@@ -75,6 +77,9 @@ let currentSide = 'garantido';
 // again, so a run can never change difficulty out from under the player.
 let currentChart = null;
 let lastShareResult = null;
+// The dare a link brought in: on offer first, then accepted until it is won.
+let offered = null;
+let challenge = null;
 
 async function boot() {
   const fill = $('load-fill');
@@ -141,7 +146,11 @@ async function boot() {
 
     // Home-screen shortcut lands you straight on your boi's toada list.
     const pre = shortcutSide();
-    if (pre) {
+    offered = readChallenge(location.search, songs);
+    if (offered) {
+      analytics.capture('challenge_opened', runProperties(offered));
+      showChallenge();
+    } else if (pre) {
       currentSide = pre;
       game.setSide(pre);
       showSongs(pre);
@@ -277,6 +286,7 @@ window.addEventListener('bm:language', (event) => {
   syncPlayStyle();
   if (game) $('menu-note').textContent = describeDevice();
   if (!$('songs').classList.contains('hidden')) showSongs(currentSide);
+  if (offered) showChallenge();
   analytics.capture('language_changed', { language: event.detail.language });
 });
 syncLanguageControl();
@@ -351,6 +361,25 @@ function fillMeta(el, s) {
   el.append(diffOf(s) === 'hard' ? chip('hard', t('meta.hard')) : chip('nohard', t('meta.normalOnly')));
 }
 
+/** What this player has already done on the chart that would load. */
+function fillBest(el, s) {
+  const best = records.best({ songId: s.id, difficulty: diffOf(s), playStyle: shownStyle() });
+  el.hidden = !best;
+  if (!best) return;
+  const part = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  el.replaceChildren(part('b', best.rank), best.score.toLocaleString(locale()), part('small', t('record.label')));
+}
+
+/** Re-label the list in place for the difficulty and mode now chosen. */
+function relabelCards() {
+  for (const card of document.querySelectorAll('#song-list .song-card')) {
+    const s = songById(card.dataset.song);
+    if (!s) continue;
+    fillMeta(card.querySelector('.song-meta'), s);
+    fillBest(card.querySelector('.song-best'), s);
+  }
+}
+
 const diffBtns = [...document.querySelectorAll('#diff-seg [data-diff]')];
 for (const b of diffBtns) {
   b.addEventListener('click', () => setDifficulty(b.dataset.diff));
@@ -385,6 +414,7 @@ function setPlayStyle(style) {
   settings.set('playStyle', style);
   analytics.capture('play_style_changed', { play_style: style, side: currentSide });
   syncPlayStyle();
+  relabelCards();
 }
 
 function syncPlayStyle() {
@@ -402,12 +432,9 @@ function setDifficulty(d) {
   settings.set('difficulty', d);
   analytics.capture('difficulty_changed', { difficulty: d, side: currentSide });
   syncDifficulty();
-  // Re-label the list in place. Seeing the note count jump from 482 to 831 is
-  // the only honest preview of what the choice actually costs.
-  for (const card of document.querySelectorAll('#song-list .song-card')) {
-    const s = songById(card.dataset.song);
-    if (s) fillMeta(card.querySelector('.song-meta'), s);
-  }
+  // Seeing the note count jump from 482 to 831 is the only honest preview of
+  // what the choice actually costs.
+  relabelCards();
 }
 
 /** Reflect the setting into the control, and grey out a choice this boi cannot make. */
@@ -465,7 +492,7 @@ function showSongs(side) {
     b.style.setProperty('--i', Math.min(i, 7));
     b.innerHTML = `<span class="song-idx">${i + 1}</span>`
       + '<span class="song-main"><span class="song-name"></span><span class="song-vocals"></span>'
-      + '<span class="song-sub"></span><span class="song-meta"></span></span>';
+      + '<span class="song-sub"></span><span class="song-meta"></span><span class="song-best"></span></span>';
     // Titles and credits come from a manifest a human types into, so they go in
     // as text rather than as markup.
     b.querySelector('.song-name').textContent = s.title;
@@ -474,6 +501,7 @@ function showSongs(side) {
       ? t('songs.composition', { names: s.credits })
       : s.subtitle || '';
     fillMeta(b.querySelector('.song-meta'), s);
+    fillBest(b.querySelector('.song-best'), s);
     b.addEventListener('click', () => launch(s.id));
     list.appendChild(b);
   });
@@ -517,6 +545,10 @@ function beginSongLoading(song) {
   $('song-load-boi').textContent = song.side === 'caprichoso' ? 'CAPRICHOSO' : 'GARANTIDO';
   $('song-load-diff').textContent = t(diffOf(song) === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
   $('song-load-style').textContent = playStyleLabel(shownStyle(), song.side);
+  $('song-loading').querySelector('.song-load-goal')?.remove();
+  if (sameRun(challenge, { songId: song.id, difficulty: diffOf(song), playStyle: shownStyle() })) {
+    $('song-load-style').after(goalChip(challenge));
+  }
   updateSongLoading(0.04, 'songLoading.chart', true);
   show('song-loading');
 }
@@ -599,6 +631,54 @@ async function launch(id) {
   } finally {
     launchInFlight = false;
   }
+}
+
+/* ========================================================================== */
+/* challenge                                                                  */
+/* ========================================================================== */
+
+const runProperties = ({ songId, difficulty, playStyle }) => ({ song_id: songId, difficulty, play_style: playStyle });
+
+const goalChip = ({ score }) => Object.assign(document.createElement('span'), {
+  className: 'song-load-goal', textContent: t('challenge.goal', { score: score.toLocaleString(locale()) }),
+});
+
+/** A friend's dare, before anything plays. Accepting is also the tap that lets the browser make sound. */
+function showChallenge() {
+  const song = songById(offered.songId);
+  const el = $('challenge');
+  currentSide = song.side;
+  game.setSide(song.side);
+  el.innerHTML = '<div class="sheet-card"><h3 data-i18n="challenge.title"></h3>'
+    + '<p class="dare-line" data-i18n="challenge.dare"></p><p class="dare-score"></p><p class="dare-song"></p>'
+    + '<p class="song-load-meta"><span></span><span></span><span></span></p>'
+    + '<button class="solid-btn" id="btn-accept" data-first data-i18n="challenge.accept"></button>'
+    + '<button class="ghost-btn" id="btn-decline" data-i18n="challenge.decline"></button></div>';
+  applyTranslations(el);
+  el.querySelector('.dare-score').textContent = offered.score.toLocaleString(locale());
+  el.querySelector('.dare-song').textContent = song.title;
+  const how = [song.side === 'caprichoso' ? 'CAPRICHOSO' : 'GARANTIDO', t(`difficulty.${offered.difficulty}`), playStyleLabel(offered.playStyle, song.side)];
+  el.querySelectorAll('.song-load-meta span').forEach((chip, i) => { chip.textContent = how[i]; });
+  $('btn-accept').addEventListener('click', () => {
+    challenge = offered;
+    closeChallenge();
+    analytics.capture('challenge_accepted', runProperties(challenge));
+    settings.set('difficulty', challenge.difficulty);
+    settings.set('playStyle', challenge.playStyle);
+    launch(challenge.songId);
+  });
+  $('btn-decline').addEventListener('click', () => {
+    closeChallenge();
+    show('menu');
+  });
+  show('challenge');
+}
+
+/** Answered either way: a reload must not ask again. */
+function closeChallenge() {
+  offered = null;
+  $('challenge').replaceChildren();
+  history.replaceState(null, '', location.pathname);
 }
 
 $('btn-songs-back').addEventListener('click', () => show('menu'));
@@ -756,9 +836,38 @@ $('btn-quit').addEventListener('click', () => {
 
 bus.on('game:start', (chart) => analytics.beginRun(chart));
 
+/** Under the score: the record it set or missed, and how the dare went. */
+function markResult(run, failed) {
+  const points = (n) => n.toLocaleString(locale());
+  const mark = (text, won) => $('res-marks').append(Object.assign(document.createElement(won ? 'b' : 'span'), { textContent: text }));
+  $('res-marks').replaceChildren();
+  if (game.autoplay) return;
+
+  const { previous, isRecord } = failed ? { previous: records.best(run), isRecord: false } : records.save(run);
+  if (isRecord) mark([t('record.new'), previous && t('record.gain', { points: points(run.score - previous.score) })].filter(Boolean).join(' '), true);
+  else if (previous) mark(t('record.best', { score: points(previous.score) }));
+
+  if (!sameRun(challenge, run)) return;
+  const won = !failed && run.score >= challenge.score;
+  if (won) mark(t('challenge.won'), true);
+  else if (run.score < challenge.score) mark(t('challenge.lost', { points: points(challenge.score - run.score) }));
+  else mark(t('challenge.open', { score: points(challenge.score) }));
+  analytics.capture('challenge_finished', { ...runProperties(run), won });
+  if (won) challenge = null;
+}
+
 bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   analytics.completeRun({ failed, scoring, chart, perf });
   const r = scoring.rank();
+  const run = chart && {
+    songId: chart.id,
+    difficulty: chart.difficulty === 'hard' ? 'hard' : 'normal',
+    playStyle: game.playStyle,
+    score: scoring.score,
+    rank: r.rank,
+  };
+  const daring = !!run && !failed && run.score > 0;
+  if (run) markResult(run, failed);
   lastShareResult = chart ? {
     side: chart.side,
     failed,
@@ -772,8 +881,10 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
     playStyle: game.playStyle,
     accuracy: scoring.accuracy * 100,
     maxCombo: scoring.maxCombo,
+    link: daring ? challengeLink(run, document.baseURI) : '',
   } : null;
   $('btn-share-result').disabled = !lastShareResult;
+  $('btn-challenge').hidden = !daring;
   $('share-result-status').textContent = '';
   $('share-result-label').textContent = t('share.button');
   $('res-rank').textContent = failed ? '9.0' : r.rank;
@@ -854,6 +965,18 @@ $('btn-share-result').addEventListener('click', async () => {
   } finally {
     label.textContent = t('share.button');
     button.disabled = false;
+  }
+});
+
+$('btn-challenge').addEventListener('click', async () => {
+  const status = $('share-result-status');
+  status.textContent = '';
+  try {
+    const action = await shareChallenge(lastShareResult);
+    analytics.capture('challenge_shared', { song_id: currentChart?.id || null, play_style: lastShareResult.playStyle, action });
+    if (action !== 'cancelled') status.textContent = t(action === 'shared' ? 'challenge.sent' : 'challenge.copied');
+  } catch {
+    status.textContent = lastShareResult.link;   // nowhere to send or copy it: at least show it
   }
 });
 

@@ -172,22 +172,36 @@ export class HUD {
     const wide = clamp((w / h - 1.85) / 0.25, 0, 1);
     const boiTop = h * (0.5 - (0.2055 - 0.0335 * wide * wide * (3 - 2 * wide)) / lens);
 
-    // Portrait: between the bar and the horns. Wide: in the gap of the bar.
-    const ceil = portrait ? bar.bottom + 3 : bar.top - 3;
-    const floor = Math.max(boiTop - 6, ceil + 31);
-    const room = floor - ceil;
-    const size = Math.min(portrait ? 72 : 88, (room > 84 ? room - 20 : room) / 0.76);
-    const style = this.el.comboStack.style;
-    style.setProperty('--combo-y', `${floor.toFixed(1)}px`);
-    style.setProperty('--combo-size', `${size.toFixed(1)}px`);
-    this.el.comboStack.classList.toggle('tight', room <= 84);
-
-    const r = clamp(size * 0.34, 17, 27);
-    const mx = w / 2 + (portrait ? -1 : 1) * (size * 1.16 + r + 13);
-    const my = floor - size * 0.37;
+    let size, r, mx, my, foot, left, tight = false;
+    if (portrait) {
+      // Under the bar, in the corner: the multiplier, then the combo. The stage stays clear.
+      size = clamp(Math.min(h * 0.05, w * 0.1), 26, 42);
+      r = clamp(size * 0.54, 17, 23);
+      mx = bar.left + r + 8;
+      my = bar.bottom + r + 12;
+      foot = my + size * 0.42;
+      left = mx + r + 14;
+    } else {
+      // In the gap of the bar, over the horns, with the multiplier beside it.
+      const ceil = bar.top - 3;
+      foot = Math.max(boiTop - 6, ceil + 31);
+      const room = foot - ceil;
+      tight = room <= 84;
+      size = Math.min(88, (tight ? room : room - 20) / 0.76);
+      r = clamp(size * 0.34, 17, 27);
+      mx = w / 2 + size * 1.16 + r + 13;
+      my = foot - size * 0.37;
+      left = w / 2;
+    }
+    const stack = this.el.comboStack;
+    stack.style.setProperty('--combo-x', `${left.toFixed(1)}px`);
+    stack.style.setProperty('--combo-y', `${foot.toFixed(1)}px`);
+    stack.style.setProperty('--combo-size', `${size.toFixed(1)}px`);
+    stack.classList.toggle('corner', portrait);
+    stack.classList.toggle('tight', tight);
 
     const mastX = bar.left - 8;
-    const mastY = bar.bottom + (portrait ? h * 0.11 : 8);
+    const mastY = portrait ? Math.max(bar.bottom + h * 0.11, my + r + 24) : bar.bottom + 8;
     const mastH = Math.round(Math.max(96, h * (portrait ? 0.585 : 0.70) - mastY));
 
     const meterW = Math.min(210, w * 0.56);

@@ -123,7 +123,8 @@ export function createScreenNavigator({ screens, getGame, onLeaveCalibrate }) {
     else if (screen === 'options' || screen === 'howto' || screen === 'calibrate') {
       onLeaveCalibrate?.();
       show(game?.state === 'paused' ? 'pause' : 'menu');
-    } else if (screen === 'pause') $('btn-resume').click();
+    } else if (screen === 'challenge') $('btn-decline').click();
+    else if (screen === 'pause') $('btn-resume').click();
     else if (screen === 'results') $('btn-menu').click();
   }
 
