@@ -81,6 +81,17 @@ Songs play as synchronized backing and drum stems. Gameplay gates the drum
 stem and adds hit feedback; it does not synthesize a replacement recording.
 MusicDirector schedules section effects, not the song arrangement.
 
+At startup `dsp.js` renders a seeded sample bank at the context sample rate.
+The drums use decaying head and rim resonances and go to the lane panners
+in mono, so a pan cannot sum two correlated attacks. A fixed trim after the
+panners compensates for that change without boosting the drum stem. Gameplay
+strokes cycle through small playback-rate offsets; calibration and count-in
+rates stay fixed.
+Stereo effects carry early reflections with opposite signs on the two sides,
+so folding down to one speaker preserves the direct sound. The crowd bed is
+a crossfaded loop of voices and noise. `audio/hei.wav` replaces the synthesized
+chant only if it decodes successfully.
+
 ## Rendering and UI contracts
 
 - One game loop coordinates updates. PerfMonitor manages quality and frame

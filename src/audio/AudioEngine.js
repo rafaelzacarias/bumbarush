@@ -6,9 +6,9 @@
  *  Signal flow
  *  -----------
  *                       ┌── panA ─┐
- *   percussion voices ──┤ …       ├─┐
- *                       └── panD ─┘ ├─► percTone(hi-shelf) ─► percLPF ─► percGain ┐
- *   drum stem ──────────► drumGate ─┘                                             │
+ *   percussion voices ──┤ …       ├─► hitTrim ─┐
+ *                       └── panD ─┘            ├─► percTone ─► percLPF ─► percGain ┐
+ *   drum stem ──────────► drumGate ───────────┘                                   │
  *                                                                                 │
  *   backing stem ──────────────────────────────────────────► songGain ────────────┼─► bus ─► limiter ─► master ─► out
  *   curinga / fx voices ──────────► fxDelay(slapback) ─────► fxGain ──────────────┤
@@ -51,6 +51,9 @@ import { clamp, IS_IOS } from '../core/MathUtils.js';
 
 const LPF_MIN = 340;    // fully muffled
 const LPF_MAX = 20000;  // wide open
+
+// Small differences in head tension between strokes, without another sample bank.
+const HIT_RATES = [1, 0.988, 1.009, 0.994, 1.013, 0.991, 1.005];
 
 /**
  * Length of the silent keeper clip. Long enough that the loop seam never lands
@@ -108,6 +111,7 @@ export class AudioEngine {
     this.ready = false;
     this.buffers = {};
     this._panBuses = [];
+    this._stroke = 0;
     this._crowdSource = null;
     this._brightness = 1;      // 0..1 target for the percussion stem
     this._brightnessNow = 1;
@@ -182,11 +186,15 @@ export class AudioEngine {
     this.percLPF.connect(this.percGain);
     this.percGain.connect(this.bus);
 
-    // four static pan buses = drum-line spread with zero per-voice allocation
+    // Recover most of the 3 dB lost when panning one channel instead of two.
+    // Only the player's feedback needs this, never the recorded drum stem.
+    const hitTrim = ctx.createGain();
+    hitTrim.gain.value = 1.36;
+    hitTrim.connect(this.percTone);
     for (const p of [-0.62, -0.22, 0.22, 0.62]) {
       const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
       if (pan.pan) pan.pan.value = p;
-      pan.connect(this.percTone);
+      pan.connect(hitTrim);
       this._panBuses.push(pan);
     }
 
@@ -247,18 +255,20 @@ export class AudioEngine {
 
     /* ---- render the sample bank ---- */
     const jobs = [
-      ['surdo1',   () => renderSurdo(fs, { f0: 74, f1: 41, dur: 1.25, tone: 1.05 }), 0.35],
-      ['surdo2',   () => renderSurdo(fs, { f0: 96, f1: 58, dur: 0.95 }), 0.3],
-      ['surdo3',   () => renderSurdo(fs, { f0: 132, f1: 88, dur: 0.6, click: 1.3 }), 0.25],
-      ['caixa',    () => renderCaixa(fs, {}), 0.55],
-      ['caixaGho', () => renderCaixa(fs, { dur: 0.11, bright: 5200, buzz: 0.45 }), 0.6],
-      ['caixaAcc', () => renderCaixa(fs, { dur: 0.3, bright: 5600, body: 265, buzz: 1.25 }), 0.5],
-      ['repique',  () => renderRepique(fs, {}), 0.45],
-      ['repiqueHi',() => renderRepique(fs, { f: 620, dur: 0.2 }), 0.5],
-      ['agogo',    () => renderAgogo(fs, {}), 0.6],
-      ['agogoLo',  () => renderAgogo(fs, { f: 660 }), 0.6],
-      ['chocalho', () => renderChocalho(fs, {}), 0.8],
-      ['tamborim', () => renderTamborim(fs, {}), 0.5],
+      // Pan mono drums once. A stereo pair gets summed into the near channel
+      // by StereoPanner, eating the headroom needed for two-handed accents.
+      ['surdo1',   () => renderSurdo(fs, { f0: 74, f1: 41, dur: 1.25, tone: 1.05 })],
+      ['surdo2',   () => renderSurdo(fs, { f0: 96, f1: 58, dur: 0.95 })],
+      ['surdo3',   () => renderSurdo(fs, { f0: 132, f1: 88, dur: 0.6, click: 1.3 })],
+      ['caixa',    () => renderCaixa(fs)],
+      ['caixaGho', () => renderCaixa(fs, { dur: 0.11, bright: 5200, buzz: 0.45 })],
+      ['caixaAcc', () => renderCaixa(fs, { dur: 0.3, bright: 5600, body: 265, buzz: 1.25 })],
+      ['repique',  () => renderRepique(fs)],
+      ['repiqueHi',() => renderRepique(fs, { f: 620, dur: 0.2 })],
+      ['agogo',    () => renderAgogo(fs)],
+      ['agogoLo',  () => renderAgogo(fs, { f: 660 })],
+      ['chocalho', () => renderChocalho(fs)],
+      ['tamborim', () => renderTamborim(fs)],
       ['apito',    () => renderApito(fs, {}), 0.3],
       ['grito',    () => renderGrito(fs, {}), 0.5],
       ['gritoHi',  () => renderGrito(fs, { base: 186, dur: 1.05 }), 0.5],
@@ -532,6 +542,7 @@ export class AudioEngine {
   startSong(when, offset = 0) {
     if (!this._songBufs) return false;
     this.stopSong();
+    this._stroke = 0;
     const at = Math.max(when, this.now);
     const off = Math.max(0, offset);
     for (const [buf, dest] of [[this._songBufs.backing, this.songGain],
@@ -601,9 +612,13 @@ export class AudioEngine {
 
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    if (o.rate) src.playbackRate.value = o.rate;
-
     const stem = o.stem || 'perc';
+    // Only gameplay strokes specify a percussion rate. Calibration stays fixed.
+    if (o.rate) {
+      src.playbackRate.value = stem === 'perc'
+        ? o.rate * HIT_RATES[this._stroke++ % HIT_RATES.length]
+        : o.rate;
+    }
     const dest = stem === 'perc'
       ? this._panBuses[o.pan != null ? clamp(o.pan | 0, 0, 3) : 1]
       : stem === 'fx'
