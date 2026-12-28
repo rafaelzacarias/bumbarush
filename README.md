@@ -8,6 +8,23 @@ and English interfaces.
 Built with JavaScript, Three.js, Web Audio, and Vite. The production app is a
 progressive web app (PWA); offline availability depends on cached content.
 
+## Screenshots
+
+Classic mode on a wide screen, with Garantido playing. These shots use the
+English interface; the game starts in Portuguese.
+
+![Four drum lanes lead to Garantido, the white boi, between his red crowd waving flags and Caprichoso's seated blue crowd](docs/screenshots/classic.webp)
+
+On a phone: the title screen, the song list, Marujada mode with Caprichoso, and
+the results.
+
+<p align="center">
+  <img src="docs/screenshots/title.webp" width="23%" alt="Title screen split between Garantido in red and Caprichoso in blue">
+  <img src="docs/screenshots/songs.webp" width="23%" alt="Caprichoso's song list with Hard and Marujada selected">
+  <img src="docs/screenshots/marujada.webp" width="23%" alt="One big drum with a long note being held and whistle wildcards coming down the road">
+  <img src="docs/screenshots/results.webp" width="23%" alt="Results with a 9.9 grade, the score, a new record and the hit counts">
+</p>
+
 ## Run locally
 
 Use Node.js 20 (the CI version) and npm. From the repository root:
