@@ -20,6 +20,7 @@ The scripts under `tools/` are split between **content generation** (used only w
 | [`melody.mjs`](melody.mjs) | Content | *(called by `chart-from-midi.mjs`)* | Extracts vocal/melodic phrasing and syllable timing helpers for chart generation. |
 | [`motocar/bake-*.mjs`](motocar/) | Assets | `npm run models` | Runs Motocar Parintins' own model builders in headless Chromium and writes `public/models`: bois, motocars, crowd, arena, menu pictures and logo. Needs a checkout of that game with its dependencies installed (`MOTOCAR_DIR`). |
 | [`motocar/bake-menu.mjs`](motocar/bake-menu.mjs) | Assets | `npm run icons` | With the argument `icons`, only the PWA icons (`public/icon-*.png`, `public/apple-touch-icon.png`, `public/favicon-32.png`). |
+| [`reels/make.mjs`](reels/make.mjs) | Promotion | `npm run reels` | Films gameplay frame by frame and cuts it into vertical videos for Reels, with phrases on top, into `.reels/` (not committed). Phrases, songs and cuts are in [`reels/plan.mjs`](reels/plan.mjs). Needs ffmpeg. |
 | [`make-hei.mjs`](make-hei.mjs) | Assets | — | Utility to cut and normalize `public/audio/hei.wav` crowd chant one-shot from a source recording. |
 
 ## Common workflows
@@ -39,7 +40,15 @@ GRAPHICS_HEADLESS=1 GRAPHICS_URL=http://127.0.0.1:5184 node tools/graphics-check
 UI_HEADLESS=1 UI_URL=http://127.0.0.1:5184 node tools/ui-smoke.mjs
 ```
 
-### 3. Rebuild a single song
+### 3. Make a promotional video
+Edit [`reels/plan.mjs`](reels/plan.mjs), look at a few moments, then render it. Clips already filmed are reused; add `--fresh` after changing the game:
+```sh
+node tools/reels/make.mjs parece-facil-garantido --stills 1.5,8,20
+node tools/reels/make.mjs parece-facil-garantido
+```
+The videos carry the original recordings: check the music rights before posting.
+
+### 4. Rebuild a single song
 Requires local master audio under `songs/` plus Python/Demucs and FFmpeg (see [`docs/CONTENT.md`](../docs/CONTENT.md)):
 ```sh
 npm run songs -- --only garantido-perrecheologia

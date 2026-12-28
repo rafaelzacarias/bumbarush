@@ -15,6 +15,7 @@
     "preview": "vite preview --host",
     "icons": "node tools/motocar/bake-menu.mjs icons",
     "models": "node tools/motocar/bake-all.mjs",
+    "reels": "node tools/reels/make.mjs",
     "songs": "node tools/build-songs.mjs",
     "songs:force": "node tools/build-songs.mjs --force-stems --force-midi"
   },
