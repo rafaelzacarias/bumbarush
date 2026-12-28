@@ -23,7 +23,7 @@ The project token is public by design. Never put a PostHog personal or secret
 API key in a `VITE_*` variable.
 
 With no project token, analytics do not initialize. Otherwise they run only in
-production unless `VITE_POSTHOG_ENABLE_DEV=true`. The default host is EU; use
+production away from localhost unless `VITE_POSTHOG_ENABLE_DEV=true`. The default host is EU; use
 `https://us.i.posthog.com` for a US project. Rebuild after changing these values.
 Players
 can disable collection in **Ajustes > Metricas anonimas de uso**. The preference
@@ -31,9 +31,14 @@ is stored locally and prevents PostHog from initializing on later loads.
 
 ## Event schema
 
+The project is shared with Motocar Parintins. Every Bumbá Rush event carries
+`game = bumbarush`; Motocar sends `game = motocar`. The [Bumbá Rush dashboard](https://us.posthog.com/project/560040/dashboard/2568014)
+also includes older events without a game tag from `bumbarush.com`.
+
 | Event | Meaning | Important properties |
 | --- | --- | --- |
 | `game_loaded` | Boot completed | `song_count`, `quality_tier`, `benchmark_ms`, `haptics_supported`, `audio_latency_ms` |
+| `sister_game_clicked` | Outbound menu click, not a confirmed arrival | `destination_game` (`motocar`) |
 | `boi_selected` | Garantido or Caprichoso selected | `side` |
 | `song_selected` | A song card was pressed | `song_id`, `side`, `difficulty`, `play_style`, `hard_chart_cached` |
 | `run_started` | Audio/gameplay started | `run_id`, `song_id`, `side`, `difficulty`, `play_style`, `note_count`, `song_duration_s` |

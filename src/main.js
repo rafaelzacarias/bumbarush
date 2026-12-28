@@ -291,6 +291,10 @@ window.addEventListener('bm:language', (event) => {
 });
 syncLanguageControl();
 
+document.querySelector('.sister-game')?.addEventListener('click', () => {
+  analytics.capture('sister_game_clicked', { destination_game: 'motocar' });
+});
+
 for (const card of document.querySelectorAll('.side-card')) {
   card.addEventListener('pointerdown', () => {
     const side = card.dataset.side;

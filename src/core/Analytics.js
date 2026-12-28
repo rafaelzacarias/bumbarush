@@ -7,8 +7,9 @@ let initPromise = null;
 let currentRun = null;
 
 function configured() {
-  const allowed = import.meta.env.PROD || import.meta.env.VITE_POSTHOG_ENABLE_DEV === 'true';
-  return allowed && !!String(import.meta.env.VITE_POSTHOG_KEY || '').trim();
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const allowed = (import.meta.env.PROD && !local) || import.meta.env.VITE_POSTHOG_ENABLE_DEV === 'true';
+  return allowed && navigator.doNotTrack !== '1' && String(import.meta.env.VITE_POSTHOG_KEY || '').trim().startsWith('phc_');
 }
 
 function installMode() {
@@ -62,8 +63,13 @@ export async function initAnalytics() {
         disable_session_recording: true,
         disable_surveys: true,
         disable_external_dependency_loading: true,
-        disable_geoip: true,
         respect_dnt: true,
+        before_send: (event) => {
+          if (!settings.get('analytics')) return null;
+          event.properties.game = 'bumbarush';
+          event.properties.$geoip_disable = true;
+          return event;
+        },
         loaded: (loadedClient) => {
           posthog = loadedClient;
           resolve(true);
@@ -82,7 +88,7 @@ export async function initAnalytics() {
 
 export function capture(event, properties = {}) {
   if (!settings.get('analytics') || !configured()) return;
-  const payload = { ...commonProperties(), ...properties };
+  const payload = { ...commonProperties(), ...properties, game: 'bumbarush' };
   if (posthog) {
     posthog.capture(event, payload);
     return;
@@ -99,8 +105,9 @@ export function setAnalyticsEnabled(enabled) {
     posthog?.opt_out_capturing();
     return;
   }
-  posthog?.opt_in_capturing();
-  void initAnalytics();
+  void initAnalytics().then((ready) => {
+    if (ready && settings.get('analytics')) posthog.opt_in_capturing();
+  });
 }
 
 export function beginRun(chart) {
