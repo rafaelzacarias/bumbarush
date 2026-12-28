@@ -456,11 +456,7 @@ export class HUD {
 
     const pct = Math.round(g * 100);
     if (pct !== this._pct) { this._pct = pct; this._pctText = `${pct}%`; }
-    c.font = PCT_FONT;
-    c.textAlign = 'center';
-    c.textBaseline = 'alphabetic';
-    c.fillStyle = high ? INK : PAPER;
-    c.fillText(this._pctText, x + MAST.cx + 7, y + H - 21);
+    this._write(c, high ? art.pctDark : art.pct, this._pctText, x + MAST.cx + 7, y + H - 21);
   }
 
   /** The multiplier: a drum head whose 25 studs light one per hit. */
@@ -509,11 +505,9 @@ export class HUD {
       c.stroke();
     }
 
-    c.textAlign = 'center';
-    c.textBaseline = 'alphabetic';
-    c.font = this._multText.length > 3 ? art.multFontSmall : art.multFont;
-    c.fillStyle = glow > 0.5 ? INK : PAPER;
-    c.fillText(this._multText, -r * 0.03, r * 0.31);
+    const small = this._multText.length > 3;
+    const type = glow > 0.5 ? (small ? art.multSmallDark : art.multDark) : (small ? art.multSmall : art.mult);
+    this._write(c, type, this._multText, -r * 0.03, r * 0.31);
     c.restore();
   }
 
@@ -572,6 +566,43 @@ export class HUD {
     g.scale(this.dpr, this.dpr);
     paint(g, w, h);
     return canvas;
+  }
+
+  /**
+   * The figures of the gauges, painted once. Setting `font` on a canvas makes the browser
+   * bring the styles of the whole page up to date on the spot, too dear for every hit.
+   */
+  _figures(size, colour) {
+    const font = `${size}px ${FACE}`, pad = 2;
+    const ruler = this.ctx;
+    ruler.font = font;
+    const at = {};
+    let width = pad;
+    for (const ch of '0123456789%×.') {
+      const advance = ruler.measureText(ch).width;
+      at[ch] = { x: width, advance };
+      width += Math.ceil(advance) + pad * 2;
+    }
+    const rise = Math.ceil(size), height = Math.ceil(size * 1.3);
+    const strip = this._sprite(width, height, (g) => {
+      g.font = font;
+      g.fillStyle = colour;
+      for (const ch in at) g.fillText(ch, at[ch].x, rise);
+    });
+    return { strip, at, pad, rise, height };
+  }
+
+  /** Centred on x, standing on y, and on whole pixels: painted figures blur in between. */
+  _write(c, { strip, at, pad, rise, height }, text, x, y) {
+    const { dpr } = this;
+    const snap = (v) => Math.round(v * dpr) / dpr;
+    let left = x;
+    for (const ch of text) left -= at[ch].advance / 2;
+    for (const ch of text) {
+      const { x: from, advance } = at[ch], w = Math.ceil(advance) + pad * 2;
+      c.drawImage(strip, (from - pad) * dpr, 0, w * dpr, height * dpr, snap(left - pad), snap(y - rise), w, height);
+      left += advance;
+    }
   }
 
   _buildArt(c1, c2) {
@@ -695,8 +726,12 @@ export class HUD {
       drumSize: S,
       drum: drum((g) => metal(g, -r, r), (g) => radial(g, ice ? '#12509e' : '#a11426', ice ? '#041433' : '#2c040b'), 'rgba(255,255,255,.26)'),
       drumGold: drum(() => GOLD_HI, (g) => radial(g, '#ffe9a0', GOLD), 'rgba(255,206,77,.4)'),
-      multFont: `${(r * 0.92).toFixed(1)}px ${FACE}`,
-      multFontSmall: `${(r * 0.66).toFixed(1)}px ${FACE}`,
+      pct: this._figures(16, PAPER),
+      pctDark: this._figures(16, INK),
+      mult: this._figures(+(r * 0.92).toFixed(1), PAPER),
+      multDark: this._figures(+(r * 0.92).toFixed(1), INK),
+      multSmall: this._figures(+(r * 0.66).toFixed(1), PAPER),
+      multSmallDark: this._figures(+(r * 0.66).toFixed(1), INK),
     };
   }
 
