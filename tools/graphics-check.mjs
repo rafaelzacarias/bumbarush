@@ -97,27 +97,44 @@ try {
             return pixels;
           };
           const visible = sample();
-          game.notes.group.visible = false;
-          const withoutNotes = sample();
-          game.notes.group.visible = true;
           const luminance = (pixels, index) => pixels[index] * .2126 + pixels[index + 1] * .7152 + pixels[index + 2] * .0722;
-          const notes = [];
-          const underneath = [];
           let lit = 0;
           let clipped = 0;
           for (let index = 0; index < visible.length; index += 4) {
             const peak = Math.max(visible[index], visible[index + 1], visible[index + 2]);
             if (peak > 32) lit++;
             if (peak > 250) clipped++;
-            const light = luminance(visible, index);
-            const background = luminance(withoutNotes, index);
-            if (light > background + 35) { notes.push(light); underneath.push(background); }
           }
-          if (!notes.length) throw new Error('No visible notes in graphics fixture');
           const percentile = (values, fraction) => values.sort((left, right) => left - right)[Math.floor((values.length - 1) * fraction)];
-          const noteP90 = percentile(notes, .9);
-          const backgroundP90 = percentile(underneath, .9);
-          const noteContrast = (noteP90 + 5) / (backgroundP90 + 5);
+          const roll = (at) => {
+            game.notes.update(at, game.scrollUnits, game.pulse, game.curveAmp, game.curveTwist);
+            uniforms.uScroll.value = at * game.scrollUnits;
+            if (uniforms.uBeat) uniforms.uBeat.value = game.chart.feltBeat(game.chart.tempo.beatAtTime(at)) % 4;
+          };
+          // Only notes still on their way: one being struck covers its drum, which is as light as it is.
+          // And the middle of two seconds of them: a note on the downbeat lies right on its zebra.
+          const camera = game.stage.camera;
+          const drums = camera.position.clone().set(0, 0, uniforms.uJudgeZ.value - 1.5).project(camera).y;
+          const road = Math.ceil((drums + 1) / 2 * height) * width * 4;
+          const contrasts = [];
+          for (let moment = 0; moment < 15; moment++) {
+            roll(time + moment * .137);
+            const withNotes = sample();
+            game.notes.group.visible = false;
+            const withoutNotes = sample();
+            game.notes.group.visible = true;
+            const notes = [];
+            const underneath = [];
+            for (let index = road; index < withNotes.length; index += 4) {
+              const light = luminance(withNotes, index);
+              const background = luminance(withoutNotes, index);
+              if (light > background + 35) { notes.push(light); underneath.push(background); }
+            }
+            if (notes.length) contrasts.push((percentile(notes, .9) + 5) / (percentile(underneath, .9) + 5));
+          }
+          roll(time);
+          if (!contrasts.length) throw new Error('No visible notes in graphics fixture');
+          const noteContrast = percentile(contrasts, .5);
           game.notes.update(time + 1 / 30, game.scrollUnits, game.pulse, game.curveAmp, game.curveTwist);
           const moving = sample();
           let changed = 0;
@@ -129,7 +146,7 @@ try {
           return {
             name: fixture.name, state, tier: game.perf.tier, side: game.side, style: game.chart.playStyle,
             width, height, litFraction: lit / (visible.length / 4), clippedFraction: clipped / (visible.length / 4),
-            noteP90, backgroundP90, noteContrast, movingPixels: changed,
+            noteContrast, movingPixels: changed,
             draws: renderer.info.render.calls, triangles: renderer.info.render.triangles,
             textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries,
             programs: renderer.info.programs.length, contextLost: gl.isContextLost(),
@@ -142,7 +159,7 @@ try {
         assert.equal(result.tier, fixture.tier);
         assert.ok(result.litFraction > .15, 'Scene must be visible');
         assert.ok(result.clippedFraction < .01, 'Highlights must not clip');
-        assert.ok(result.noteContrast > 2.5, 'Notes must separate from the road');
+        assert.ok(result.noteContrast > 2.5, `Notes must separate from the road: ${result.noteContrast.toFixed(2)}`);
         assert.ok(result.movingPixels > 20, 'Notes must move');
         assert.deepEqual(errors, []);
         if (version === 'after' && reports.before) {

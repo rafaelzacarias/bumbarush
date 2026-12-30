@@ -591,6 +591,16 @@ notes = notes.filter((n) => !curinga.some((c) => {
   return n.b <= c.b + CUE_CLEAR && end >= c.b - CUE_CLEAR;
 }));
 
+/**
+ * How long after its note a drum is really struck, in seconds.
+ *
+ * The transcription looks at 93 ms of sound at a time and dates what it finds at the start of
+ * them, so everything it hears is early by the same amount. Measured on the shipped stems, over
+ * 6073 clear strokes of the 20 songs: 51 ms, half of them between 43 and 57.
+ */
+const HEARD_LATE = 0.051;
+notes = notes.map((n) => ({ ...n, b: +(n.b + toBeat(HEARD_LATE)).toFixed(4) }));
+
 /* ---- emit ---- */
 const chart = {
   id: prev.id || 'chart',

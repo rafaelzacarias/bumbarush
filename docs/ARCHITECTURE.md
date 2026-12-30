@@ -94,8 +94,10 @@ a crossfaded loop of voices and noise. `audio/hei.wav` and the takes in
 only if they decode successfully.
 
 The beats of a chart start with the file, not with the music. Notes are placed
-where they were heard, so they do not depend on it. What is played or danced on
-the beat (the apito, the HEI, the crowd and the bois) goes by `cue.bar` and
+where they were heard, so they do not depend on it: `tools/chart-from-midi.mjs`
+adds the 51 ms by which the transcription dates every stroke early. What is played
+or danced on the beat (the apito, the HEI, the crowd, the bois and the beat lines
+of the road) goes by `cue.bar` and
 `chart.feltBeat`, measured from the recording by `tools/bar-lines.mjs`.
 
 ## Records and challenges

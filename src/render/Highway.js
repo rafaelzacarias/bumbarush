@@ -136,6 +136,7 @@ export class Highway {
       uCurveTwist: { value: 0 },
       uScroll: { value: 0 },
       uBeatUnits: { value: 12 },
+      uBeat: { value: 0 },
       uPulse: { value: 0 },
       uJudgeZ: { value: JUDGE_Z },
       uCold: { value: 0 },
@@ -157,7 +158,7 @@ export class Highway {
         ${STRIKE_CHUNK}
         attribute vec2 aStrip;       // lane, position across it (-0.5..0.5; kerb face 1..2, top 3..4)
         uniform highp float uBeatUnits;
-        uniform float uScroll, uJudgeZ, uDrumR, uPulse;
+        uniform float uScroll, uBeat, uJudgeZ, uDrumR, uPulse;
         varying highp vec4 vQ;       // across, beat, drum head x, y
         varying highp vec3 vRoad;    // across the street, along it, ahead of the line
         varying vec4 vHit;           // struck glow, squash, lit skin, shell lean
@@ -169,8 +170,8 @@ export class Highway {
           float lane = aStrip.x;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(bmBend(position), 1.0);
 
-          // beat 0 crosses the judgment line on the beat; wrapped so it stays small
-          vQ = vec4(aStrip.y, mod(uScroll / uBeatUnits, 4.0) + ahead / uBeatUnits, lane < 0.0 ? 9.0 : -9.0, 9.0);
+          // uBeat is the one crossing the judgment line, already wrapped so it stays small
+          vQ = vec4(aStrip.y, uBeat + ahead / uBeatUnits, lane < 0.0 ? 9.0 : -9.0, 9.0);
           vRoad = vec3(position.x, mod(uScroll, ${WRAP.toFixed(1)}) + ahead, ahead);
 
           float hit, age, amp;
@@ -490,12 +491,14 @@ export class Highway {
     this._laneHitAmp[k] = Math.min(1, amount);
   }
 
-  update(dt, songTime, scroll, beatUnits, pulse, _bassPulse, _energy, _galera, curveAmp, curveTwist) {
+  /** @param {number} beat the beat of the recording now on the judgment line, counted from a bar */
+  update(dt, songTime, scroll, beatUnits, beat, pulse, _bassPulse, _energy, _galera, curveAmp, curveTwist) {
     const u = this.uniforms;
     this._songTime = songTime;
     u.uSongTime.value = songTime;
     u.uScroll.value = scroll;
     u.uBeatUnits.value = beatUnits;
+    u.uBeat.value = ((beat % 4) + 4) % 4;
     u.uPulse.value = pulse;
     u.uCurveAmp.value = curveAmp;
     u.uCurveTwist.value = curveTwist;

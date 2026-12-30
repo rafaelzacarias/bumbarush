@@ -1420,7 +1420,7 @@ export class Game {
     const beatUnits = this.scrollUnits * secPerBeat;
     const energy = this._sectionEnergy(beat);
 
-    this.highway.update(dt, st, scroll, beatUnits, this.pulse, this.bassPulse, energy, gal, this.curveAmp, this.curveTwist);
+    this.highway.update(dt, st, scroll, beatUnits, chart.feltBeat(chart.tempo.beatAtTime(st)), this.pulse, this.bassPulse, energy, gal, this.curveAmp, this.curveTwist);
     this.notes.update(st, this.scrollUnits, this.pulse, this.curveAmp, this.curveTwist);
     this.curingaGate.update(st, this.scrollUnits, this.curveAmp, this.curveTwist);
     this.sparks.update(st, this.curveAmp, this.curveTwist);
