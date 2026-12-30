@@ -83,6 +83,12 @@ try {
           uniforms.uLaneHit.value.setScalar(hit ? .8 : 0);
           uniforms.uLaneHitAmp.value.setScalar(hit ? 1 : 0);
           uniforms.uLaneHitT.value.setScalar(hit ? time - .08 : -999);
+          if (uniforms.uLaneOn) {
+            uniforms.uLaneOn.value.setScalar(hit ? 1 : 0);
+            uniforms.uReach.value = hit ? 92 : -9;
+            uniforms.uHeat.value = hit ? 1 : 0;
+            uniforms.uWave.value = chant ? 30 : -99;
+          }
           game.arena.update(time, chant ? 1 : .85, chant ? .8 : .1, beat, chant ? 1 : 0);
           game.ribbons.update(time, chant ? 1 : .85, chant ? .8 : .1, beat, chant ? 1 : 0);
           game.stage.post.compMat.uniforms.uBloom.value = chant ? .6 : .48;
@@ -158,7 +164,7 @@ try {
         assert.equal(result.style, fixture.style);
         assert.equal(result.tier, fixture.tier);
         assert.ok(result.litFraction > .15, 'Scene must be visible');
-        assert.ok(result.clippedFraction < .01, 'Highlights must not clip');
+        assert.ok(result.clippedFraction < .01, `Highlights must not clip: ${(result.clippedFraction * 100).toFixed(2)}%`);
         assert.ok(result.noteContrast > 2.5, `Notes must separate from the road: ${result.noteContrast.toFixed(2)}`);
         assert.ok(result.movingPixels > 20, 'Notes must move');
         assert.deepEqual(errors, []);

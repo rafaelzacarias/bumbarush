@@ -286,7 +286,7 @@ export class Sparks {
 
   /**
    * A starburst, a crown of darts, and puffs lofting out of the middle of it.
-   * @param {object} o { speed, spread, life, size, grav, color:THREE.Color, up, lean }
+   * @param {object} o { speed, spread, life, size, grav, color:THREE.Color, up, lean, bang: size of the starburst }
    */
   burst(x, y, z, count, songTime, o = {}) {
     const n = this._count(count);
@@ -296,7 +296,7 @@ export class Sparks {
     const speed = o.speed ?? 6, spread = o.spread ?? 1, life = o.life ?? 0.72;
     const size = o.size ?? 12, grav = o.grav ?? 9, up = o.up ?? 1, lean = o.lean ?? 0;
     const turn = Math.random() * TAU;
-    this._put(BANG, x, y, z, 0, 0, 0, paint, songTime, 0.16 + life * 0.08, size * 6, 0, 0);
+    this._put(BANG, x, y, z, 0, 0, 0, paint, songTime, 0.16 + life * 0.08, size * 6 * (o.bang ?? 1), 0, 0);
     for (let i = 1; i < n; i++) {
       const puff = i % 9 === 8;
       const a = turn + ((i + Math.random() * 0.7) / n) * TAU;

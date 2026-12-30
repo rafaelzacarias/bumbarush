@@ -14,7 +14,7 @@ import { locale, t } from '../core/I18n.js';
  */
 
 const POOL = 18;
-const POPUP_DROP = 80;
+const POPUP_DROP = 106;
 const POPUP_MS = 460;
 const TAU = Math.PI * 2;
 const TOP = -Math.PI / 2;

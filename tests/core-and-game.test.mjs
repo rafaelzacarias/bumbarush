@@ -9,6 +9,7 @@ import { parseChart, TempoMap } from '../src/charts/ChartLoader.js';
 import { Judge, GRADE, WINDOWS } from '../src/game/Judge.js';
 import { Scoring } from '../src/game/Scoring.js';
 import { Curinga } from '../src/game/Curinga.js';
+import { Highway } from '../src/render/Highway.js';
 import { LANE_W, laneX, highwayWidth, noteKeyScale, bendCPU } from '../src/render/layout.js';
 import { buildBakedPlaneGeo } from '../src/render/geometry.js';
 import { Sparks } from '../src/render/Particles.js';
@@ -315,4 +316,24 @@ test('Boi: every vertex is a real point with a unit normal', () => {
       assert.ok(Math.abs(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) - 1) < 7e-3, `${side} vertex ${i}`);
     }
   }
+});
+
+test('only a well timed stroke lights the drum, and losing the combo puts the road out', () => {
+  const road = new Highway({ key: 'garantido' }, 4);
+  const at = (t, dt = 1 / 60) => road.update(dt, t, 0, 12, 0, 0, 0, 0, 0, 0, 0);
+  const { uLaneOn, uReach } = road.uniforms;
+  at(1);
+  road.flashLane(0, 1, 1);
+  road.flashLane(1, 1);
+  at(1.05);
+  assert.deepEqual(uLaneOn.value.toArray(), [1, 0, 0, 0]);
+  at(2);
+  assert.equal(uLaneOn.value.x, 0);
+
+  road.setCombo(10); at(3, 5);
+  const low = uReach.value;
+  road.setCombo(50); at(4, 5);
+  assert.ok(low > 0 && uReach.value > low * 4);
+  road.setCombo(0); at(5, 1);
+  assert.ok(uReach.value < 0);
 });

@@ -717,6 +717,7 @@ export class Game {
       gain: HIT_LAYER * 0.8, pan: ZONE_PAN[key], rate: 0.97,
     });
     haptics.hit(GRADE.PERFECT, true);
+    this.highway.flashLane(key, 1, 1);
     this.stage.addShake(this._kit.shakeBig * 0.55);
     this.pulse = Math.min(1.4, this.pulse + 0.5);
     const x = this._fxX(note);
@@ -775,7 +776,7 @@ export class Game {
       this.scoring.rollTick(note.big);
     }
     haptics.roll();
-    this.highway.flashLane(key, 0.5);
+    this.highway.flashLane(key, 0.5, 0.8);
     this.sparks.burst(this._fxX(note), 0.26, this.judgeZ, 5, st, {
       color: this.theme.particle, speed: 5.4, life: 0.4, size: 9, grav: 6, spread: 0.9,
     });
@@ -859,6 +860,7 @@ export class Game {
     this.rings.fire(x, 0.25, this.judgeZ, this.songTime, {
       radius: 3.0, life: 0.55, thickness: 0.24, color: this.theme.accent,
     });
+    this.highway.flashLane(key, 1, 1);
     this.stage.addShake(0.28);
     this.hud.popup(t('game.held'), 'perfect', this._fxScreenX(note), this._judgeScreenY() - 40);
   }
@@ -940,7 +942,7 @@ export class Game {
   }
 
   _feedbackTouch(lane, amount) {
-    this.highway.flashLane(lane, amount);
+    this.highway.flashLane(lane, amount, 0, 0.8);   // every press moves the drum, only a good one lights it
   }
 
   _keyWorldX(key) {
@@ -1024,7 +1026,7 @@ export class Game {
     const heavy = note.big && this.side === 'garantido';
     const force = (perfect ? 1 : 0.72) * (note.big ? 1 : 0.42);
 
-    this.highway.flashLane(key, 0.6 + force * 0.8);
+    this.highway.flashLane(key, 0.6 + force * 0.8, perfect ? 1 : grade === GRADE.GREAT ? 0.5 : 0);
     // Shake is proportional to impact force, and a running combo makes the
     // whole Bumbódromo hit harder — a surdo at 100 combo should not feel the
     // same as the first one of the song.
@@ -1036,7 +1038,7 @@ export class Game {
 
     // a swipe throws everything the way the finger went
     const lean = isSwipe ? (note.dir === 'L' ? -1.1 : note.dir === 'R' ? 1.1 : 0) : 0;
-    const n = perfect ? (note.big ? 30 : 18) : grade === GRADE.GREAT ? 11 : 6;
+    const n = perfect ? (note.big ? 34 : 24) : grade === GRADE.GREAT ? 11 : 4;
     this.sparks.burst(x, 0.28, this.judgeZ, n, st, {
       color: perfect ? this.theme.accent : this.theme.particle,
       speed: note.big ? 9.5 : 7,
@@ -1044,11 +1046,12 @@ export class Game {
       size: note.big ? 15 : 12,
       grav: 10,
       lean,
+      bang: perfect ? 1.25 : grade === GRADE.GREAT ? 0.95 : 0.6,
     });
-    if (perfect) this.sparks.emblems(x, 0.5, this.judgeZ, note.big ? 5 : 2, st, { size: note.big ? 19 : 14, lean });
+    if (perfect) this.sparks.emblems(x, 0.5, this.judgeZ, note.big ? 6 : 3, st, { size: note.big ? 20 : 16, lean });
     if (perfect && note.big) this.sparks.confetti(x, 0.5, this.judgeZ, 8, st, { vy: 10, vz: -2, life: 1.1, size: 9 });
     this.rings.fire(x, 0.22, this.judgeZ, st, {
-      radius: note.big ? 3.8 : 2.3,
+      radius: (note.big ? 3.8 : 2.3) * (perfect ? 1.15 : grade === GRADE.GREAT ? 1 : 0.7),
       life: note.big ? 0.62 : 0.42,
       thickness: note.big ? 0.24 : 0.17,
       color: perfect ? this.theme.accent : this.theme.primary,
@@ -1067,6 +1070,7 @@ export class Game {
     if (this.scoring.combo > 0 && this.scoring.combo % 25 === 0) {
       this.hud.banner(t('game.streak', { count: this.scoring.combo }));
       haptics.fever();
+      this.highway.wave();
       if (this.scoring.combo % 50 === 0) this._celebrate(3);
     }
     this.hud.flash(perfect ? (note.big ? 0.5 : 0.28) : 0.12);
@@ -1420,6 +1424,7 @@ export class Game {
     const beatUnits = this.scrollUnits * secPerBeat;
     const energy = this._sectionEnergy(beat);
 
+    this.highway.setCombo(this.scoring.combo);
     this.highway.update(dt, st, scroll, beatUnits, chart.feltBeat(chart.tempo.beatAtTime(st)), this.pulse, this.bassPulse, energy, gal, this.curveAmp, this.curveTwist);
     this.notes.update(st, this.scrollUnits, this.pulse, this.curveAmp, this.curveTwist);
     this.curingaGate.update(st, this.scrollUnits, this.curveAmp, this.curveTwist);
@@ -1586,7 +1591,7 @@ export class Game {
         this.sparks.burst(this._fxX(n), 0.25, this.judgeZ, 4, st, {
           color: this.theme.accent, speed: 4.2, life: 0.42, size: 8, grav: 5, spread: 0.7,
         });
-        this.highway.flashLane(lane, 0.28);
+        this.highway.flashLane(lane, 0.28, 0.75);   // held on time: it stays lit
         if (this.side === 'garantido') this.bassPulse = Math.max(this.bassPulse, 0.55);
         this.stage.addShake(0.035);
       }

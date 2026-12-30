@@ -30,23 +30,29 @@ const PAINT = {
     road: 0x50413a, repair: 0x3d322c, tar: 0x261e1b, lamp: 0x715b48,
     line: 0xc9b48c, block: HUE.red, blockLow: HUE.redDeep, strike: 0xa8261c,
     skin: 0xe2cda6, skinLow: 0xbb9c70, paint: 0xcf1c24, paintLow: 0x86101a, rope: 0xf0dfbd, ropeLow: 0xb79a72,
-    trim: 0xf0b01c, trimLow: 0xb06f14, flash: 0xeed284,
+    trim: 0xf0b01c, trimLow: 0xb06f14, flash: 0xeed284, hot: 0xe08410,
   },
   caprichoso: {
     cold: 1,
     road: 0x3a4150, repair: 0x2d3341, tar: 0x1a1e29, lamp: 0x536077,
     line: 0xbcc0b8, block: HUE.blue, blockLow: HUE.blueDeep, strike: 0x1a56b4,
     skin: 0xddd2b8, skinLow: 0xa79c8c, paint: 0x165fcd, paintLow: 0x0b2f80, rope: 0xe9e4d4, ropeLow: 0x9aa0ac,
-    trim: 0xf0b01c, trimLow: 0xa5701f, flash: 0xeed48a,
+    trim: 0xf0b01c, trimLow: 0xa5701f, flash: 0xeed48a, hot: 0x3cc0d8,
   },
 };
 const PAINT_KEYS = Object.keys(PAINT.garantido).filter((k) => k !== 'cold');
-const DRUM_KEYS = ['skin', 'skinLow', 'paint', 'paintLow', 'rope', 'ropeLow', 'trim', 'trimLow', 'flash'];
+const DRUM_KEYS = ['skin', 'skinLow', 'paint', 'paintLow', 'rope', 'ropeLow', 'trim', 'trimLow', 'flash', 'hot'];
 /** Three numbers for each repair, the same again after every wrap. */
 const CELLS = Array.from({ length: REPAIRS }, (_, i) => new THREE.Vector3(...[12.99, 78.23, 37.72].map((k) => {
   const v = Math.sin(i * k + 1.3) * 437.585;
   return v - Math.floor(v);
 })));
+/** How long a drum stays fully lit after a good stroke, and how long it takes to go out. */
+const LIT_HOLD = 0.16, LIT_FADE = 0.28;
+/** The combo that lights the lines of the road all the way to the stage. */
+const FULL_COMBO = 50;
+/** The run of light up the kerbs when a streak is announced: units per second, seconds. */
+const WAVE_SPEED = 80, WAVE_LIFE = 1.2;
 const uName = (k) => `u${k[0].toUpperCase()}${k.slice(1)}`;
 const vec3s = (keys) => `uniform vec3 ${keys.map(uName).join(', ')};`;
 
@@ -73,11 +79,11 @@ const STRIKE_CHUNK = /* glsl */ `
  */
 const drumChunk = (skinR, rimR) => /* glsl */ `
   ${vec3s(DRUM_KEYS)}
-  uniform float uCold;
+  uniform float uCold, uHeat;
   ${EMBLEM_CHUNK}
 
-  // hit: how lit the skin and the hoop are
-  vec3 bmDrumHead(vec2 p, vec2 px, float r, vec2 hit){
+  // hit: how struck the skin and the hoop are; on: how lit a well timed stroke left them
+  vec3 bmDrumHead(vec2 p, vec2 px, float r, vec2 hit, vec2 on){
     vec2 rd = p / max(r, 1e-3);
     float aa = max(dot(abs(rd), px), 0.004);
     float line = max(${(rimR * 0.026).toFixed(4)}, aa * 0.5);
@@ -85,11 +91,14 @@ const drumChunk = (skinR, rimR) => /* glsl */ `
     // the lamp stands up and to the left: one crescent of shade on the far side
     float lit = COV(length(p + vec2(0.10, 0.13) * ${skinR.toFixed(2)}) - ${(skinR * 0.93).toFixed(3)}, aa);
     vec3 skin = mix(mix(uSkinLow, uSkin, lit), uFlash, hit.x);
+    // hottest in the middle, one hard edge
+    vec3 blaze = mix(uHot, vec3(0.90, 0.85, 0.66), 0.62 * COV(r - ${(skinR * 0.66).toFixed(3)}, aa));
+    skin = mix(skin, blaze, on.x);
 
     vec2 m = vec2(p.x, -p.y * 1.06) / ${(skinR * 0.46).toFixed(3)};
     float e = (uCold > 0.5 ? bmStar(m) : bmHeart(m)) * ${(skinR * 0.46).toFixed(3)};
     skin = mix(skin, INK, COV(e - line * 1.9, px.x));
-    skin = mix(skin, mix(uPaintLow, uPaint, max(lit, hit.x)), COV(e, px.x));
+    skin = mix(skin, mix(uPaintLow, uPaint, max(max(lit, hit.x), on.x)), COV(e, px.x));
 
     // the hoop: gold, one hard shade, and the hooks of the eight ropes
     float c8 = rd.x * rd.x - rd.y * rd.y;
@@ -98,7 +107,9 @@ const drumChunk = (skinR, rimR) => /* glsl */ `
     float turn = aa * 6.0 / max(r, 0.2);
     float key = dot(rd, vec2(-0.628, -0.778));
     vec3 hoop = mix(uTrimLow, uTrim, COV(-0.05 - key, aa * 1.4));
+    hoop = mix(hoop, vec3(0.95, 0.90, 0.72), uHeat * 0.7);
     hoop = mix(hoop, uRope, hit.y);
+    hoop = mix(hoop, vec3(0.95, 0.93, 0.84), on.y);
     hoop = mix(hoop, INK, COV(0.955 - c8, turn));
     vec3 col = mix(skin, INK, COV(${skinR.toFixed(3)} - r - line, aa));
     col = mix(col, hoop, COV(${skinR.toFixed(3)} - r + line, aa));
@@ -106,15 +117,15 @@ const drumChunk = (skinR, rimR) => /* glsl */ `
   }
 
   // a: angle round the shell (0 faces the player), v: 0 under the hoop, 1 on the deck
-  vec3 bmDrumWall(float a, float v, float n, float pa, float pv){
-    float lit = COV(n - 0.34, max(pa, 0.01) * 1.5);
+  vec3 bmDrumWall(float a, float v, float n, float pa, float pv, float on){
+    float lit = max(COV(n - 0.34, max(pa, 0.01) * 1.5), on);
     vec3 col = mix(uPaintLow, uPaint, lit);
     // rope laced between the hoops
     float zig = abs(abs(fract(a * 2.5) - 0.5) * 2.0 - (v - 0.14) / 0.60) * 0.42;
     float za = max(pa * 2.1, pv * 0.7);
     col = mix(col, INK, COV(zig - max(0.105, za * 0.9), za));
     col = mix(col, mix(uRopeLow, uRope, lit), COV(zig - 0.058, za));
-    vec3 foot = mix(uTrimLow, uTrim, lit);
+    vec3 foot = mix(mix(mix(uTrimLow, uTrim, lit), vec3(0.95, 0.90, 0.72), uHeat * 0.7), uHot, smoothstep(0.4, 0.6, on));
     col = mix(col, INK, COV(0.755 - v, pv));
     col = mix(col, foot, COV(0.80 - v, pv));
     return mix(col, INK, COV(v - 0.10, pv));
@@ -147,6 +158,10 @@ export class Highway {
       // Strike time and strength are kept apart from the afterglow, which decays.
       uLaneHitT: { value: new THREE.Vector4(-999, -999, -999, -999) },
       uLaneHitAmp: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uLaneOn: { value: new THREE.Vector4(0, 0, 0, 0) },    // per-lane light of a well timed stroke
+      uHeat: { value: 0 },                                  // how hot the combo has made the hoops
+      uReach: { value: -9 },                                // how far up the road its light has climbed
+      uWave: { value: -99 },                                // where the run of light is on the kerbs
     };
     for (const k of PAINT_KEYS) this.uniforms[uName(k)] = { value: new THREE.Vector3() };
 
@@ -159,10 +174,11 @@ export class Highway {
         attribute vec2 aStrip;       // lane, position across it (-0.5..0.5; kerb face 1..2, top 3..4)
         uniform highp float uBeatUnits;
         uniform float uScroll, uBeat, uJudgeZ, uDrumR, uPulse;
+        uniform vec4 uLaneOn;
         varying highp vec4 vQ;       // across, beat, drum head x, y
         varying highp vec3 vRoad;    // across the street, along it, ahead of the line
         varying vec4 vHit;           // struck glow, squash, lit skin, shell lean
-        varying vec2 vTone;          // how much light the street gets, how strong the stage's pool is
+        varying vec3 vTone;          // how much light the street gets, how strong the stage's pool is, lit drum
 
         void main(){
           float z = position.z, ahead = uJudgeZ - z;
@@ -174,25 +190,27 @@ export class Highway {
           vQ = vec4(aStrip.y, uBeat + ahead / uBeatUnits, lane < 0.0 ? 9.0 : -9.0, 9.0);
           vRoad = vec3(position.x, mod(uScroll, ${WRAP.toFixed(1)}) + ahead, ahead);
 
-          float hit, age, amp;
+          float hit, age, amp, on;
           vec2 strike = vec2(0.0);
         #if BM_BATERIA
           // the middle two strips are one wide lane
           float inner = 1.0 - step(1.0, abs(lane - ${((lanes - 1) / 2).toFixed(1)}));
           if (inner > 0.5) vQ.x = position.x / ${(LANE_W * 2).toFixed(2)};
           hit = max(uLaneHit.x, uLaneHit.y) * inner;
+          on = max(uLaneOn.x, uLaneOn.y) * inner;
           age = uSongTime - max(uLaneHitT.x, uLaneHitT.y);
           amp = uLaneHitT.x > uLaneHitT.y ? uLaneHitAmp.x : uLaneHitAmp.y;
         #else
           vec4 sel = vec4(equal(vec4(0.0, 1.0, 2.0, 3.0), vec4(lane)));
           hit = dot(uLaneHit, sel);
+          on = dot(uLaneOn, sel);
           float struckAt = dot(uLaneHitT, sel);
           age = uSongTime - struckAt;
           amp = dot(uLaneHitAmp, sel);
           if (lane > -0.5 && lane < ${(lanes - 0.5).toFixed(1)}) {
             strike = bmStrike(struckAt, amp, hit);
             // capped: two neighbours struck together must not merge
-            float rEff = min(uDrumR * (1.0 + strike.x * 0.16), 0.440);
+            float rEff = min(uDrumR * (1.0 + strike.x * 0.16 + on * 0.07), 0.440);
             vQ.zw = vec2(aStrip.y, -ahead / ${(LANE_W * DRUM_ASPECT).toFixed(4)}) / rEff;
           }
         #endif
@@ -205,7 +223,7 @@ export class Highway {
         #else
           float near = smoothstep(2.6, 7.0, -ahead);
         #endif
-          vTone = vec2((1.0 - 0.58 * near) * mix(1.0, 0.80, smoothstep(0.45, 1.0, dist)), 0.62 + 0.38 * min(uPulse, 1.0));
+          vTone = vec3((1.0 - 0.58 * near) * mix(1.0, 0.80, smoothstep(0.45, 1.0, dist)), 0.62 + 0.38 * min(uPulse, 1.0), on);
         }
       `,
       fragmentShader: /* glsl */ `
@@ -214,11 +232,12 @@ export class Highway {
         ${drumChunk(SKIN_R, RIM_R)}
         ${vec3s(PAINT_KEYS.filter((k) => !DRUM_KEYS.includes(k)))}
         uniform highp float uBeatUnits;
+        uniform highp float uReach, uWave;
         uniform vec3 uCells[${REPAIRS}];
         varying highp vec4 vQ;
         varying highp vec3 vRoad;
         varying vec4 vHit;
-        varying vec2 vTone;
+        varying vec3 vTone;
 
         float bmWear(highp vec2 p){
           highp vec2 i = floor(p), f = p - i;
@@ -281,6 +300,8 @@ export class Highway {
               float stop = COV(beatAt - max(0.085, wp.y * 0.55), wp.y);
               float across = mix(stop * 0.42, bars * 0.52, down) * (1.0 - chip * 0.8);
               col = mix(col, uLine, max(stripe * 0.92, across));
+              // the combo lights the lines, from the drums towards the boi
+              col = mix(col, uHot, stripe * COV(vRoad.z - uReach, wp.y * 2.0));
             }
 
             /* ---- light: lamps along the kerb and the stage's own, each a flat pool ---- */
@@ -297,6 +318,11 @@ export class Highway {
               float lead = vRoad.z / 34.0;
               float beam = COV(abs(vQ.x) - 0.40 * (1.0 - lead), fw.x) * step(-0.02, lead);
               col = mix(col, uStrike, beam * vHit.x * max(1.0 - lead, 0.0) * 0.62);
+            }
+            // struck on time: the drum throws its own light, mostly towards the player: ahead are the notes
+            if (vTone.z > 0.002) {
+              float lead = vRoad.z > 0.0 ? vRoad.z / 3.0 : -vRoad.z / 6.5;
+              col = mix(col, uHot, COV(abs(vQ.x) - 0.47 + 0.20 * lead, fw.x) * vTone.z * max(1.0 - lead, 0.0) * 0.85);
             }
             col *= vTone.x;
 
@@ -328,10 +354,10 @@ export class Highway {
               float n = clamp((p.x - s.x * v) / (R0 - DR * v), -1.0, 1.0);
               float n4 = n * n * n * n;
               // its slope by hand: derivatives are undefined inside a branch
-              col = mix(col, bmDrumWall(n * (0.64 + 0.36 * n4), v, n, fw.z * (0.70 + 1.95 * n4), edge), COV(shell, edge));
+              col = mix(col, bmDrumWall(n * (0.64 + 0.36 * n4), v, n, fw.z * (0.70 + 1.95 * n4), edge, vTone.z), COV(shell, edge));
 
               float disc = COV(r - ${INK_R.toFixed(3)}, max(dot(abs(p), fw.zw) / max(r, 0.1), 0.004));
-              if (disc > 0.0) col = mix(col, bmDrumHead(p, fw.zw, r, vHit.zz), disc);
+              if (disc > 0.0) col = mix(col, bmDrumHead(p, fw.zw, r, vHit.zz, vTone.zz), disc);
               }
             }
         #endif
@@ -344,6 +370,8 @@ export class Highway {
             float half_ = abs(fract(b) - 0.5);                         // 0.25 where two blocks meet
             float cream = mix(COV(half_ - 0.25, bp), 0.5, smoothstep(0.25, 0.8, bp));
             vec3 lit = mix(uBlock, uRope, cream), low = mix(uBlockLow, uRopeLow, cream);
+            float wave = COV(abs(vRoad.z - uWave) - (4.0 + 0.12 * max(vRoad.z, 0.0)), 1.5);
+            lit = mix(lit, uHot, wave); low = mix(low, uHot, wave * 0.8);
             col = mix(low, lit, top);
             // the gold rail, with a stud that reaches the judgment line on the beat
             col = mix(col, INK, COV(0.62 - u, fw.x) * top);
@@ -368,7 +396,7 @@ export class Highway {
     /* The BATERIA drum: contact shadow, shell and head in one mesh. Its unit circle
        is the edge of the COURO zone, and the hoop outside it is the ARO zone. */
     this.shellUniforms = {};
-    for (const k of ['uSongTime', 'uCold', 'uLaneHit', 'uLaneHitT', 'uLaneHitAmp', ...DRUM_KEYS.map(uName)]) {
+    for (const k of ['uSongTime', 'uCold', 'uLaneHit', 'uLaneHitT', 'uLaneHitAmp', 'uLaneOn', 'uHeat', ...DRUM_KEYS.map(uName)]) {
       this.shellUniforms[k] = this.uniforms[k];
     }
     this.shellMaterial = new THREE.ShaderMaterial({
@@ -380,11 +408,12 @@ export class Highway {
         ${STRIKE_CHUNK}
         attribute vec3 aPart;        // 0 shadow, 1 shell, 2 head; then the part's own axes
         varying highp vec4 vPart;    // and how far the wall is from turning away
-        varying vec2 vHit;           // lit skin, lit hoop
+        varying vec4 vHit;           // struck skin, struck hoop, lit skin, lit hoop
+        uniform vec4 uLaneOn;
         void main(){
           vec2 skin = bmStrike(uLaneHitT.x, uLaneHitAmp.x, uLaneHit.x);
           vec2 rim = bmStrike(uLaneHitT.y, uLaneHitAmp.y, uLaneHit.y);
-          vHit = vec2(skin.y, rim.y);
+          vHit = vec4(skin.y, rim.y, uLaneOn.xy);
           float squash = max(skin.x, rim.x * 0.6);
           vec3 p = position;
           p.xz *= 1.0 + squash * 0.05;
@@ -400,7 +429,7 @@ export class Highway {
         ${COV_CHUNK}
         ${drumChunk(1.0, BIG_RIM)}
         varying highp vec4 vPart;
-        varying vec2 vHit;
+        varying vec4 vHit;
         void main(){
           highp vec4 fw = fwidth(vPart);
           vec3 col = INK;
@@ -410,7 +439,7 @@ export class Highway {
           } else if (vPart.x < 1.5) {
             float a = vPart.y, v = vPart.z;
             float n = sin(a * 1.5708);
-            col = bmDrumWall(a, v, n, fw.y, fw.z);
+            col = bmDrumWall(a, v, n, fw.y, fw.z, max(vHit.z, vHit.w));
             // the medallion on the front
             vec2 m = vec2(a * 1.62, (v - 0.46 - 1.15 * a * a) * 1.25);   // round on screen, not on the wall
             float d = length(m) - 0.31, mp = fw.z * 1.3;
@@ -428,7 +457,7 @@ export class Highway {
             vec2 p = vPart.yz;
             float r = length(p);
             alpha = COV(r - ${(BIG_RIM + 0.045).toFixed(3)}, max(dot(abs(p), fw.yz) / max(r, 0.1), 0.004));
-            col = bmDrumHead(p, fw.yz, r, vHit);
+            col = bmDrumHead(p, fw.yz, r, vHit.xy, vec2(vHit.z, max(vHit.z * 0.6, vHit.w)));
           }
           gl_FragColor = vec4(col * alpha, alpha);
         }
@@ -445,6 +474,11 @@ export class Highway {
     this._laneHit = new THREE.Vector4(0, 0, 0, 0);
     this._laneHitT = new THREE.Vector4(-999, -999, -999, -999);
     this._laneHitAmp = new THREE.Vector4(0, 0, 0, 0);
+    this._laneOn = new THREE.Vector4(0, 0, 0, 0);
+    this._laneOnT = new THREE.Vector4(-999, -999, -999, -999);
+    this._combo = 0;
+    this._reach = 0;
+    this._waveT = -999;
     this._songTime = 0;
   }
 
@@ -481,14 +515,28 @@ export class Highway {
     this._laneHit.set(0, 0, 0, 0);
     this._laneHitT.set(-999, -999, -999, -999);
     this._laneHitAmp.set(0, 0, 0, 0);
+    this._laneOn.set(0, 0, 0, 0);
+    this._combo = this._reach = 0;
+    this._waveT = -999;
   }
 
-  /** Strike a drum. The last song time drawn is at most one frame stale. */
-  flashLane(lane, amount = 1) {
+  /** The combo keeps the road alight; losing it puts the light out. */
+  setCombo(combo) { this._combo = combo; }
+
+  /** A run of light up both kerbs, for a streak. */
+  wave() { this._waveT = this._songTime; }
+
+  /**
+   * Strike a drum. The last song time drawn is at most one frame stale.
+   * @param {number} on how well timed it was: 1 lights the drum up, 0 leaves it dark
+   * @param {number} dent how far the head gives
+   */
+  flashLane(lane, amount = 1, on = 0, dent = amount) {
     const k = lane === 0 ? 'x' : lane === 1 ? 'y' : lane === 2 ? 'z' : 'w';
     this._laneHit[k] = Math.min(1.4, this._laneHit[k] + amount);
     this._laneHitT[k] = this._songTime;
-    this._laneHitAmp[k] = Math.min(1, amount);
+    this._laneHitAmp[k] = Math.min(1, dent);
+    if (on > 0) { this._laneOn[k] = on; this._laneOnT[k] = this._songTime; }
   }
 
   /** @param {number} beat the beat of the recording now on the judgment line, counted from a bar */
@@ -507,6 +555,18 @@ export class Highway {
     u.uLaneHit.value.copy(this._laneHit);
     u.uLaneHitT.value.copy(this._laneHitT);
     u.uLaneHitAmp.value.copy(this._laneHitAmp);
+
+    for (const k of ['x', 'y', 'z', 'w']) {
+      const out = Math.max(0, songTime - this._laneOnT[k] - LIT_HOLD) / LIT_FADE;
+      u.uLaneOn.value[k] = this._laneOn[k] * Math.max(0, 1 - out) ** 2;
+    }
+    // climbs with every note, goes out at once
+    const full = Math.min(1, this._combo / FULL_COMBO);
+    this._reach += (full - this._reach) * (1 - Math.exp(-dt * (full < this._reach ? 14 : 5)));
+    u.uReach.value = this._reach < 0.004 ? -9 : 2 + this._reach ** 2.2 * 90;   // even steps on the screen, not on the ground
+    u.uHeat.value = this._reach * (0.35 + 0.65 * Math.min(1, pulse));
+    const wave = songTime - this._waveT;
+    u.uWave.value = wave >= 0 && wave < WAVE_LIFE ? wave * WAVE_SPEED - 8 : -99;
   }
 
   dispose() {
