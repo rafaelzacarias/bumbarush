@@ -77,7 +77,9 @@ export class HUD {
       rail: root.getElementById('curinga-rail'),
     };
 
-    this.ctx = this.el.canvas.getContext('2d', { alpha: true, desynchronized: true });
+    // Never desynchronized: some Android phones (Adreno 630) then show it without its
+    // transparency, a black sheet over the game.
+    this.ctx = this.el.canvas.getContext('2d');
     this.dpr = 1;
     this.w = 1; this.h = 1;
     this._geo = null;
