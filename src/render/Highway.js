@@ -49,6 +49,10 @@ const CELLS = Array.from({ length: REPAIRS }, (_, i) => new THREE.Vector3(...[12
 })));
 /** How long a drum stays fully lit after a good stroke, and how long it takes to go out. */
 const LIT_HOLD = 0.16, LIT_FADE = 0.28;
+function litAt(age) {
+  const left = 1 - Math.max(0, age - LIT_HOLD) / LIT_FADE;
+  return left > 0 ? left * left : 0;
+}
 /** The combo that lights the lines of the road all the way to the stage. */
 const FULL_COMBO = 50;
 /** The run of light up the kerbs when a streak is announced: units per second, seconds. */
@@ -476,6 +480,7 @@ export class Highway {
     this._laneHitAmp = new THREE.Vector4(0, 0, 0, 0);
     this._laneOn = new THREE.Vector4(0, 0, 0, 0);
     this._laneOnT = new THREE.Vector4(-999, -999, -999, -999);
+    this._lit = false;
     this._combo = 0;
     this._reach = 0;
     this._waveT = -999;
@@ -516,6 +521,7 @@ export class Highway {
     this._laneHitT.set(-999, -999, -999, -999);
     this._laneHitAmp.set(0, 0, 0, 0);
     this._laneOn.set(0, 0, 0, 0);
+    this._lit = true;
     this._combo = this._reach = 0;
     this._waveT = -999;
   }
@@ -536,7 +542,11 @@ export class Highway {
     this._laneHit[k] = Math.min(1.4, this._laneHit[k] + amount);
     this._laneHitT[k] = this._songTime;
     this._laneHitAmp[k] = Math.min(1, dent);
-    if (on > 0) { this._laneOn[k] = on; this._laneOnT[k] = this._songTime; }
+    if (on > 0) {
+      this._laneOn[k] = on;
+      this._laneOnT[k] = this._songTime;
+      this._lit = true;
+    }
   }
 
   /** @param {number} beat the beat of the recording now on the judgment line, counted from a bar */
@@ -556,9 +566,10 @@ export class Highway {
     u.uLaneHitT.value.copy(this._laneHitT);
     u.uLaneHitAmp.value.copy(this._laneHitAmp);
 
-    for (const k of ['x', 'y', 'z', 'w']) {
-      const out = Math.max(0, songTime - this._laneOnT[k] - LIT_HOLD) / LIT_FADE;
-      u.uLaneOn.value[k] = this._laneOn[k] * Math.max(0, 1 - out) ** 2;
+    if (this._lit) {
+      const v = u.uLaneOn.value, on = this._laneOn, at = this._laneOnT;
+      v.set(on.x * litAt(songTime - at.x), on.y * litAt(songTime - at.y), on.z * litAt(songTime - at.z), on.w * litAt(songTime - at.w));
+      this._lit = v.x + v.y + v.z + v.w > 0;
     }
     // climbs with every note, goes out at once
     const full = Math.min(1, this._combo / FULL_COMBO);

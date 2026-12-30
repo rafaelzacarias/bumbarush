@@ -58,6 +58,12 @@ const EMBLEMS = {
   },
 };
 
+/** Play an element's class animation from the top, without making the page lay itself out for it. */
+function replay(el, cls) {
+  if (el.classList.contains(cls)) for (const run of el.getAnimations()) run.currentTime = 0;
+  else el.classList.add(cls);
+}
+
 export class HUD {
   constructor(root = document) {
     this.el = {
@@ -284,9 +290,7 @@ export class HUD {
   banner(text) {
     const b = this.el.banner;
     b.textContent = text;
-    b.classList.remove('go');
-    void b.offsetWidth;
-    b.classList.add('go');
+    replay(b, 'go');
   }
 
   /**
@@ -351,9 +355,9 @@ export class HUD {
   firePad(fx) {
     const pad = this.pads[fx];
     if (!pad) return;
-    pad.el.classList.remove('fired');
-    void pad.el.offsetWidth;
-    pad.el.classList.add('fired');
+    // an animation that ends at rest is forgotten once it is over: let go of the class with it
+    pad.el.onanimationend = (e) => { if (e.target === pad.el) pad.el.classList.remove('fired'); };
+    replay(pad.el, 'fired');
   }
 
   /* ------------------------------------------------------------------ */
