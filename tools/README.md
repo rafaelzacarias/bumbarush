@@ -17,11 +17,13 @@ The scripts under `tools/` are split between **content generation** (used only w
 | [`midi-from-audio.mjs`](midi-from-audio.mjs) | Content | *(called by `build-songs.mjs`)* | Transcribes separated drum/backing stems into percussion and melodic MIDI events. |
 | [`chart-from-midi.mjs`](chart-from-midi.mjs) | Content | *(called by `build-songs.mjs`)* | Converts transcribed MIDI and song metadata into playable normal and hard JSON charts. |
 | [`curinga-plan.mjs`](curinga-plan.mjs) | Content | *(called by `chart-from-midi.mjs`)* | Places `apito` and `galera` Curinga wildcard cues at structural musical peaks. |
+| [`bar-lines.mjs`](bar-lines.mjs) | Content | *(called by `build-songs.mjs`)* | Follows the drums of the recording and writes into every wildcard cue where the next real bar begins (`bar`), so the apito plays in time. |
 | [`melody.mjs`](melody.mjs) | Content | *(called by `chart-from-midi.mjs`)* | Extracts vocal/melodic phrasing and syllable timing helpers for chart generation. |
 | [`motocar/bake-*.mjs`](motocar/) | Assets | `npm run models` | Runs Motocar Parintins' own model builders in headless Chromium and writes `public/models`: bois, motocars, crowd, arena, menu pictures and logo. Needs a checkout of that game with its dependencies installed (`MOTOCAR_DIR`). |
 | [`motocar/bake-menu.mjs`](motocar/bake-menu.mjs) | Assets | `npm run icons` | With the argument `icons`, only the PWA icons (`public/icon-*.png`, `public/apple-touch-icon.png`, `public/favicon-32.png`). |
 | [`reels/make.mjs`](reels/make.mjs) | Promotion | `npm run reels` | Films gameplay frame by frame and cuts it into vertical videos for Reels, with phrases on top, into `.reels/` (not committed). Phrases, songs and cuts are in [`reels/plan.mjs`](reels/plan.mjs). Needs ffmpeg. |
-| [`make-hei.mjs`](make-hei.mjs) | Assets | — | Utility to cut and normalize `public/audio/hei.wav` crowd chant one-shot from a source recording. |
+| [`make-apito.mjs`](make-apito.mjs) | Assets | — | Cuts the takes of the samba whistle in `public/audio/apito.wav` out of the CC BY recording in `sources/`. Needs ffmpeg. |
+| [`make-hei.mjs`](make-hei.mjs) | Assets | — | Makes the crowd's HEY in `public/audio/hei.wav` from the CC0 shout in `sources/`. Needs ffmpeg with rubberband. |
 
 ## Common workflows
 

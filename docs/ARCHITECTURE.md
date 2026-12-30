@@ -89,8 +89,14 @@ strokes cycle through small playback-rate offsets; calibration and count-in
 rates stay fixed.
 Stereo effects carry early reflections with opposite signs on the two sides,
 so folding down to one speaker preserves the direct sound. The crowd bed is
-a crossfaded loop of voices and noise. `audio/hei.wav` replaces the synthesized
-chant only if it decodes successfully.
+a crossfaded loop of voices and noise. `audio/hei.wav` and the takes in
+`audio/apito.wav` are real recordings and replace their synthesized stand-ins
+only if they decode successfully.
+
+The beats of a chart start with the file, not with the music. Notes are placed
+where they were heard, so they do not depend on it. What is played or danced on
+the beat (the apito, the HEI, the crowd and the bois) goes by `cue.bar` and
+`chart.feltBeat`, measured from the recording by `tools/bar-lines.mjs`.
 
 ## Records and challenges
 

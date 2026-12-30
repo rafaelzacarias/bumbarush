@@ -170,6 +170,47 @@ test('Curinga: cue matching, off-cue lock, and flourish voice cancellation on re
   assert.ok(stopped.length > 0, 'reset must stop scheduled flourish sources');
 });
 
+/** What a press schedules, in beats from the bar of the recording after the cue. */
+function flourish(fx, hitAt, bar = 49.81, bpm = 96) {
+  const played = [];
+  const fakeAudio = { play: (name, o) => { played.push({ name, ...o }); return { stop() {} }; }, riser: () => {} };
+  const curinga = new Curinga(fakeAudio, new Scoring(), { ctxTimeOf: (t) => t });
+  curinga.setChart(parseChart({ id: 'flourish-test', tempo: [{ beat: 0, bpm }], curinga: [{ b: 47, bar, fx, mult: 2, window: 0.2 }] }));
+  curinga.fire(fx, hitAt * 60 / bpm);
+  return played.filter(({ when }) => when !== undefined).map(({ name, when }) => ({ name, at: Math.round((when * bpm / 60 - bar) * 5) / 5 + 0 }));
+}
+
+test('Curinga: the apito marks every beat of the recording, not of the chart', () => {
+  const blows = flourish('apito', 47);
+  assert.deepEqual(blows[0], { name: 'apitoLong', at: -2 }, 'hit before the bar, it joins part way');
+  assert.deepEqual(blows.filter(({ at }) => at >= 0).slice(0, 4), [
+    { name: 'apitoLong', at: 0 }, { name: 'apitoShort', at: 1 }, { name: 'apitoLong', at: 2 }, { name: 'apitoShort', at: 3 },
+  ]);
+  for (const hitAt of [46.85, 47, 47.2]) {
+    const last = flourish('apito', hitAt).at(-1);
+    assert.ok(last.name === 'apitoLong' && last.at % 4 === 2 && last.at + 49.81 < hitAt + 16, 'it ends on the final call, inside the boost');
+  }
+});
+
+test('Curinga: the HEI lands on every beat of the recording', () => {
+  const lead = flourish('galera', 47).map(({ at }) => at);
+  assert.equal(lead.length, 16);
+  lead.forEach((at, i) => assert.ok(at <= i - 2 && at > i - 2.3, `HEI ${i} at ${at}: its breath comes just before the beat`));
+});
+
+test('parseChart: the arena dances to the bars of the recording and follows them when they drift', () => {
+  const chart = (curinga) => parseChart({ id: 'felt-test', tempo: [{ beat: 0, bpm: 96 }], curinga });
+  const cue = (b, bar) => ({ b, bar, fx: 'apito' });
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  const steady = chart([cue(47, 49.8), cue(95, 97.8)]);
+  for (const beat of [0, 49.8, 60, 97.8, 200]) near((steady.feltBeat(beat) - (beat - 49.8)) % 4, 0);
+  assert.ok(steady.feltBeat(0) >= 0);
+  // 3.9 to 0.1 is a drift of 0.2 across the bar line, not of 3.8 back
+  const drifting = chart([cue(40, 43.9), cue(80, 80.1)]);
+  near(drifting.feltBeat(60) - drifting.feltBeat(50), 10 - 0.05);
+  assert.equal(chart([{ b: 47, fx: 'apito' }]).feltBeat(12.5), 12.5);
+});
+
 test('layout and geometry: buildBakedPlaneGeo expands quads with matching indices and attributes', () => {
   assert.equal(laneX(0, 4), -1.5 * LANE_W);
   assert.equal(laneX(3, 4), 1.5 * LANE_W);

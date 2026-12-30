@@ -91,6 +91,26 @@ export async function loadChart(url) {
   return parseChart(json, url);
 }
 
+/**
+ * From a beat of the chart to the beat people dance to, counted from the start of a bar. The two
+ * run at the same tempo but not together (see tools/bar-lines.mjs). Between two cues, whose bars
+ * are known, the difference slides from one to the other.
+ */
+function feltBeat(cues) {
+  const known = [];
+  for (const { b, bar } of [...cues].sort((x, y) => x.b - y.b)) {
+    const late = bar % 4, before = known.at(-1)?.late ?? late;
+    known.push({ b, late: late + Math.round((before - late) / 4) * 4 });
+  }
+  return (beat) => {
+    if (!known.length) return beat;
+    const next = known.findIndex(({ b }) => b > beat);
+    if (next <= 0) return beat + 4 - known.at(next).late;       // before the first or, at -1, after the last
+    const from = known[next - 1], to = known[next];
+    return beat + 4 - from.late - (to.late - from.late) * (beat - from.b) / (to.b - from.b);
+  };
+}
+
 export function parseChart(json, src = 'inline') {
   if (!json || typeof json !== 'object') fail(`${src}: not an object`);
   const lanes = Math.max(2, Math.min(6, json.lanes | 0 || 4));
@@ -270,6 +290,8 @@ export function parseChart(json, src = 'inline') {
       id: i,
       beat,
       time: tempo.timeAtBeat(beat),
+      // where the recording's own bar begins after it (tools/bar-lines.mjs)
+      bar: Number.isFinite(c.bar) ? c.bar : Math.ceil(beat),
       // RIFF was removed from the two-pad rail. Old offline charts can still
       // carry it, so degrade that cue to the available APITO instead of
       // rendering a gate the player has no button to consume.
@@ -337,6 +359,7 @@ export function parseChart(json, src = 'inline') {
     lyricLines,
     percKit,
     curinga,
+    feltBeat: feltBeat((json.curinga || []).filter((c) => Number.isFinite(c.bar))),
     sections,
     duration,
     stats: countStats(notes),

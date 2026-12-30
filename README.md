@@ -92,3 +92,7 @@ Source recordings and separation intermediates are local, ignored files;
 playable stems and generated charts are versioned. A repository checkout does
 not grant permission to redistribute music or other third-party assets. Confirm
 the applicable rights before publishing or reusing them.
+
+The apito is cut from [sambawhistle3.wav](https://freesound.org/people/reinsamba/sounds/34602/)
+by reinsamba, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its
+author has to stay credited here and in the settings screen.

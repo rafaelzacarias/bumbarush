@@ -1296,7 +1296,7 @@ export class Game {
     audio.setCrowdLevel(failed ? 0.05 : 0.3);
     if (!failed) {
       audio.play('grito', { stem: 'fx', gain: 0.8 });
-      audio.play('apito', { stem: 'fx', gain: 0.5, when: audio.now + 0.35 });
+      audio.play('apitoLong', { stem: 'fx', gain: 0.4, when: audio.now + 0.35 });
       this._finale();
     }
     this._crowdLeaves = setTimeout(() => audio.stopCrowd(), 2500);
@@ -1386,7 +1386,8 @@ export class Game {
 
     /* ---------------- musical feel ---------------- */
     const beat = chart.tempo.beatAtTime(Math.max(0, st));
-    const beatFrac = beat - Math.floor(beat);
+    const felt = chart.feltBeat(beat);     // the arena dances to the recording, like the HEI it jumps to
+    const beatFrac = felt - Math.floor(felt);
     const beatPulse = Math.pow(1 - beatFrac, 3);
     const bpm = chart.tempo.bpmAtBeat(beat);
     const secPerBeat = 60 / bpm;
@@ -1429,11 +1430,11 @@ export class Game {
     // switched: a stand does not snap into formation, and it does not snap out
     // of one either.
     this.unison = damp(this.unison, this.curinga.chantUntil > st ? 1 : 0, 7, dt);
-    this.arena.update(st, this.hype, beatPulse, beat, this.unison);
+    this.arena.update(st, this.hype, beatPulse, felt, this.unison);
     this.arenaFloor.update(st, this.hype, beatPulse, this.curveAmp, this.curveTwist);
-    this.ribbons.update(st, this.hype, beatPulse, beat, this.unison);
-    this.boi.update(st, this.hype, beatPulse, beat, this.unison, this.curveAmp, this.curveTwist);
-    this.motocars.update(st, this.hype, beatPulse, beat, this.unison, this.curveAmp, this.curveTwist);
+    this.ribbons.update(st, this.hype, beatPulse, felt, this.unison);
+    this.boi.update(st, this.hype, beatPulse, felt, this.unison, this.curveAmp, this.curveTwist);
+    this.motocars.update(st, this.hype, beatPulse, felt, this.unison, this.curveAmp, this.curveTwist);
 
     const comp = this.stage.post.compMat.uniforms;
     comp.uDesat.value = this.desat;

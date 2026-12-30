@@ -47,6 +47,7 @@ import {
   renderImpact,
   toBuffer,
 } from './dsp.js';
+import { APITO_TAKES, HEI_TAKES } from './takes.js';
 import { clamp, IS_IOS } from '../core/MathUtils.js';
 
 const LPF_MIN = 340;    // fully muffled
@@ -112,6 +113,7 @@ export class AudioEngine {
     this.buffers = {};
     this._panBuses = [];
     this._stroke = 0;
+    this._takes = {};          // for samples with several takes, the one played last
     this._crowdSource = null;
     this._brightness = 1;      // 0..1 target for the percussion stem
     this._brightnessNow = 1;
@@ -269,7 +271,9 @@ export class AudioEngine {
       ['agogoLo',  () => renderAgogo(fs, { f: 660 })],
       ['chocalho', () => renderChocalho(fs)],
       ['tamborim', () => renderTamborim(fs)],
-      ['apito',    () => renderApito(fs, {}), 0.3],
+      // stand-ins, like 'hei' below, until the real whistle is loaded over them
+      ['apitoLong',  () => renderApito(fs, { dur: 0.34 }), 0.3],
+      ['apitoShort', () => renderApito(fs, { dur: 0.15 }), 0.3],
       ['grito',    () => renderGrito(fs, {}), 0.5],
       ['gritoHi',  () => renderGrito(fs, { base: 186, dur: 1.05 }), 0.5],
       // stand-in for the chant until the real crowd is loaded over it
@@ -288,10 +292,11 @@ export class AudioEngine {
       if (i % 3 === 2) await new Promise((r) => setTimeout(r, 0));
     }
 
-    // The chant is a real stand, cut from a recording of one. Swapped in over
-    // the synthesised stand-in only on success: a missing file should cost the
-    // GALERA its timbre, not its voice.
-    await this._loadSample('hei', 'audio/hei.wav');
+    // The chant is real people and the apito a real whistle. Swapped in over the
+    // synthesised stand-ins only on success: a missing file should cost them
+    // their timbre, not their voice.
+    await this._loadTakes('audio/hei.wav', HEI_TAKES);
+    await this._loadTakes('audio/apito.wav', APITO_TAKES);
 
     this._decodedBufferCount = Object.keys(this.buffers).length;
     this.ready = true;
@@ -299,23 +304,31 @@ export class AudioEngine {
   }
 
   /**
-   * Replace a rendered sample with a real recording.
+   * Replace rendered samples with real recordings, several takes of each: play()
+   * goes round them, so nothing that repeats on the beat repeats itself exactly.
    *
    * decodeAudioData rather than any hand-rolled decode: it is the only path
    * that honours the file's own padding, which is what keeps a one-shot's
    * attack where the editor put it.
    */
-  async _loadSample(name, url) {
+  async _loadTakes(url, layout) {
     try {
       // Revalidate rather than force-cache. The big stems use force-cache
-      // because they are immutable and not worth a round trip; this one is
-      // small and gets re-cut, and a forced cache hit means a new version is
+      // because they are immutable and not worth a round trip; these are
+      // small and get re-cut, and a forced cache hit means a new version is
       // never heard. Offline is the service worker's job, not this flag's.
       const res = await fetch(new URL(url, document.baseURI).href, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`${url}: ${res.status}`);
-      this.buffers[name] = await this.ctx.decodeAudioData(await res.arrayBuffer());
+      const file = await this.ctx.decodeAudioData(await res.arrayBuffer()), rate = file.sampleRate;
+      for (const [name, { at, length }] of Object.entries(layout)) {
+        this.buffers[name] = at.map((start) => {
+          const from = Math.round(start * rate), take = this.ctx.createBuffer(file.numberOfChannels, Math.round(length * rate), rate);
+          for (let c = 0; c < file.numberOfChannels; c++) take.copyToChannel(file.getChannelData(c).subarray(from, from + take.length), c);
+          return take;
+        });
+      }
     } catch (err) {
-      console.warn(`[audio] ${url} unavailable — keeping the synthesised "${name}"`, err);
+      console.warn(`[audio] ${url} unavailable — keeping the synthesised stand-ins`, err);
     }
   }
 
@@ -605,7 +618,8 @@ export class AudioEngine {
    */
   play(name, o = {}) {
     if (!this.ready) return null;
-    const buf = this.buffers[name];
+    let buf = this.buffers[name];
+    if (Array.isArray(buf)) buf = buf[this._takes[name] = ((this._takes[name] ?? -1) + 1) % buf.length];
     if (!buf) return null;
     const ctx = this.ctx;
     const when = o.when != null ? Math.max(o.when, ctx.currentTime) : ctx.currentTime;
@@ -627,7 +641,7 @@ export class AudioEngine {
           ? this.melodicLPF
           : this.bus;
 
-    const needGain = (o.gain != null && o.gain !== 1) || (o.duration && (o.release ?? 0) > 0);
+    const needGain = o.gain != null && o.gain !== 1;
     let g = null;
     if (needGain) {
       g = ctx.createGain();
@@ -643,21 +657,7 @@ export class AudioEngine {
     this._voices.add(entry);
     this._activeVoices++;
     this._peakVoices = Math.max(this._peakVoices, this._activeVoices);
-    /* `duration` on its own is a hard stop, and cutting a sustained voice mid-
-       cycle is a click. Anything that wants to be shortened wants a release
-       too, so the two travel together: ramp the voice down over the last
-       `release` seconds and only then stop it. The apito needs this — its
-       sample runs 0.62 s, which is a whole beat at 96 bpm, and the rhythmic
-       figure it now plays needs each blast to clear before the next lands. */
-    if (o.duration) {
-      const rel = Math.min(o.release ?? 0, o.duration * 0.9);
-      if (rel > 0 && g) {
-        const t0 = when + o.duration - rel;
-        g.gain.setValueAtTime(g.gain.value, t0);
-        g.gain.linearRampToValueAtTime(0.0001, when + o.duration);
-      }
-      src.stop(when + o.duration);
-    }
+    if (o.duration) src.stop(when + o.duration);   // a hard stop: only for a drum meant to sound choked
     src.onended = () => {
       this._voices.delete(entry);
       if (entry.active) {

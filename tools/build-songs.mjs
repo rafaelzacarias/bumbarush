@@ -40,6 +40,7 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { markBars } from './bar-lines.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const MANIFEST = path.join(ROOT, 'songs/songs.json');
@@ -208,6 +209,7 @@ for (const s of wanted) {
     }
   }
   console.log(`  stamp: ${stamp}`);
+  console.log(`  bars: ${[...new Set(markBars(s.id))].join(' ')}`);
 }
 
 /* ---- 5. index every song that actually built ---- */

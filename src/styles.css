@@ -542,6 +542,7 @@ body.gamepad-active .side-card:focus .side-emblem { scale: 1.06; }
 .diff-btn:disabled { opacity: .36; }
 .menu-note { font-size: 10.5px; line-height: 1.35; text-align: center; opacity: .8; }
 .menu-note:empty { display: none; }
+.menu-note a { color: var(--gold); }
 .run-picks .menu-note { grid-column: 1 / -1; }
 
 .song-list {

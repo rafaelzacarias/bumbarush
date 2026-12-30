@@ -3,7 +3,7 @@
  *  DSP — offline procedural instrument rendering
  * ============================================================================
  *  Drums, whistle, shouts and the crowd bed are synthesised at load time.
- *  The recorded HEI chant replaces its procedural fallback on successful decode.
+ *  The recorded HEY chant and apito replace their procedural fallbacks on successful decode.
  *
  *  All buffers are rendered with plain Float32Array math (faster and more
  *  predictable than spinning up OfflineAudioContexts for 30 tiny sounds).
