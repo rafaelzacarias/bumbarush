@@ -14,7 +14,8 @@ import { locale, t } from '../core/I18n.js';
  *  pops are transform + opacity, so they stay on the compositor.
  */
 
-const POOL = 18;
+/** Verdicts on screen at once: more than the densest chart asks for in the life of one. */
+const POOL = 12;
 const POPUP_DROP = 106;
 const POPUP_MS = 460;
 const TAU = Math.PI * 2;
