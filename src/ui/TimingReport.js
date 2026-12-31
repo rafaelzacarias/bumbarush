@@ -35,7 +35,8 @@ export function drawTimingReport(scoring, settings, game) {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
 
-  const RANGE = 185;               // the miss window, i.e. the full playable span
+  const { windows } = game.judge;
+  const RANGE = windows.miss * 1000, PERFECT = windows.perfect * 1000, GREAT = windows.great * 1000;
   const BINS = 37;
   const bins = new Int32Array(BINS);
   for (const d of h) {
@@ -49,13 +50,13 @@ export function drawTimingReport(scoring, settings, game) {
   const floor = H - 17, bw = W / BINS;
 
   // The judgement windows, as lit steps of a stage behind the bars.
-  for (const [ms, fill] of [[RANGE, 'rgba(174,188,255,.09)'], [92, 'rgba(111,227,164,.12)'], [48, 'rgba(255,206,77,.17)']]) {
+  for (const [ms, fill] of [[RANGE, 'rgba(174,188,255,.09)'], [GREAT, 'rgba(111,227,164,.12)'], [PERFECT, 'rgba(255,206,77,.17)']]) {
     c.fillStyle = fill;
     c.fillRect(toX(-ms), 0, toX(ms) - toX(-ms), floor);
   }
   for (let i = 0; i < BINS; i++) {
     const centre = Math.abs((i + 0.5) / BINS * (RANGE * 2) - RANGE);
-    c.fillStyle = centre <= 48 ? '#ffce4d' : centre <= 92 ? '#6fe3a4' : '#aebcff';
+    c.fillStyle = centre <= PERFECT ? '#ffce4d' : centre <= GREAT ? '#6fe3a4' : '#aebcff';
     const bh = bins[i] ? Math.max(3, (bins[i] / peak) * (floor - 14)) : 1;
     c.globalAlpha = bins[i] ? 1 : 0.4;
     c.fillRect(i * bw + 0.75, floor - bh, bw - 1.5, bh);

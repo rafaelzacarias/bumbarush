@@ -34,13 +34,31 @@ export const COMBO_STEPS = [
   { at: 100, mult: 6 },
 ];
 
+/** The marks, best first. `clean` asks for a run without a single miss. */
+export const RANKS = [
+  { rank: '10.0', acc: 0.97, clean: true, title: 'rank.madeHistory' },
+  { rank: '9.9', acc: 0.94, title: 'rank.crowdRoared' },
+  { rank: '9.8', acc: 0.88, title: 'rank.solidBeat' },
+  { rank: '9.7', acc: 0.78, title: 'rank.heldRhythm' },
+  { rank: '9.5', acc: 0.65, title: 'rank.loose' },
+  { rank: '9.3', acc: 0.5, title: 'rank.fellApart' },
+  { rank: '9.0', acc: 0, title: 'rank.crowdCooled' },
+];
+
 export class Scoring {
-  constructor() { this.reset(); }
+  constructor() {
+    this.gentle = false;      // a slip costs one step of the multiplier, not all of it
+    this.noFail = false;      // the crowd can go cold, but the show goes on
+    this.reset();
+  }
 
   reset() {
     this.score = 0;
     this.displayScore = 0;
-    this.combo = 0;
+    this.combo = 0;           // hits in a row, whatever the multiplier does
+    this.climb = 0;           // where the multiplier stands on COMBO_STEPS
+    this.wideTiming = false;  // the wider windows were on at some point of this run
+    this.rescued = false;     // the crowd went cold and noFail kept the run alive
     this.maxCombo = 0;
     this.counts = [0, 0, 0, 0];
     this.totalJudged = 0;
@@ -60,17 +78,43 @@ export class Scoring {
     this.deltaHistory = [];
   }
 
-  get comboMult() {
-    let m = 1;
-    for (const s of COMBO_STEPS) if (this.combo >= s.at) m = s.mult;
-    return m;
+  get _step() {
+    let i = 0;
+    while (i + 1 < COMBO_STEPS.length && this.climb >= COMBO_STEPS[i + 1].at) i++;
+    return i;
   }
+
+  get comboMult() { return COMBO_STEPS[this._step].mult; }
+
+  /** How far the climb is from this step to the next, 0..1. Full at the top. */
+  get stepFrac() {
+    const i = this._step, next = COMBO_STEPS[i + 1];
+    return next ? (this.climb - COMBO_STEPS[i].at) / (next.at - COMBO_STEPS[i].at) : 1;
+  }
+
+  /** Hits left until the next step, 0 at the top. */
+  get hitsToNext() {
+    const next = COMBO_STEPS[this._step + 1];
+    return next ? next.at - this.climb : 0;
+  }
+
+  /** What the multiplier will be there, with the wildcard and the fever of right now. */
+  get nextMultiplier() {
+    const next = COMBO_STEPS[this._step + 1];
+    return next ? (this.multiplier / this.comboMult) * next.mult : 0;
+  }
+
+  /** Helped along by an option, so not to be compared with a run that was not. */
+  get assisted() { return this.wideTiming || this.rescued; }
 
   get multiplier() { return this.comboMult * this.curingaMult * (this.fever ? 1.5 : 1); }
 
   get accuracy() {
     return this.totalJudged ? this.accSum / this.totalJudged : 0;
   }
+
+  /** For the player to read: never rounded up to a mark the run missed. */
+  get accuracyPct() { return Math.floor(this.accuracy * 1000 + 1e-6) / 10; }
 
   /** @returns {number} points awarded */
   judge(grade, deltaMs, big) {
@@ -90,12 +134,10 @@ export class Scoring {
       }
     }
 
-    if (grade === GRADE.MISS) {
-      this.combo = 0;
-      this.curingaMult = 1;
-      this.fever = false;
-    } else {
+    if (grade === GRADE.MISS) this._slip();
+    else {
       this.combo++;
+      this.climb++;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
     }
 
@@ -106,6 +148,22 @@ export class Scoring {
     this.galera = clamp(this.galera + dg, 0, 100);
     this._updateFever();
     return pts;
+  }
+
+  /**
+   * A miss, a stray tap or a hold let go. On hard it takes everything. On normal it takes
+   * one step of the multiplier and leaves the wildcard alone: one slip late in a run
+   * should not feel like the end of it. Slips in a row still walk it down to ×1.
+   */
+  _slip() {
+    this.combo = 0;
+    if (this.gentle) {
+      this.climb = COMBO_STEPS[Math.max(0, this._step - 1)].at;
+      return;
+    }
+    this.climb = 0;
+    this.curingaMult = 1;
+    this.fever = false;
   }
 
   /**
@@ -122,9 +180,9 @@ export class Scoring {
    * multiplied. Two things follow, and they are the whole design:
    *   • mashing can never pay. The best a blind extra tap can win is one GOOD,
    *     so the tap that lands and the tap that does not are together worth -75.
-   *   • it is flat because the combo reset below ALREADY scales the punishment
-   *     with how well the player was doing: a stray at 100 combo costs a ×6
-   *     that takes a hundred clean notes to rebuild. Billing multiplied points
+   *   • it is flat because the slip below ALREADY scales the punishment with how
+   *     well the player was doing: at ×6 it costs a step that takes fifty clean
+   *     notes to climb again, and on hard all of them. Billing multiplied points
    *     on top would charge the same mistake twice and a three-figure run would
    *     evaporate on one fumbled chord.
    * Measured against a real run the flat cost is deliberately small: eight
@@ -147,9 +205,7 @@ export class Scoring {
     // The score is a scoreboard, not a debt: it must never read negative.
     const lost = Math.min(this.score, STRAY_POINTS);
     this.score -= lost;
-    this.combo = 0;
-    this.curingaMult = 1;
-    this.fever = false;
+    this._slip();
     this.galera = clamp(this.galera + STRAY_GALERA, 0, 100);
     this._updateFever();
     return lost;
@@ -183,10 +239,9 @@ export class Scoring {
   }
 
   holdDropped() {
-    this.combo = 0;
-    this.curingaMult = 1;
-    this.fever = false;
+    this._slip();
     this.galera = clamp(this.galera - 3.0, 0, 100);
+    this._updateFever();
     this.counts[GRADE.MISS]++;
     this.totalJudged++;
   }
@@ -207,13 +262,14 @@ export class Scoring {
 
   _updateFever() {
     const wasFever = this.fever;
-    this.fever = this.galera >= 88 && this.combo >= 20;
+    this.fever = this.galera >= 88 && this.climb >= 20;
     if (this.fever && !wasFever) this.feverT = 0;
   }
 
   /** Slow bleed so parking on a plateau is not a strategy. */
   update(dt, playing) {
     if (playing) this.galera = clamp(this.galera - dt * 0.42, 0, 100);
+    if (playing && this.noFail && this.galera <= 0) this.rescued = true;
     if (this.fever) this.feverT += dt;
     // score readout eases toward the real value — reads as "counting up"
     const diff = this.score - this.displayScore;
@@ -222,7 +278,7 @@ export class Scoring {
   }
 
   get galeraNorm() { return this.galera / 100; }
-  get failed() { return this.galera <= 0; }
+  get failed() { return this.galera <= 0 && !this.noFail; }
 
   /** Standard-deviation of hit offsets — the honest "how tight are you" number. */
   get timingSpreadMs() {
@@ -249,15 +305,17 @@ export class Scoring {
     return m / n;
   }
 
+  _earned(mark) { return this.accuracy >= mark.acc && !(mark.clean && this.counts[GRADE.MISS]); }
+
   rank() {
-    const acc = this.accuracy;
-    const missRate = this.counts[GRADE.MISS] / Math.max(1, this.totalJudged);
-    if (acc >= 0.97 && missRate === 0) return { rank: '10.0', title: t('rank.madeHistory') };
-    if (acc >= 0.94) return { rank: '9.9', title: t('rank.crowdRoared') };
-    if (acc >= 0.88) return { rank: '9.8', title: t('rank.solidBeat') };
-    if (acc >= 0.78) return { rank: '9.7', title: t('rank.heldRhythm') };
-    if (acc >= 0.65) return { rank: '9.5', title: t('rank.loose') };
-    if (acc >= 0.5) return { rank: '9.3', title: t('rank.fellApart') };
-    return { rank: '9.0', title: t('rank.crowdCooled') };
+    const mark = RANKS.find((m) => this._earned(m));
+    return { rank: mark.rank, title: t(mark.title) };
+  }
+
+  /** The mark above the one earned and what it still asks for, or null at the top. */
+  nextRank() {
+    const mark = RANKS[RANKS.findIndex((m) => this._earned(m)) - 1];
+    if (!mark) return null;
+    return { rank: mark.rank, acc: this.accuracy < mark.acc ? mark.acc : 0, misses: mark.clean ? this.counts[GRADE.MISS] : 0, clean: !!mark.clean };
   }
 }

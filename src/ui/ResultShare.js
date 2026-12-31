@@ -57,7 +57,8 @@ function drawSong(ctx, result, accent) {
   const level = t(result.difficulty === 'hard' ? 'difficulty.hard' : 'difficulty.normal');
   const mode = playStyleLabel(result.playStyle, result.side);
   line(ctx, result.songTitle || '', 1340, 54);
-  line(ctx, [name, level, mode].join('  ·  '), 1410, 30, { color: accent });
+  const help = result.assisted ? [t('results.assistedShort')] : [];
+  line(ctx, [name, level, mode, ...help].join('  ·  '), 1410, 30, { color: accent });
   const credit = { color: MUTED, weight: 400 };
   if (result.vocals) line(ctx, t('songs.voice', { names: result.vocals }), 1482, 28, credit);
   if (result.credits) {
@@ -67,14 +68,15 @@ function drawSong(ctx, result, accent) {
   }
 }
 
-function drawFooter(ctx) {
+function drawFooter(ctx, result) {
   ctx.textAlign = 'left';
   const brand = { family: SIGN, weight: 400, x: MARGIN };
   line(ctx, 'BUMBÁ', 1720, 54, brand);
   line(ctx, 'RUSH', 1720, 54, { ...brand, x: MARGIN + ctx.measureText('BUMBÁ ').width, color: GOLD });
   ctx.textAlign = 'right';
   const link = { x: WIDTH - MARGIN, width: 450 };
-  line(ctx, t('share.cardChallenge'), 1696, 24, { ...link, color: MUTED });
+  // A run with help sets no score to beat, so it dares nobody.
+  if (!result.assisted) line(ctx, t('share.cardChallenge'), 1696, 24, { ...link, color: MUTED });
   line(ctx, 'bumbarush.com', 1740, 36, link);
 }
 
@@ -125,7 +127,7 @@ export async function createResultStory(result) {
   }
   drawScore(ctx, result, accent);
   drawSong(ctx, result, accent);
-  drawFooter(ctx);
+  drawFooter(ctx, result);
   return canvas;
 }
 
@@ -150,7 +152,7 @@ export async function shareResultStory(result) {
   const shareData = {
     title: t('share.nativeTitle'),
     // Inside the text, not as `url`: with a picture attached, some phones keep only one of the two.
-    text: [t('share.nativeText', { score: Number(result.score || 0).toLocaleString(locale()) }), result.link].filter(Boolean).join(' '),
+    text: [t(result.assisted ? 'share.nativeTextAssisted' : 'share.nativeText', { score: Number(result.score || 0).toLocaleString(locale()) }), result.link].filter(Boolean).join(' '),
     files: [file],
   };
 

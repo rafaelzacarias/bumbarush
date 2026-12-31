@@ -135,6 +135,7 @@ export function completeRun({ failed, scoring, chart, perf }) {
     difficulty: chart?.difficulty,
     play_style: chart?.playStyle || settings.get('playStyle'),
     failed: !!failed,
+    assisted: !!scoring.assisted,
     rank: failed ? '9.0' : rank.rank,
     festival_score: Number(failed ? '9.0' : rank.rank),
     score: scoring.score,

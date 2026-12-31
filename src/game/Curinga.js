@@ -27,6 +27,7 @@ export const FX_LIST = ['apito', 'galera'];
 
 const CUE_LEAD = 1.25;       // seconds of "get ready" glow before the cue
 const OFFCUE_LOCK = 1.15;    // pad cooldown after a wasted press
+const EARLY_GRACE = 0.15;    // a press this much before the window was meant for it: it counts
 
 /**
  * How long a banked multiplier lasts.
@@ -137,7 +138,8 @@ export class Curinga {
       const c = cues[i];
       if (c.time - songTime > CUE_LEAD + 0.5) break;
       if (c.used || c.fx !== fx) continue;
-      if (Math.abs(c.time - songTime) <= c.window) return c;
+      const early = c.time - songTime;
+      if (early <= c.window + EARLY_GRACE && early >= -c.window) return c;
     }
     return null;
   }
@@ -159,10 +161,12 @@ export class Curinga {
       // The approach ramp runs for CUE_LEAD; the window a tap actually scores
       // in is only ±c.window — a fifth as long. The UI has to be able to tell
       // those two apart or the glow is just decoration.
-      if (Math.abs(dt) <= c.window) this.cueHot[c.fx] = true;
+      // A locked pad would refuse the tap, so it must not ask for one.
+      if (Math.abs(dt) <= c.window && !this.isLocked(c.fx, songTime)) this.cueHot[c.fx] = true;
     }
 
-    if (this.boostUntil && songTime > this.boostUntil) {
+    // On hard a slip takes the wildcard too, and its countdown must go with it.
+    if (this.boostUntil && (songTime > this.boostUntil || this.scoring.curingaMult === 1)) {
       this.boostUntil = 0;
       this.boostStart = 0;
       this.boostMult = 1;

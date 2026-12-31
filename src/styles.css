@@ -861,13 +861,15 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
 }
 @keyframes cardSlam { from { transform: rotate(9deg) scale(1.9); opacity: 0; } }
 .res-hero h3 { --cut: var(--side-1); position: relative; z-index: 1; margin-top: 12px; color: var(--paper); font-size: min(6.6vw, 3.4vh); line-height: 1; font-weight: 400; }
+.res-next { position: relative; z-index: 1; margin-top: 7px; font: 700 13px/1.2 var(--ui-font); color: var(--gold); }
+.res-next:empty { display: none; }
 .res-song { display: grid; gap: 2px; margin-top: 11px; }
 .res-song b { color: var(--gold); font-size: 15px; line-height: 1.1; font-weight: 400; }
 .res-song span { font-size: 10px; line-height: 1.25; color: rgba(255,243,220,.78); }
 
 .res-card { display: grid; gap: 8px; text-align: center; }
 .res-card > * { animation: rise .26s cubic-bezier(.2,.9,.3,1) both; }
-.res-hero h3, .res-song { animation: rise .26s cubic-bezier(.2,.9,.3,1) .32s both; }
+.res-hero h3, .res-next, .res-song { animation: rise .26s cubic-bezier(.2,.9,.3,1) .32s both; }
 .res-card > :nth-child(1) { animation-delay: .38s; }
 .res-card > :nth-child(2) { animation-delay: .44s; }
 .res-card > :nth-child(3) { animation-delay: .5s; }
@@ -963,7 +965,8 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
   }
   .res-rank { grid-row: 2; }
   .res-hero h3 { grid-row: 3; }
-  .res-song { grid-row: 4; }
+  .res-next { grid-row: 4; padding: 4px 12px; background: #0b1511c4; border-radius: var(--leaf); }
+  .res-song { grid-row: 5; }
   .res-hero::before, .res-hero::after {
     grid-area: 1 / 1 / 2 / 2; left: 0; right: 0; top: 0; bottom: calc(var(--head) * -.1);
     width: auto; aspect-ratio: auto; margin: 0; background-position: 50% 100%;
@@ -1251,13 +1254,15 @@ body.keyboard-active .row:focus-within, body.gamepad-active .row:focus-within { 
   position: absolute; inset: 2px; border-radius: 6px 19px 6px 19px;
   background: #0b1511cc; transform: scaleY(0); transform-origin: top;
 }
-.curinga-pad.cue { --pad-ink: var(--gold); }
+/* Getting ready is pale and gold means now: the two must never look alike. */
+.curinga-pad.cue:not(.hot) .pad-cue { border-color: var(--paper); }
 
 .curinga-pad.hot {
   --pad-ink: #2b1600;
   background: var(--gold);
   box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--ink);
   /* Snap, do not fade: the window is 400 ms long and its edge is the target. */
+  transform: scale(1.12);
   transition: none;
 }
 .curinga-pad.hot .pad-name { color: #2b1600; background: none; }

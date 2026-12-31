@@ -1,3 +1,4 @@
+import { WINDOWS } from '../game/Judge.js';
 import { clamp, lerp } from '../core/MathUtils.js';
 import { FX_LIST } from '../game/Curinga.js';
 import { locale, t } from '../core/I18n.js';
@@ -23,6 +24,7 @@ const GOLD = '#ffc21c';
 const GOLD_HI = '#fff4cc';
 const INK = '#0b1511';
 const PAPER = '#f6f2ea';
+const PLATE = 'rgba(11,21,17,.86)';
 const ALARM = '#ff3046';
 const FACE = '"Bungee", system-ui, sans-serif';
 const PCT_FONT = `16px ${FACE}`;
@@ -31,7 +33,7 @@ const PCT_FONT = `16px ${FACE}`;
 const FEVER_AT = 0.88;
 const DANGER_AT = 0.25;
 
-/** One bead per hit: the multiplier steps up every 25. */
+/** Studs round the multiplier: they fill from one step of it to the next. */
 const BEADS = 25;
 const SOLID = [];
 
@@ -57,6 +59,8 @@ const EMBLEMS = {
     g.closePath();
   },
 };
+
+const width = ({ at }, text) => { let w = 0; for (const ch of text) w += at[ch].advance; return w; };
 
 /** Play an element's class animation from the top, without making the page lay itself out for it. */
 function replay(el, cls) {
@@ -92,7 +96,7 @@ export class HUD {
     this._art = null;
     this._still = window.matchMedia('(prefers-reduced-motion: reduce)');
     // what the mast and the drum show right now; see _draw
-    this._shown = { level: -1, beads: -1, mult: '', moving: false };
+    this._shown = { level: -1, beads: -1, mult: '', next: '', moving: false };
 
     this._pool = [];
     this._poolIdx = 0;
@@ -108,7 +112,7 @@ export class HUD {
     this.pads = {};
     for (const btn of this.el.rail.querySelectorAll('.curinga-pad')) {
       this.pads[btn.dataset.fx] = {
-        el: btn, veil: btn.querySelector('.pad-cd'), collar: btn.querySelector('.pad-cue'),
+        el: btn, veil: btn.querySelector('.pad-cd'), collar: btn.querySelector('.pad-cue'), name: btn.querySelector('.pad-name'),
         cue: false, locked: false, hot: false, lead: -1, cdVal: -1,
       };
     }
@@ -129,7 +133,7 @@ export class HUD {
     this._timing = new Float32Array(24);
     this._timingAge = new Float32Array(24).fill(99);
     this._timingHead = 0;
-    this.missWindowMs = 185;
+    this.windows = WINDOWS;
 
     // smoothed gauge values so the needle never snaps
     this._galera = 0.62;
@@ -208,15 +212,19 @@ export class HUD {
     stack.classList.toggle('corner', portrait);
     stack.classList.toggle('tight', tight);
 
+    // The plate with the way to the next multiplier: under the drum upright, beside it wide.
+    const nextSize = Math.round(Math.max(14, r * 0.78)), nextH = nextSize + 9;
+    const nextX = portrait ? mx : mx + r * 1.62, nextY = portrait ? my + r * 1.42 + 2 + nextH / 2 : my;
+
     const mastX = bar.left - 8;
-    const mastY = portrait ? Math.max(bar.bottom + h * 0.11, my + r + 24) : bar.bottom + 8;
+    const mastY = portrait ? Math.max(bar.bottom + h * 0.11, nextY + nextH / 2 + 4) : bar.bottom + 8;
     const mastH = Math.round(Math.max(96, h * (portrait ? 0.585 : 0.70) - mastY));
 
     const meterW = Math.min(210, w * 0.56);
     const meterY = h * (portrait ? 0.815 + clamp(1.85 - h / w, 0, 0.1) * 0.3 : 0.908);
 
     // The canvas covers the gauges, not the screen: less to clear and to blend.
-    const x1 = Math.min(w, Math.ceil(Math.max(mx + r * 2.2, (w + meterW) / 2 + 6)));
+    const x1 = Math.min(w, Math.ceil(Math.max(mx + r * 2.2, nextX + nextSize * 6.5, (w + meterW) / 2 + 6)));
     const y0 = Math.max(0, Math.floor(Math.min(my - r * 2.2, mastY)));
     const y1 = Math.min(h, Math.ceil(meterY + 14));
     const canvas = this.el.canvas;
@@ -227,7 +235,7 @@ export class HUD {
 
     this._geo = {
       x1, y0, gaugesEnd: Math.ceil(Math.max(mastY + mastH + 12, my + r * 2.2)),
-      mx, my, r, mastX, mastY, mastH, meterY, meterW,
+      mx, my, r, nextX, nextY, nextSize, nextH, nextMid: portrait, mastX, mastY, mastH, meterY, meterW,
       dash: [0.01, (TAU * r) / BEADS - 0.01],
     };
     this._art = null;
@@ -336,7 +344,11 @@ export class HUD {
     if (!pad) return;
     const on = cueGlow > 0.02;
     if (on !== pad.cue) { pad.el.classList.toggle('cue', on); pad.cue = on; }
-    if (hot !== pad.hot) { pad.el.classList.toggle('hot', hot); pad.hot = hot; }
+    if (hot !== pad.hot) {
+      pad.el.classList.toggle('hot', hot);
+      pad.name.textContent = t(hot ? 'fx.now' : pad.name.dataset.i18n);
+      pad.hot = hot;
+    }
     if (locked !== pad.locked) { pad.el.classList.toggle('locked', locked); pad.locked = locked; }
     // The collar closing on the pad IS the countdown: it touches as the cue lands.
     const q = hot ? 1 : Math.round(cueGlow * 50) / 50;
@@ -424,13 +436,21 @@ export class HUD {
     // The mast and the drum overlap, so they are repainted together, and only when
     // one of them would look different: between hits that is almost never.
     const level = Math.round(clamp(this._galera, 0, 1) * geo.mastH * this.dpr);
-    const beads = Math.round(clamp(state.comboFrac, 0, 1) * BEADS);
+    const beads = Math.round(clamp(state.stepFrac, 0, 1) * BEADS);
+    if (state.hitsToNext !== this._left || state.nextMult !== this._nextMult) {
+      this._left = state.hitsToNext;
+      this._nextMult = state.nextMult;
+      this._leftText = String(this._left);
+      this._nextText = `×${Math.round(this._nextMult * 10) / 10}`;
+    }
+    const next = this._left ? this._leftText + this._nextText : '';
     const moving = this._galera < DANGER_AT || this._multPulse > 0 || this._boost > 0 || this._boostGlow > 0;
-    if (moving || shown.moving || level !== shown.level || beads !== shown.beads || this._multText !== shown.mult) {
-      shown.level = level; shown.beads = beads; shown.mult = this._multText; shown.moving = moving;
+    if (moving || shown.moving || level !== shown.level || beads !== shown.beads || this._multText !== shown.mult || next !== shown.next) {
+      shown.level = level; shown.beads = beads; shown.mult = this._multText; shown.next = next; shown.moving = moving;
       c.clearRect(0, geo.y0, geo.x1, geo.gaugesEnd - geo.y0);
       this._drawMast(c, geo, state);
       this._drawMultiplier(c, geo, state, beads);
+      if (next) this._drawNext(c, geo);
     }
     c.clearRect(0, geo.meterY - 12, geo.x1, 26);
     this._drawTimingMeter(c, geo, state);
@@ -465,7 +485,24 @@ export class HUD {
     this._write(c, high ? art.pctDark : art.pct, this._pctText, x + MAST.cx + 7, y + H - 21);
   }
 
-  /** The multiplier: a drum head whose 25 studs light one per hit. */
+  /** Under the drum: how many hits to go, and the multiplier they buy. */
+  _drawNext(c, { nextX, nextY, nextSize: size, nextH: tall, nextMid }) {
+    const { left, goal } = this._art;
+    const a = width(left, this._leftText), b = width(goal, this._nextText), gap = size * 0.82, h = size * 0.27;
+    const wide = a + gap + b + 12;
+    const x0 = Math.max(4, nextMid ? nextX - wide / 2 : nextX), x = x0 + 6, foot = nextY + size * 0.36;
+    c.fillStyle = PLATE;
+    c.fillRect(x0, nextY - tall / 2, wide, tall);
+    c.fillStyle = GOLD;
+    c.fillRect(x0, nextY + tall / 2 - 1.5, wide, 1.5);
+    this._write(c, left, this._leftText, x + a / 2, foot);
+    this._write(c, goal, this._nextText, x + a + gap + b / 2, foot);
+    c.beginPath();
+    c.moveTo(x + a + gap * 0.28, nextY - h); c.lineTo(x + a + gap * 0.78, nextY); c.lineTo(x + a + gap * 0.28, nextY + h);
+    c.fill();
+  }
+
+  /** The multiplier: a drum head ringed by studs. */
   _drawMultiplier(c, geo, state, beads) {
     const art = this._art, { r } = geo;
     const boost = this._boost, glow = this._boostGlow;
@@ -529,8 +566,9 @@ export class HUD {
     if (!any) return;
 
     const barW = geo.meterW, half = barW / 2, mid = this.w / 2, y0 = geo.meterY;
-    const px = (half * 48) / this.missWindowMs;
-    const gx = (half * 92) / this.missWindowMs;
+    const { perfect, great, miss } = this.windows, span = miss * 1000;
+    const px = (half * perfect) / miss;
+    const gx = (half * great) / miss;
 
     c.globalAlpha = 0.28;
     c.fillStyle = PAPER;
@@ -549,12 +587,12 @@ export class HUD {
     for (let i = 0; i < this._timing.length; i++) {
       const age = this._timingAge[i];
       if (age >= 2.2) continue;
-      const d = clamp(this._timing[i], -this.missWindowMs, this.missWindowMs);
-      const tx = mid + (d / this.missWindowMs) * half;
+      const d = clamp(this._timing[i], -span, span);
+      const tx = mid + (d / span) * half;
       const a = 1 - age / 2.2;
       const ad = Math.abs(d);
       c.globalAlpha = a * 0.9;
-      c.fillStyle = TICK_COLORS[ad <= 48 ? 0 : ad <= 92 ? 1 : 2];
+      c.fillStyle = TICK_COLORS[ad <= perfect * 1000 ? 0 : ad <= great * 1000 ? 1 : 2];
       c.fillRect(tx - 1, y0 - 4 - a * 3, 2, 8 + a * 6);
     }
     c.globalAlpha = 1;
@@ -732,6 +770,8 @@ export class HUD {
       drumSize: S,
       drum: drum((g) => metal(g, -r, r), (g) => radial(g, ice ? '#12509e' : '#a11426', ice ? '#041433' : '#2c040b'), 'rgba(255,255,255,.26)'),
       drumGold: drum(() => GOLD_HI, (g) => radial(g, '#ffe9a0', GOLD), 'rgba(255,206,77,.4)'),
+      left: this._figures(this._geo.nextSize, PAPER),
+      goal: this._figures(this._geo.nextSize, GOLD),
       pct: this._figures(16, PAPER),
       pctDark: this._figures(16, INK),
       mult: this._figures(+(r * 0.92).toFixed(1), PAPER),

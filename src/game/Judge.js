@@ -28,6 +28,16 @@ export const WINDOWS = {
   holdRelease: 0.120, // grace when letting a hold go slightly early
 };
 
+/** For players who asked for more room: every grade reaches 40% further. */
+export const WIDE_WINDOWS = {
+  ...WINDOWS,
+  perfect: 0.067,
+  great: 0.129,
+  good: 0.193,
+  miss: 0.240,
+  holdRelease: 0.168,
+};
+
 export class Judge {
   constructor() {
     this.chart = null;
@@ -35,6 +45,7 @@ export class Judge {
     /** @type {Array<object|null>} note currently being held per lane */
     this.activeHolds = [];
     this.assistEnabled = true;
+    this.windows = WINDOWS;
     this.zoneMode = false;
     this.swipeMode = true;
   }
@@ -62,7 +73,7 @@ export class Judge {
   /** Advance the scan cursor past everything that can no longer be hit. */
   advance(songTime) {
     const notes = this.chart.notes;
-    while (this.cursor < notes.length && notes[this.cursor].time < songTime - WINDOWS.miss - 0.4) {
+    while (this.cursor < notes.length && notes[this.cursor].time < songTime - this.windows.miss - 0.4) {
       this.cursor++;
     }
   }
@@ -85,9 +96,9 @@ export class Judge {
       for (let i = this.cursor; i < notes.length; i++) {
         const n = notes[i];
         const d = n.time - time;
-        if (d > WINDOWS.miss + WINDOWS.swipeBonus) break;
+        if (d > this.windows.miss + this.windows.swipeBonus) break;
         if ((zoneMode ? n.zone : n.lane) !== ln || n.state !== 0) continue;
-        const w = n.type === 'swipe' && this.swipeMode ? WINDOWS.miss + WINDOWS.swipeBonus : WINDOWS.miss;
+        const w = n.type === 'swipe' && this.swipeMode ? this.windows.miss + this.windows.swipeBonus : this.windows.miss;
         const abs = Math.abs(d) + penalty;
         if (Math.abs(d) <= w && abs < bestAbs) { bestAbs = abs; best = n; }
       }
@@ -105,10 +116,10 @@ export class Judge {
 
   gradeFor(delta, isSwipe) {
     const a = Math.abs(delta);
-    const b = isSwipe ? WINDOWS.swipeBonus : 0;
-    if (a <= WINDOWS.perfect + b) return GRADE.PERFECT;
-    if (a <= (this.zoneMode ? WINDOWS.good : WINDOWS.great) + b) return GRADE.GREAT;
-    if (a <= WINDOWS.good + b) return GRADE.GOOD;
+    const b = isSwipe ? this.windows.swipeBonus : 0;
+    if (a <= this.windows.perfect + b) return GRADE.PERFECT;
+    if (a <= (this.zoneMode ? this.windows.good : this.windows.great) + b) return GRADE.GREAT;
+    if (a <= this.windows.good + b) return GRADE.GOOD;
     return GRADE.MISS;
   }
 
@@ -117,9 +128,9 @@ export class Judge {
     const notes = this.chart.notes;
     for (let i = this.cursor; i < notes.length; i++) {
       const n = notes[i];
-      if (n.time > songTime - WINDOWS.miss) break;
+      if (n.time > songTime - this.windows.miss) break;
       if (n.state !== 0) continue;
-      const w = n.type === 'swipe' && this.swipeMode ? WINDOWS.miss + WINDOWS.swipeBonus : WINDOWS.miss;
+      const w = n.type === 'swipe' && this.swipeMode ? this.windows.miss + this.windows.swipeBonus : this.windows.miss;
       if (songTime - n.time > w) {
         n.state = 2;
         n.grade = GRADE.MISS;

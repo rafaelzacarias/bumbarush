@@ -740,6 +740,8 @@ bindToggle('opt-haptics', 'haptics', (v) => haptics.setEnabled(v));
 bindToggle('opt-shake', 'shake', (v) => { game.stage.shakeEnabled = v; });
 bindToggle('opt-bloom', 'bloom', () => game.applySettings());
 bindToggle('opt-assist', 'assist', (v) => { game.judge.assistEnabled = v; });
+bindToggle('opt-wide', 'wideTiming', () => game.applySettings());
+bindToggle('opt-nofail', 'noFail', () => game.applySettings());
 bindSelect('opt-quality', 'qualityTier', (v) => {
   game.perf.setQuality(v);
   game.applySettings();          // bloom rides the tier too
@@ -840,12 +842,22 @@ $('btn-quit').addEventListener('click', () => {
 
 bus.on('game:start', (chart) => analytics.beginRun(chart));
 
+/** What the next mark up asks for. */
+function nextMark(next) {
+  if (!next) return '';
+  const { rank, acc, misses, clean } = next;
+  const need = { rank, acc: Math.round(acc * 100), count: misses };
+  if (!acc) return t(misses === 1 ? 'results.nextOneMiss' : 'results.nextMisses', need);
+  return t(clean ? 'results.nextClean' : 'results.next', need);
+}
+
 /** Under the score: the record it set or missed, and how the dare went. */
-function markResult(run, failed) {
+function markResult(run, failed, assisted) {
   const points = (n) => n.toLocaleString(locale());
   const mark = (text, won) => $('res-marks').append(Object.assign(document.createElement(won ? 'b' : 'span'), { textContent: text }));
   $('res-marks').replaceChildren();
   if (game.autoplay) return;
+  if (assisted) { mark(t('results.assisted')); return; }
 
   const { previous, isRecord } = failed ? { previous: records.best(run), isRecord: false } : records.save(run);
   if (isRecord) mark([t('record.new'), previous && t('record.gain', { points: points(run.score - previous.score) })].filter(Boolean).join(' '), true);
@@ -863,6 +875,7 @@ function markResult(run, failed) {
 bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   analytics.completeRun({ failed, scoring, chart, perf });
   const r = scoring.rank();
+  const title = failed ? t('results.failed') : scoring.rescued ? t('results.showOver') : r.title;
   const run = chart && {
     songId: chart.id,
     difficulty: chart.difficulty === 'hard' ? 'hard' : 'normal',
@@ -870,20 +883,22 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
     score: scoring.score,
     rank: r.rank,
   };
-  const daring = !!run && !failed && run.score > 0;
-  if (run) markResult(run, failed);
+  const { assisted } = scoring;
+  const daring = !!run && !failed && !assisted && run.score > 0;
+  if (run) markResult(run, failed, assisted);
   lastShareResult = chart ? {
     side: chart.side,
     failed,
+    assisted,
     rank: failed ? '9.0' : r.rank,
-    title: failed ? t('results.failed') : r.title,
+    title,
     score: scoring.score,
     songTitle: chart.title,
     vocals: chart.vocals || '',
     credits: chart.credits || '',
     difficulty: chart.difficulty,
     playStyle: game.playStyle,
-    accuracy: scoring.accuracy * 100,
+    accuracy: scoring.accuracyPct,
     maxCombo: scoring.maxCombo,
     link: daring ? challengeLink(run, document.baseURI) : '',
   } : null;
@@ -892,13 +907,14 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   $('share-result-status').textContent = '';
   $('share-result-label').textContent = t('share.button');
   $('res-rank').textContent = failed ? '9.0' : r.rank;
-  $('res-title').textContent = failed ? t('results.failed') : r.title;
+  $('res-title').textContent = title;
+  $('res-next').textContent = failed ? '' : nextMark(scoring.nextRank());
   const credit = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
   $('res-song').replaceChildren();
   if (chart) $('res-song').append(credit('b', chart.title));
   if (chart?.vocals) $('res-song').append(credit('span', t('songs.voice', { names: chart.vocals })));
   if (chart?.credits) $('res-song').append(credit('span', t('songs.composition', { names: chart.credits })));
-  const cold = failed || r.rank === '9.0';
+  const cold = failed || (r.rank === '9.0' && !scoring.rescued);
   $('results').classList.toggle('cold', cold);
   $('results').classList.toggle('perfect', !cold && r.rank === '10.0');
   $('res-actions').dataset.cheer = cold ? t('results.cheer') : '';
@@ -915,7 +931,7 @@ bus.on('game:finish', ({ failed, scoring, chart, perf }) => {
   $('res-good').textContent = scoring.counts[2];
   $('res-miss').textContent = scoring.counts[3];
   $('res-combo').textContent = scoring.maxCombo;
-  $('res-acc').textContent = `${(scoring.accuracy * 100).toFixed(1)}%`;
+  $('res-acc').textContent = `${scoring.accuracyPct.toFixed(1)}%`;
   $('res-galera').textContent = `${Math.round(scoring.galera)}%`;
   $('res-curinga').textContent = scoring.curingaHits;
   // Taps that hit nothing. Owned by Scoring; read defensively so this row shows

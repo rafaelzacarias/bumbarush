@@ -6,8 +6,8 @@ import zlib from 'node:zlib';
 import { clamp, lerp, damp, median, rng } from '../src/core/MathUtils.js';
 import { EventBus } from '../src/core/EventBus.js';
 import { parseChart, TempoMap } from '../src/charts/ChartLoader.js';
-import { Judge, GRADE, WINDOWS } from '../src/game/Judge.js';
-import { Scoring } from '../src/game/Scoring.js';
+import { WIDE_WINDOWS, Judge, GRADE, WINDOWS } from '../src/game/Judge.js';
+import { Scoring, COMBO_STEPS } from '../src/game/Scoring.js';
 import { Curinga } from '../src/game/Curinga.js';
 import { Highway } from '../src/render/Highway.js';
 import { LANE_W, laneX, highwayWidth, noteKeyScale, bendCPU } from '../src/render/layout.js';
@@ -116,6 +116,71 @@ test('Scoring: ring buffer wraparound preserves exact 240-sample synchronization
   assert.ok(scoring.timingSpreadMs > 0);
 });
 
+const played = (hits, options = {}) => {
+  const scoring = Object.assign(new Scoring(), options);
+  for (let i = 0; i < hits; i++) scoring.judge(GRADE.PERFECT, 0, false);
+  return scoring;
+};
+
+test('Scoring: the way to the next multiplier is measured inside the current step', () => {
+  for (const [i, { at, mult }] of COMBO_STEPS.entries()) {
+    const s = played(at), next = COMBO_STEPS[i + 1];
+    assert.equal(s.comboMult, mult);
+    assert.equal(s.stepFrac, next ? 0 : 1);
+    assert.equal(s.hitsToNext, next ? next.at - at : 0);
+  }
+  const s = played(75);
+  assert.equal(s.stepFrac, 0.5);
+  s.curinga(2, true);
+  assert.equal(s.nextMultiplier, s.multiplier / 4 * 6);
+});
+
+test('Scoring: a slip takes one step on normal and everything on hard', () => {
+  for (const slip of [(s) => s.judge(GRADE.MISS, 0, false), (s) => s.strayTap(), (s) => s.holdDropped()]) {
+    const normal = played(120, { gentle: true }), hard = played(120);
+    for (const s of [normal, hard]) { s.curinga(4, true); slip(s); assert.equal(s.combo, 0); }
+    assert.deepEqual([normal.comboMult, normal.curingaMult], [4, 4]);
+    assert.deepEqual([hard.multiplier, hard.fever], [1, false]);
+    for (const mult of [3, 2, 1, 1]) { slip(normal); assert.equal(normal.comboMult, mult); }
+    assert.equal(normal.fever, false);
+  }
+});
+
+test('Scoring: drumming on everything still never pays on normal', () => {
+  for (const start of [0, 120]) {
+    const s = played(start, { gentle: true });
+    s.strayTap();
+    for (let i = 0; i < 6; i++) { s.judge(GRADE.GOOD, 120, false); s.strayTap(); }
+    const before = s.score = 5000;
+    for (let i = 0; i < 40; i++) { s.judge(GRADE.GOOD, 120, false); s.strayTap(); }
+    assert.ok(s.score < before);
+  }
+});
+
+test('Scoring: show mode keeps a cold run alive and marks it only when it had to', () => {
+  const s = played(10, { noFail: true });
+  s.update(0.016, true);
+  assert.equal(s.assisted, false);
+  for (let i = 0; i < 40; i++) s.judge(GRADE.MISS, 0, false);
+  s.update(0.016, true);
+  assert.deepEqual([s.failed, s.assisted], [false, true]);
+  s.noFail = false;
+  assert.equal(s.failed, true);
+  s.reset();
+  assert.equal(s.assisted, false);
+});
+
+test('Scoring: the next mark asks for exactly what the run lacked', () => {
+  const s = new Scoring();
+  const run = (accSum, totalJudged, misses) => { Object.assign(s, { accSum, totalJudged }); s.counts[GRADE.MISS] = misses; return [s.rank().rank, s.nextRank()]; };
+  assert.deepEqual(run(90, 100, 3), ['9.8', { rank: '9.9', acc: 0.94, misses: 0, clean: false }]);
+  assert.deepEqual(run(98, 100, 2), ['9.9', { rank: '10.0', acc: 0, misses: 2, clean: true }]);
+  assert.deepEqual(run(95, 100, 0), ['9.9', { rank: '10.0', acc: 0.97, misses: 0, clean: true }]);
+  assert.deepEqual(run(97, 100, 0), ['10.0', null]);
+  assert.equal(run(93.962, 100, 0)[0], '9.8');
+  assert.equal(s.accuracyPct, 93.9);
+});
+
 test('Judge: hit windows, thumb assist, and miss collection', () => {
   const chart = parseChart({
     id: 'judge-test',
@@ -137,6 +202,12 @@ test('Judge: hit windows, thumb assist, and miss collection', () => {
   // Thumb assist near boundary of lane 0 -> lane 1
   const assisted = judge.findCandidate(0, 1.0, 0.23);
   assert.equal(assisted?.id, 0);
+
+  judge.windows = WIDE_WINDOWS;
+  assert.equal(judge.gradeFor(0.06, false), GRADE.PERFECT);
+  assert.equal(judge.gradeFor(0.15, false), GRADE.GOOD);
+  assert.equal(judge.gradeFor(0.20, false), GRADE.MISS);
+  judge.windows = WINDOWS;
 
   const misses = [];
   judge.collectMisses(1.0 + WINDOWS.miss + 0.05, (n) => misses.push(n.id));
@@ -180,6 +251,32 @@ function flourish(fx, hitAt, bar = 49.81, bpm = 96) {
   curinga.fire(fx, hitAt * 60 / bpm);
   return played.filter(({ when }) => when !== undefined).map(({ name, when }) => ({ name, at: Math.round((when * bpm / 60 - bar) * 5) / 5 + 0 }));
 }
+
+test('Curinga: a press just before the window counts, an earlier or a late one does not', () => {
+  const quiet = { play: () => null, riser() {} };
+  for (const [at, onCue] of [[9.5, false], [9.66, true], [10, true], [10.19, true], [10.22, false]]) {
+    const curinga = new Curinga(quiet, new Scoring(), { ctxTimeOf: (t) => t });
+    curinga.setChart(parseChart({ id: 'c', side: 'garantido', tempo: [{ b: 0, bpm: 60 }], sections: [{ b: 0, name: 'a' }], notes: [{ b: 1, lane: 0 }], curinga: [{ b: 10, fx: 'apito', mult: 2, bar: 12 }] }));
+    assert.equal(curinga.fire('apito', at).onCue, onCue, String(at));
+  }
+});
+
+test('Curinga: a pad never asks for a press it would refuse, nor counts down a lost boost', () => {
+  const scoring = new Scoring(), curinga = new Curinga({ play: () => null, riser() {} }, scoring, { ctxTimeOf: (t) => t });
+  curinga.setChart(parseChart({ id: 'c', side: 'garantido', tempo: [{ b: 0, bpm: 60 }], sections: [{ b: 0, name: 'a' }], notes: [{ b: 1, lane: 0 }], curinga: [{ b: 10, fx: 'apito', mult: 2, bar: 12 }, { b: 20, fx: 'apito', mult: 4, bar: 22 }] }));
+  curinga.fire('apito', 9.5);
+  curinga.update(10);
+  assert.equal(curinga.cueHot.apito, false);
+
+  curinga.update(20);
+  assert.equal(curinga.cueHot.apito, true);
+  curinga.fire('apito', 20);
+  curinga.update(21);
+  assert.equal(curinga.boostActive, true);
+  scoring.strayTap();
+  curinga.update(21.1);
+  assert.equal(curinga.boostActive, false);
+});
 
 test('Curinga: the apito marks every beat of the recording, not of the chart', () => {
   const blows = flourish('apito', 47);

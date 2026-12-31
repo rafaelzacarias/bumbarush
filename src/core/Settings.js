@@ -11,6 +11,8 @@ const DEFAULTS = {
   shake: true,
   bloom: true,
   assist: true,        // snap near-boundary taps to the intended lane
+  wideTiming: false,   // hit windows 40% wider; the run is marked as assisted
+  noFail: false,       // a cold crowd does not end the song; assisted only if it would have
   debug: false,
   /* 'auto' lets the performance director choose and keep choosing: it picks a
      tier from a real on-device benchmark at boot, then holds the frame on a

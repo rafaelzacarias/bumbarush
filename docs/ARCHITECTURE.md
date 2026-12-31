@@ -104,7 +104,15 @@ of the road) goes by `cue.bar` and
 
 [Records.js](../src/core/Records.js) keeps the best score and the best mark of
 every chart on the device, separately for each difficulty and mode, because
-those scores do not compare. Failed and autoplayed runs are not recorded.
+those scores do not compare. Failed and autoplayed runs are not recorded, and
+neither are assisted ones, which get no challenge link either: a run is assisted
+if it ever had the wider hit windows on, or if show mode kept it alive after the
+crowd went cold.
+
+A slip (a miss, a stray tap or a hold let go) resets the combo. On hard it also
+resets the multiplier and the wildcard; on normal the multiplier only goes down
+one step. `Scoring.climb` is where the multiplier stands, `Scoring.combo` the
+hits in a row.
 
 [Challenge.js](../src/core/Challenge.js) puts a run in a link,
 `?desafio=<song id>.<difficulty>.<mode>.<score>`. Opening one shows an

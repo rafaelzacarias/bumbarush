@@ -21,7 +21,7 @@ import { audio } from '../audio/AudioEngine.js';
 import { Conductor } from '../audio/Conductor.js';
 import { MusicDirector } from '../audio/MusicDirector.js';
 
-import { Judge, GRADE, WINDOWS } from './Judge.js';
+import { Judge, GRADE, WINDOWS, WIDE_WINDOWS } from './Judge.js';
 import { Scoring } from './Scoring.js';
 import { Curinga, FX_LIST } from './Curinga.js';
 import { haptics } from './Haptics.js';
@@ -220,7 +220,7 @@ export class Game {
     // nursery collection landing on a downbeat is exactly the stutter this is
     // all trying to avoid.
     this._hudState = {
-      galera: 0, mult: 1, comboFrac: 0, fever: false, boost: false,
+      galera: 0, mult: 1, stepFrac: 0, hitsToNext: 0, nextMult: 0, fever: false, boost: false,
       boostFrac: 0, boostMult: 1, pulse: 0, time: 0, color1: '#fff', color2: '#fff',
     };
     this._lastFrame = 0;
@@ -355,6 +355,10 @@ export class Game {
     this.stage.shakeEnabled = settings.get('shake');
     haptics.setEnabled(settings.get('haptics'));
     this.judge.assistEnabled = settings.get('assist') !== false;
+    this.scoring.noFail = !!settings.get('noFail');
+    const wide = !!settings.get('wideTiming');
+    this.judge.windows = this.hud.windows = wide ? WIDE_WINDOWS : WINDOWS;
+    if (wide) this.scoring.wideTiming = true;      // stays, even if it is turned off mid-song
     this.perf.setQuality(settings.get('qualityTier') || 'auto');
     this.stage.setBloomEnabled(settings.get('bloom') && this.perf.preset.bloom);
     this.debugEl.classList.toggle('hidden', !settings.get('debug'));
@@ -757,7 +761,7 @@ export class Game {
   _rollStroke(key, st) {
     let selected = null;
     for (const roll of this._rolls.values()) {
-      if (st > roll.endTime + WINDOWS.holdRelease) continue;
+      if (st > roll.endTime + this.judge.windows.holdRelease) continue;
       if (!selected || roll.endTime < selected.endTime) selected = roll;
     }
     if (!selected) return false;
@@ -826,7 +830,7 @@ export class Game {
     this.judge.activeHolds[lane] = null;
     this._rolls.delete(held.id);
 
-    if (st >= held.endTime - WINDOWS.holdRelease) {
+    if (st >= held.endTime - this.judge.windows.holdRelease) {
       this._completeHold(held, st);
     } else {
       held.state = NS.DROPPED;
@@ -1122,6 +1126,7 @@ export class Game {
     this.judge.swipeMode = !this.bateria || chart.difficulty === 'hard';
     this.judge.setChart(chart);
     this.judge.reset();
+    this.scoring.gentle = chart.difficulty !== 'hard';
     this.scoring.reset();
     this.curinga.setChart(chart);
     this.curingaGate.setChart(chart);
@@ -1136,7 +1141,6 @@ export class Game {
     this.music.load(chart);
     this.hud.reset();
     this.hud.setSongTitle(chart.title);
-    this.hud.missWindowMs = WINDOWS.miss * 1000;
     this.lyrics.setChart(chart);
     this.hud.show();
     this.applySettings();
@@ -1424,7 +1428,7 @@ export class Game {
     const beatUnits = this.scrollUnits * secPerBeat;
     const energy = this._sectionEnergy(beat);
 
-    this.highway.setCombo(this.scoring.combo);
+    this.highway.setCombo(this.scoring.climb);     // the road is lit as far as the multiplier has climbed
     this.highway.update(dt, st, scroll, beatUnits, chart.feltBeat(chart.tempo.beatAtTime(st)), this.pulse, this.bassPulse, energy, gal, this.curveAmp, this.curveTwist);
     this.notes.update(st, this.scrollUnits, this.pulse, this.curveAmp, this.curveTwist);
     this.curingaGate.update(st, this.scrollUnits, this.curveAmp, this.curveTwist);
@@ -1459,7 +1463,9 @@ export class Game {
     const hs = this._hudState;
     hs.galera = gal;
     hs.mult = this.scoring.multiplier;
-    hs.comboFrac = (this.scoring.combo % 25) / 25;
+    hs.stepFrac = this.scoring.stepFrac;
+    hs.hitsToNext = this.scoring.hitsToNext;
+    hs.nextMult = this.scoring.nextMultiplier;
     hs.fever = this.scoring.fever;
     hs.boost = this.curinga.boostActive;
     hs.boostFrac = this.curinga.boostFrac?.(st) ?? 0;
